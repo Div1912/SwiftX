@@ -41,7 +41,9 @@ struct Setup<'a> {
     borrower: Address,
     usdc: Address,
     coll: Address,
-    oracle: MockOracleClient<'a>,
+    oracle: MockOracleClient<'a>,   // pool B's oracle
+    oracle_a: MockOracleClient<'a>, // pool A's oracle
+    ref_oracle: MockOracleClient<'a>,
     pool_a: pool::Client<'a>,
     pool_b: pool::Client<'a>,
     router: SwitchRouterClient<'a>,
@@ -84,10 +86,14 @@ fn setup<'a>() -> Setup<'a> {
     let (blnd, usdc, coll) = (sac(&env), sac(&env), sac(&env));
     let blend = BlendFixture::deploy(&env, &admin, &blnd, &usdc);
 
-    let oracle = MockOracleClient::new(&env, &env.register(MockOracle, ()));
-    oracle.set(&usdc, &1_0000000, &NOW);
-    oracle.set(&coll, &1_0000000, &NOW);
-    let pool_a = new_pool(&env, &blend, &admin, &oracle.address, [&usdc, &coll]);
+    let mk = || {
+        let o = MockOracleClient::new(&env, &env.register(MockOracle, ()));
+        o.set(&usdc, &1_0000000, &NOW);
+        o.set(&coll, &1_0000000, &NOW);
+        o
+    };
+    let (oracle, oracle_a, ref_oracle) = (mk(), mk(), mk());
+    let pool_a = new_pool(&env, &blend, &admin, &oracle_a.address, [&usdc, &coll]);
     let pool_b = new_pool(&env, &blend, &admin, &oracle.address, [&usdc, &coll]);
 
     // Lender gives both pools USDC liquidity.
@@ -111,14 +117,16 @@ fn setup<'a>() -> Setup<'a> {
             pool_b: pool_b.address.clone(),
             debt_asset: usdc.clone(),
             coll_asset: coll.clone(),
-            oracle: oracle.address.clone(),
+            ref_oracle: ref_oracle.address.clone(),
             receiver: receiver.clone(),
             max_oracle_age: MAX_AGE,
+            max_deviation_bps: 100,
         },),
     );
     env.register_at(&receiver, FlashReceiver, (router_id.clone(), pool_a.address.clone(), pool_b.address.clone()));
     let router = SwitchRouterClient::new(&env, &router_id);
-    Setup { env, borrower, usdc, coll, oracle, pool_a, pool_b, router, receiver }
+    env.cost_estimate().budget().reset_unlimited();
+    Setup { env, borrower, usdc, coll, oracle, oracle_a, ref_oracle, pool_a, pool_b, router, receiver }
 }
 
 fn intent(s: &Setup) -> MigrationIntent {
@@ -129,6 +137,9 @@ fn intent(s: &Setup) -> MigrationIntent {
         repay_cap: 300_0000100, // debt + small buffer; over-repay is refunded to borrower
         withdraw_cap: 1_000_0000000,
         deposit: 1_000_0000000,
+        expiry_ledger: 200,
+        min_hf: 1_1000000,
+        max_dest_debt: 301_0000000,
     }
 }
 
@@ -194,4 +205,62 @@ fn test_4_low_dest_liquidity_reverts() {
     assert!(s.router.try_migrate(&intent(&s)).is_err());
     assert_eq!(s.pool_a.get_positions(&s.borrower), before_a);
     assert!(s.pool_b.get_positions(&s.borrower).liabilities.is_empty());
+}
+
+fn contract_err(e: Error) -> Result<Result<(), soroban_sdk::ConversionError>, Result<soroban_sdk::Error, soroban_sdk::InvokeError>> {
+    Err(Ok(soroban_sdk::Error::from_contract_error(e as u32)))
+}
+
+fn assert_unchanged(s: &Setup, before_a: &pool::Positions) {
+    assert_eq!(&s.pool_a.get_positions(&s.borrower), before_a);
+    assert!(s.pool_b.get_positions(&s.borrower).liabilities.is_empty());
+}
+
+#[test]
+fn test_5_expired_intent_reverts() {
+    let s = setup();
+    let before_a = s.pool_a.get_positions(&s.borrower);
+    s.env.ledger().set_sequence_number(201);
+    assert_eq!(s.router.try_migrate(&intent(&s)), contract_err(Error::Expired));
+    assert_unchanged(&s, &before_a);
+}
+
+#[test]
+fn test_6_user_min_hf_enforced() {
+    let s = setup();
+    let before_a = s.pool_a.get_positions(&s.borrower);
+    let mut i = intent(&s);
+    i.min_hf = 2_0000000; // resulting HF on B is ~1.87
+    assert_eq!(s.router.try_migrate(&i), contract_err(Error::HfTooLow));
+    assert_unchanged(&s, &before_a);
+}
+
+#[test]
+fn test_7_max_dest_debt_enforced() {
+    let s = setup();
+    let before_a = s.pool_a.get_positions(&s.borrower);
+    let mut i = intent(&s);
+    i.max_dest_debt = 299_0000000; // new debt on B is ~300
+    assert_eq!(s.router.try_migrate(&i), contract_err(Error::DestDebtTooHigh));
+    assert_unchanged(&s, &before_a);
+}
+
+#[test]
+fn test_8_dest_oracle_deviation_from_ref_reverts() {
+    let s = setup();
+    let before_a = s.pool_a.get_positions(&s.borrower);
+    s.oracle.set(&s.coll, &1_0200000, &NOW); // B's oracle 2% above the independent oracle (cap 1%)
+    assert_eq!(s.router.try_migrate(&intent(&s)), contract_err(Error::OracleDeviation));
+    assert_unchanged(&s, &before_a);
+}
+
+#[test]
+fn test_9_stale_source_oracle_still_evacuates() {
+    let s = setup();
+    // Source oracle is stale for the router (> max age) and off by 5%: still allowed, only reported.
+    s.oracle_a.set(&s.coll, &1_0500000, &(NOW - MAX_AGE - 1));
+    s.router.migrate(&intent(&s));
+    assert!(s.pool_a.get_positions(&s.borrower).liabilities.is_empty());
+    assert!(s.pool_b.get_positions(&s.borrower).liabilities.get(0).unwrap_or(0) > 0);
+    let _ = &s.ref_oracle;
 }
