@@ -3,7 +3,7 @@ resolver = "2"
 members = ["contracts/switch-router", "contracts/flash-receiver"]
 
 [workspace.dependencies]
-soroban-sdk = "=30.0.0"
+soroban-sdk = "=25.3.2"
 
 [profile.release]
 opt-level = "z"
