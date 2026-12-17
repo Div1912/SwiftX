@@ -1,0 +1,18 @@
+{
+  "name": "switch-passkey-poc",
+  "private": true,
+  "type": "module",
+  "description": "Testnet Experimental (Unaudited Passkey Kit): standalone passkey smart-wallet migration proof",
+  "scripts": {
+    "build": "esbuild page.mjs --bundle --format=esm --platform=browser --outfile=dist/page.js --define:global=globalThis",
+    "start": "node run.mjs"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "16.4.1",
+    "passkey-kit": "0.20.1",
+    "playwright-core": "1.66.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
