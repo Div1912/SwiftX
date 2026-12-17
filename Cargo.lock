@@ -333,6 +333,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "credit-pay-router"
+version = "0.1.0"
+dependencies = [
+ "blend-contract-sdk",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "crypto-bigint"
 version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
