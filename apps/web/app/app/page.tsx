@@ -1,0 +1,278 @@
+"use client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import deploy from "../../../cli/testnet.json";
+import { fmt, getPosition, NET, type Position } from "../../../../sdk/positions";
+import { checkRoute, positionHealth, quoteFromPosition, type Quote, type RouteCheck } from "../../../../sdk/risk";
+import { executeMigrate, prepareMigrate, type MigrationIntent, type Receipt, type Status } from "../../../../sdk/tx";
+import { currentAddress, freighterSigner, short } from "../../lib/wallet";
+
+const POOL_A = deploy.pools.A;
+const POOL_B = deploy.pools.B;
+const name = (id: string) => Object.entries(deploy.assets).find(([, v]) => v === id)?.[0] ?? short(id);
+const KNOWN: Record<string, string> = {
+  [deploy.router]: "SwitchRouter", [POOL_A]: "Pool A", [POOL_B]: "Pool B",
+  ...Object.fromEntries(Object.entries(deploy.assets).map(([k, v]) => [v, `${k} token`])),
+};
+// "CBBJ…LBMQ.migrate" -> "SwitchRouter.migrate"
+const labelAuth = (line: string) => {
+  const m = line.match(/^(\s*)(\w{4})…(\w{4})\.(.*)$/);
+  const hit = m && Object.entries(KNOWN).find(([id]) => id.startsWith(m[2]) && id.endsWith(m[3]));
+  return m && hit ? `${m[1]}${hit[1]}.${m[4]}` : line;
+};
+const STEPS: Status[] = ["simulating", "signing", "submitted", "confirmed"];
+const LABEL: Record<Status, string> = {
+  simulating: "Simulating", signing: "Waiting for your signature", submitted: "Submitted to Testnet",
+  confirmed: "Confirmed", reverted: "Reverted",
+};
+
+type Snap = { a: Position; b: Position };
+
+export default function AppScreen() {
+  const router = useRouter();
+  const [address, setAddress] = useState<string | null>(null);
+  const [snap, setSnap] = useState<Snap | null>(null);
+  const [hfA, setHfA] = useState<bigint | null>(null);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [route, setRoute] = useState<RouteCheck | null>(null);
+  const [auth, setAuth] = useState<string[] | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [checkErr, setCheckErr] = useState<string | null>(null);
+  const [consent, setConsent] = useState(false);
+  const [status, setStatus] = useState<Status | null>(null);
+  const [runErr, setRunErr] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<{ r: Receipt; before: Snap; after: Snap } | null>(null);
+
+  // Auth guard: the app needs a connected Freighter wallet on Testnet.
+  useEffect(() => {
+    currentAddress()
+      .then((a) => (a ? setAddress(a) : router.replace("/login")))
+      .catch(() => router.replace("/login"));
+  }, [router]);
+
+  const load = useCallback(async (owner: string) => {
+    setLoadErr(null);
+    try {
+      const [a, b] = await Promise.all([getPosition(POOL_A, owner), getPosition(POOL_B, owner)]);
+      setSnap({ a, b });
+      setHfA(await positionHealth(a));
+      return { a, b };
+    } catch (e) {
+      setLoadErr((e as Error).message);
+      return null;
+    }
+  }, []);
+
+  useEffect(() => { if (address) load(address); }, [address, load]);
+
+  const quote: Quote | string | null = snap ? quoteFromPosition(snap.a) : null;
+  const intent: MigrationIntent | null =
+    address && quote && typeof quote !== "string"
+      ? { borrower: address, source_pool: POOL_A, dest_pool: POOL_B, repay_cap: quote.repay, withdraw_cap: quote.withdraw, deposit: quote.deposit }
+      : null;
+
+  async function runChecks() {
+    if (!intent || typeof quote === "string" || !quote) return;
+    setChecking(true); setCheckErr(null); setRoute(null); setAuth(null); setConsent(false);
+    try {
+      const r = await checkRoute({ destPool: POOL_B, owner: intent.borrower, debtAsset: quote.debtAsset, collAsset: quote.collAsset, repay: quote.repay, deposit: quote.deposit });
+      setRoute(r);
+      if (r.blockReasons.length === 0) setAuth((await prepareMigrate(deploy.router, intent)).auth);
+    } catch (e) {
+      setCheckErr((e as Error).message.split("\n")[0]);
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  async function execute() {
+    if (!intent || !snap || !address) return;
+    const before = snap;
+    setRunErr(null); setReceipt(null);
+    try {
+      const r = await executeMigrate(deploy.router, intent, freighterSigner, setStatus);
+      const after = (await load(address)) ?? before;
+      setReceipt({ r, before, after });
+      if (r.status === "reverted") setRunErr(r.error ?? "Transaction reverted");
+    } catch (e) {
+      setStatus("reverted");
+      setRunErr((e as Error).message.split("\n")[0]);
+    }
+    setRoute(null); setAuth(null); setConsent(false);
+  }
+
+  if (!address) return <main className="center"><p className="muted">Checking wallet…</p></main>;
+
+  const ready = !!route && route.blockReasons.length === 0 && !!auth;
+  const running = status !== null && status !== "confirmed" && status !== "reverted";
+  const q = quote && typeof quote !== "string" ? quote : null;
+
+  return (
+    <>
+      <div className="app-head">
+        <header className="wrap topbar">
+          <Link href="/" className="brand"><span className="brand-mark" />SWITCH</Link>
+          <div className="row">
+            <span className="badge">Testnet · unaudited</span>
+            <span className="addr" title={address}>{short(address)}</span>
+            <Link href="/" className="btn btn-ghost btn-sm">Log out</Link>
+          </div>
+        </header>
+      </div>
+
+      <main className="wrap app-grid">
+        <div className="stack">
+          {/* 1. Position */}
+          <section className="card">
+            <div className="card-head">
+              <h2><span className="step">1</span>Your position on Pool A</h2>
+              <button className="btn btn-ghost btn-sm" onClick={() => load(address)}>Refresh</button>
+            </div>
+            {loadErr && <div className="alert alert-bad">{loadErr}</div>}
+            {!snap ? <div className="empty">Loading position…</div> : (
+              <>
+                <div className="stats">
+                  <Stat label="Debt" lines={snap.a.lines.filter((l) => l.debt > 0n).map((l) => [fmt(l.debt, l.decimals), name(l.asset)])} />
+                  <Stat label="Collateral" lines={snap.a.lines.filter((l) => l.collateral > 0n).map((l) => [fmt(l.collateral, l.decimals), name(l.asset)])} />
+                  <Stat label="Health factor" lines={hfA === null ? [] : [[fmt(hfA, 7).slice(0, -3), ""]]} />
+                </div>
+                <p className="muted num" style={{ fontSize: 13, margin: "12px 0 0" }}>
+                  As of ledger {snap.a.ledger}. Pool B now: {snap.b.lines.length === 0 ? "no position" :
+                    snap.b.lines.map((l) => `${l.debt > 0n ? `debt ${fmt(l.debt, l.decimals)} ` : ""}${l.collateral > 0n ? `collateral ${fmt(l.collateral, l.decimals)} ` : ""}${name(l.asset)}`).join(", ")}.
+                </p>
+                {typeof quote === "string" && <div className="alert alert-warn">Nothing to migrate: {quote}.</div>}
+              </>
+            )}
+          </section>
+
+          {/* 2. Route check */}
+          <section className="card">
+            <div className="card-head">
+              <h2><span className={`step ${q ? "" : "off"}`}>2</span>Route check: Pool A → Pool B</h2>
+              <button className="btn btn-primary btn-sm" onClick={runChecks} disabled={!q || checking || running}>
+                {checking ? "Checking…" : route ? "Check again" : "Run checks"}
+              </button>
+            </div>
+            {!route && !checkErr && <div className="empty">Checks the destination pool before you sign: oracle prices, liquidity and your resulting health.</div>}
+            {checkErr && <div className="alert alert-bad">Simulation failed: {checkErr}</div>}
+            {route && q && (
+              <>
+                <ul className="checks num">
+                  {route.oracle.map((o) => (
+                    <Check key={o.asset} ok={o.ageSec !== null && o.ageSec <= 1800n && o.price > 0n}
+                      label={`${name(o.asset)} price on Pool B oracle`} value={o.ageSec === null ? "missing" : `${fmt(o.price, 7)} · ${o.ageSec}s old`} />
+                  ))}
+                  <Check ok={route.available >= q.repay && route.utilAfter <= route.maxUtil} label="Pool B liquidity"
+                    value={`${fmt(route.available, q.debtDecimals)} ${name(q.debtAsset)} free · util after ${pct(route.utilAfter)} (max ${pct(route.maxUtil)})`} />
+                  <Check ok={route.hf > 1_0000100n} label="Your health factor on Pool B after" value={fmt(route.hf, 7).slice(0, -3)} />
+                </ul>
+                {route.blockReasons.length > 0 && (
+                  <div className="alert alert-bad"><b>Blocked.</b> {route.blockReasons.join(" · ")}</div>
+                )}
+              </>
+            )}
+          </section>
+
+          {/* 3. Review */}
+          <section className="card">
+            <div className="card-head"><h2><span className={`step ${ready ? "" : "off"}`}>3</span>Review and consent</h2></div>
+            {!ready || !q || !intent ? <div className="empty">Run the route check first. Review appears when every check passes.</div> : (
+              <>
+                <dl className="kv num">
+                  <dt>From</dt><dd>Pool A <span className="mono">{POOL_A}</span></dd>
+                  <dt>To</dt><dd>Pool B <span className="mono">{POOL_B}</span></dd>
+                  <dt>Debt token</dt><dd>{name(q.debtAsset)} <span className="mono">{q.debtAsset}</span></dd>
+                  <dt>Collateral token</dt><dd>{name(q.collAsset)} <span className="mono">{q.collAsset}</span></dd>
+                  <dt>Repay on A (R)</dt><dd>{fmt(q.repay, q.debtDecimals)} {name(q.debtAsset)} <span className="muted">(debt + 0.1% buffer, extra is refunded to you)</span></dd>
+                  <dt>Withdraw from A (W)</dt><dd>{fmt(q.withdraw, q.collDecimals)} {name(q.collAsset)}</dd>
+                  <dt>Deposit to B (S)</dt><dd>{fmt(q.deposit, q.collDecimals)} {name(q.collAsset)}</dd>
+                  <dt>New debt on B</dt><dd>{fmt(q.repay, q.debtDecimals)} {name(q.debtAsset)} at most</dd>
+                  <dt>Expiry</dt><dd>Transaction valid for 2 minutes. Collateral approval is exactly S and is used up in the same transaction.</dd>
+                </dl>
+                <p className="muted" style={{ fontSize: 13, margin: "16px 0 6px" }}>Your signature covers exactly these calls (from simulation):</p>
+                <pre className="tree">{auth!.map(labelAuth).join("\n")}</pre>
+                <label className="consent">
+                  <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+                  <span>I understand SWITCH is unaudited Testnet software, and I authorize this exact migration from Pool A to Pool B.</span>
+                </label>
+              </>
+            )}
+          </section>
+        </div>
+
+        <aside className="stack">
+          {/* 4. Execute */}
+          <section className="card">
+            <div className="card-head"><h2><span className={`step ${ready && consent ? "" : "off"}`}>4</span>Execute</h2></div>
+            <button className="btn btn-accent" style={{ width: "100%" }} onClick={execute} disabled={!ready || !consent || running}>
+              {running ? "Migrating…" : "Migrate with Freighter"}
+            </button>
+            {status && (
+              <ul className="status" style={{ marginTop: 18 }}>
+                {STEPS.map((s) => {
+                  const cur = status === "reverted" ? null : status;
+                  const idx = STEPS.indexOf(s), at = cur ? STEPS.indexOf(cur) : -1;
+                  const failedHere = status === "reverted" && s === "confirmed";
+                  const cls = failedHere ? "fail" : at > idx || cur === "confirmed" ? "done" : at === idx ? "now" : "";
+                  return <li key={s} className={cls}><span className="s" />{failedHere ? LABEL.reverted : LABEL[s]}</li>;
+                })}
+              </ul>
+            )}
+            {runErr && <div className="alert alert-bad">{runErr}</div>}
+          </section>
+
+          {/* 5. Receipt */}
+          <section className="card">
+            <div className="card-head"><h2><span className={`step ${receipt ? "" : "off"}`}>5</span>Receipt</h2></div>
+            {!receipt ? <div className="empty">Appears after the transaction lands.</div> : (
+              <>
+                <div className={`alert ${receipt.r.status === "confirmed" ? "alert-ok" : "alert-bad"}`} style={{ marginTop: 0 }}>
+                  {receipt.r.status === "confirmed" ? "Migration confirmed" : "Transaction reverted"} · ledger {receipt.r.ledger}
+                </div>
+                <p className="mono" style={{ margin: "12px 0 4px" }}>{receipt.r.hash}</p>
+                <a href={receipt.r.explorer} target="_blank" rel="noreferrer">View on Stellar Expert ↗</a>
+                <table className="ba num" style={{ marginTop: 14 }}>
+                  <thead><tr><th></th><th>Before</th><th>After</th></tr></thead>
+                  <tbody>
+                    <BA label="Pool A debt" before={receipt.before.a} after={receipt.after.a} kind="debt" />
+                    <BA label="Pool A collateral" before={receipt.before.a} after={receipt.after.a} kind="collateral" />
+                    <BA label="Pool B debt" before={receipt.before.b} after={receipt.after.b} kind="debt" />
+                    <BA label="Pool B collateral" before={receipt.before.b} after={receipt.after.b} kind="collateral" />
+                  </tbody>
+                </table>
+              </>
+            )}
+          </section>
+          <p className="muted" style={{ fontSize: 12, margin: 0 }}>Network: Stellar Testnet · RPC {NET.rpcUrl.replace("https://", "")}</p>
+        </aside>
+      </main>
+    </>
+  );
+}
+
+const pct = (v: bigint) => `${fmt(v * 100n, 7).slice(0, -5)}%`;
+
+function Stat({ label, lines }: { label: string; lines: [string, string][] }) {
+  return (
+    <div className="stat">
+      <div className="l">{label}</div>
+      {lines.length === 0 ? <div className="v">–</div> : lines.map(([v, u], i) => (
+        <div className="v num" key={i}>{v} <span className="u">{u}</span></div>
+      ))}
+    </div>
+  );
+}
+
+function Check({ ok, label, value }: { ok: boolean; label: string; value: string }) {
+  return <li><span><span className={`dot ${ok ? "ok" : "bad"}`} />{label}</span><b>{value}</b></li>;
+}
+
+function sum(p: Position, kind: "debt" | "collateral") {
+  const ls = p.lines.filter((l) => l[kind] > 0n);
+  return ls.length === 0 ? "0" : ls.map((l) => `${fmt(l[kind], l.decimals)} ${name(l.asset)}`).join(", ");
+}
+
+function BA({ label, before, after, kind }: { label: string; before: Position; after: Position; kind: "debt" | "collateral" }) {
+  return <tr><td>{label}</td><td>{sum(before, kind)}</td><td>{sum(after, kind)}</td></tr>;
+}

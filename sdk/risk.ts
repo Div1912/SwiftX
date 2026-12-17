@@ -1,6 +1,6 @@
 // Destination checks before a migration: oracle freshness, liquidity, resulting HF. Estimate only.
 import { xdr } from "@stellar/stellar-sdk";
-import { SCALAR_12, SCALAR_7, addr, ceilDiv, getPosition, getReserve, read } from "./positions.js";
+import { SCALAR_12, SCALAR_7, addr, ceilDiv, getPosition, getReserve, read, type Position } from "./positions";
 
 export const MAX_ORACLE_AGE = 1800n; // must match the router's pinned max_oracle_age
 const MIN_HF = 1_0000100n; // Blend's own floor (1.00001, 7 decimals)
@@ -77,4 +77,31 @@ export async function checkRoute(i: RouteInput): Promise<RouteCheck> {
   if (collBase < BigInt(cfg.min_collateral)) block.push(`collateral value ${collBase} < dest min_collateral ${cfg.min_collateral}`);
 
   return { oracle, available, utilAfter, maxUtil, hf, blockReasons: block };
+}
+
+/** P0 quote from a source position: exactly 1 debt + 1 collateral asset. R = debt + buffer, W = S = all collateral. */
+export interface Quote { debtAsset: string; collAsset: string; debtDecimals: number; collDecimals: number; repay: bigint; withdraw: bigint; deposit: bigint }
+export function quoteFromPosition(p: Position, bufferBps = 10n): Quote | string {
+  const debt = p.lines.filter((l) => l.debt > 0n);
+  const coll = p.lines.filter((l) => l.collateral > 0n);
+  if (debt.length === 0) return "no debt on the source pool";
+  if (debt.length !== 1 || coll.length !== 1) return "P0 supports exactly 1 debt asset + 1 collateral asset";
+  const repay = debt[0].debt + (debt[0].debt * bufferBps) / 10_000n + 1n; // covers interest until execution; over-repay refunded
+  return {
+    debtAsset: debt[0].asset, collAsset: coll[0].asset, debtDecimals: debt[0].decimals, collDecimals: coll[0].decimals,
+    repay, withdraw: coll[0].collateral, deposit: coll[0].collateral,
+  };
+}
+
+/** Current HF (7 decimals) of a position, priced by its pool's oracle. null when there is no debt. */
+export async function positionHealth(p: Position): Promise<bigint | null> {
+  const { value: cfg } = await read<PoolConfig>(p.pool, "get_config");
+  let coll = 0n, debt = 0n;
+  for (const l of p.lines) {
+    const { value: pd } = await read<PriceData | undefined>(cfg.oracle, "lastprice", stellarAsset(l.asset));
+    const px = pd ? BigInt(pd.price) : 0n;
+    coll += (((l.collateral * px) / 10n ** BigInt(l.decimals)) * BigInt(l.cFactor)) / SCALAR_7;
+    debt += ceilDiv(((l.debt * px) / 10n ** BigInt(l.decimals)) * SCALAR_7, BigInt(l.lFactor));
+  }
+  return debt > 0n ? (coll * SCALAR_7) / debt : null;
 }

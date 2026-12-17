@@ -5,3 +5,4 @@ dist/
 .env
 *.secret
 test_snapshots/
+next-env.d.ts

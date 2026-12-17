@@ -1,6 +1,6 @@
 // Build MigrationIntent -> simulate (auth tree) -> sign (Freighter or any signer) -> submit -> receipt.
 import { Address, BASE_FEE, Contract, TransactionBuilder, nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
-import { NET, server } from "./positions.js";
+import { NET, server } from "./positions";
 
 export interface MigrationIntent {
   borrower: string;
@@ -36,7 +36,7 @@ export function authTree(entries: xdr.SorobanAuthorizationEntry[]): string[] {
     const f = n.function;
     const c = f.type === "sorobanAuthorizedFunctionTypeContractFn" ? f.contractFn : null;
     const id = c ? Address.fromScAddress(c.contractAddress).toString() : "create_contract";
-    out.push(`${"  ".repeat(d)}${id.slice(0, 4)}…${id.slice(-4)}.${c ? c.functionName.toString() : ""}`);
+    out.push(`${"  ".repeat(d)}${id.slice(0, 4)}â€¦${id.slice(-4)}.${c ? c.functionName.toString() : ""}`);
     n.subInvocations.forEach((s) => walk(s, d + 1));
   };
   entries.forEach((e) => walk(e.rootInvocation, 0));

@@ -1,8 +1,8 @@
 // switch inspect <wallet>
 // switch quote <A> <B> --owner <wallet> [--buffer-bps 10]
 import deploy from "./testnet.json" with { type: "json" };
-import { fmt, getPosition, type Position } from "../../sdk/positions.js";
-import { checkRoute } from "../../sdk/risk.js";
+import { fmt, getPosition, type Position } from "../../sdk/positions";
+import { checkRoute, quoteFromPosition } from "../../sdk/risk";
 
 const pools: Record<string, string> = deploy.pools;
 const assetName = (id: string) => Object.entries(deploy.assets).find(([, v]) => v === id)?.[0] ?? id;
@@ -28,25 +28,22 @@ async function inspect(wallet: string) {
 async function quote(a: string, b: string, owner: string, bufferBps: bigint) {
   const src = await getPosition(poolId(a), owner);
   printPosition(src);
-  const debt = src.lines.filter((l) => l.debt > 0n);
-  const coll = src.lines.filter((l) => l.collateral > 0n);
-  if (debt.length !== 1 || coll.length !== 1) {
-    console.log("BLOCKED: P0 supports exactly 1 debt asset + 1 collateral asset on the source pool");
+  const q = quoteFromPosition(src, bufferBps);
+  if (typeof q === "string") {
+    console.log(`BLOCKED: ${q}`);
     process.exitCode = 1;
     return;
   }
-  const R = debt[0].debt + (debt[0].debt * bufferBps) / 10_000n + 1n; // covers interest until execution
-  const W = coll[0].collateral;
-  const S = W;
+  const [R, W, S] = [q.repay, q.withdraw, q.deposit];
   const intent = { borrower: owner, source_pool: poolId(a), dest_pool: poolId(b), repay_cap: R, withdraw_cap: W, deposit: S };
-  const r = await checkRoute({ destPool: poolId(b), owner, debtAsset: debt[0].asset, collAsset: coll[0].asset, repay: R, deposit: S });
+  const r = await checkRoute({ destPool: poolId(b), owner, debtAsset: q.debtAsset, collAsset: q.collAsset, repay: R, deposit: S });
 
   console.log(`\nQuote ${poolName(poolId(a))} -> ${poolName(poolId(b))}  (estimate)`);
-  console.log(`  R repay_cap    ${fmt(R, debt[0].decimals)} ${assetName(debt[0].asset)}  (debt + ${bufferBps} bps, over-repay refunded)`);
-  console.log(`  W withdraw_cap ${fmt(W, coll[0].decimals)} ${assetName(coll[0].asset)}`);
-  console.log(`  S deposit      ${fmt(S, coll[0].decimals)} ${assetName(coll[0].asset)}`);
+  console.log(`  R repay_cap    ${fmt(R, q.debtDecimals)} ${assetName(q.debtAsset)}  (debt + ${bufferBps} bps, over-repay refunded)`);
+  console.log(`  W withdraw_cap ${fmt(W, q.collDecimals)} ${assetName(q.collAsset)}`);
+  console.log(`  S deposit      ${fmt(S, q.collDecimals)} ${assetName(q.collAsset)}`);
   for (const o of r.oracle) console.log(`  oracle ${assetName(o.asset).padEnd(5)} price ${fmt(o.price, 7)}  age ${o.ageSec ?? "-"}s`);
-  console.log(`  dest liquidity ${fmt(r.available, debt[0].decimals)}  util after ${fmt(r.utilAfter, 7)} (max ${fmt(r.maxUtil, 7)})`);
+  console.log(`  dest liquidity ${fmt(r.available, q.debtDecimals)}  util after ${fmt(r.utilAfter, 7)} (max ${fmt(r.maxUtil, 7)})`);
   console.log(`  resulting HF on dest ${fmt(r.hf, 7)}`);
   console.log(`  intent ${JSON.stringify(intent, (_, v) => (typeof v === "bigint" ? v.toString() : v))}`);
   if (r.blockReasons.length) {

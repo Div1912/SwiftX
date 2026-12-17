@@ -4,13 +4,21 @@
   "type": "module",
   "scripts": {
     "switch": "tsx apps/cli/switch.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "web": "next dev apps/web",
+    "web:build": "next build apps/web"
   },
   "dependencies": {
-    "@stellar/stellar-sdk": "17.5.0"
+    "@stellar/freighter-api": "6.0.1",
+    "@stellar/stellar-sdk": "17.5.0",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "tsx": "4.23.16",
     "typescript": "7.0.2"
   }
