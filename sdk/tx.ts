@@ -63,9 +63,17 @@ const BLEND_ERRORS: Record<number, string> = {
 };
 
 /** Turn "Error(Contract, #7)" (simulation or diagnostics) into a readable reason. */
-export function explainError(raw: string): string {
+export const CREDIT_ERRORS: Record<number, string> = {
+  1: "BadPool: pool or debt token is not the one this router is pinned to", 2: "BadAmount: payment split, recipient or limits are invalid",
+  3: "BadOracle: pool oracle price missing, stale, zero or in the future", 4: "Expired: payment expiry ledger has passed",
+  5: "StressHf: after a price drop your health would be below your stress minimum", 6: "DebtTooHigh: total debt would exceed your maximum",
+  7: "BalanceDelta: the router kept tokens", 8: "CollateralChanged: collateral moved unexpectedly", 9: "Underpaid: the recipient did not receive the full amount",
+  10: "OracleDeviation: pool oracle disagrees with the independent oracle",
+};
+
+export function explainError(raw: string, table: Record<number, string> = ROUTER_ERRORS): string {
   const m = raw.match(/Error\(Contract, #(\d+)\)/);
-  if (m) return ROUTER_ERRORS[Number(m[1])] ?? BLEND_ERRORS[Number(m[1])] ?? `contract error #${m[1]}`;
+  if (m) return table[Number(m[1])] ?? BLEND_ERRORS[Number(m[1])] ?? `contract error #${m[1]}`;
   if (/trustline entry is missing/i.test(raw)) return "your account has no trustline for this token: add it in Freighter (Manage assets) first";
   if (/Budget, ExceededLimit/.test(raw)) return "transaction exceeded the network resource limit";
   if (/Auth, /.test(raw) || /Unauthorized/.test(raw)) return "authorization failed (signature does not match the simulated call)";
@@ -73,11 +81,11 @@ export function explainError(raw: string): string {
 }
 
 /** First contract error code found in a failed tx's diagnostic events, if the RPC returned any. */
-function errorFromDiagnostics(r: rpc.Api.GetTransactionResponse): string | undefined {
+function errorFromDiagnostics(r: rpc.Api.GetTransactionResponse, table?: Record<number, string>): string | undefined {
   for (const e of rpc.inspectDiagnosticEvents(r)) {
     const text = JSON.stringify([e.topics, e.data], (_, v) => (typeof v === "bigint" ? v.toString() : v));
     const m = text.match(/Error\(Contract, #(\d+)\)/) ?? text.match(/"type":"contract","code":(\d+)/) ?? text.match(/"?contractCode"?\D{0,3}(\d+)/);
-    if (m) return explainError(`Error(Contract, #${m[1]})`);
+    if (m) return explainError(`Error(Contract, #${m[1]})`, table);
   }
   return undefined;
 }
@@ -114,7 +122,7 @@ export function authTree(entries: xdr.SorobanAuthorizationEntry[]): string[] {
 }
 
 /** Build + simulate any contract call. Returns the assembled tx (ready to sign) and the auth tree to show the user. */
-export async function prepareCall(contract: string, fn: string, args: xdr.ScVal[], sourceAccount: string) {
+export async function prepareCall(contract: string, fn: string, args: xdr.ScVal[], sourceAccount: string, table?: Record<number, string>) {
   const s = server();
   const source = await s.getAccount(sourceAccount);
   const tx = new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: NET.passphrase })
@@ -122,7 +130,7 @@ export async function prepareCall(contract: string, fn: string, args: xdr.ScVal[
     .setTimeout(TX_TIMEOUT_SEC)
     .build();
   const sim = await s.simulateTransaction(tx);
-  if (rpc.Api.isSimulationError(sim)) throw new Error(`simulation failed: ${explainError(sim.error)}`);
+  if (rpc.Api.isSimulationError(sim)) throw new Error(`simulation failed: ${explainError(sim.error, table)}`);
   const prepared = rpc.assembleTransaction(tx, sim).build();
   const validUntil = Number(prepared.timeBounds?.maxTime ?? 0);
   return { prepared, auth: authTree(sim.result?.auth ?? []), minFee: sim.minResourceFee, validUntil };
@@ -155,16 +163,17 @@ export async function executeCall(
   onStatus: (s: Status) => void = () => {},
   onSubmitted: (p: Pending) => void = () => {},
   submit?: Submitter,
+  table?: Record<number, string>,
 ): Promise<Receipt> {
   onStatus("simulating");
-  const { prepared, validUntil } = await prepareCall(contract, fn, args, sourceAccount);
+  const { prepared, validUntil } = await prepareCall(contract, fn, args, sourceAccount, table);
   onStatus("signing");
   const signedXdr = await sign(prepared.toXDR(), { networkPassphrase: NET.passphrase });
   if (submit) {
     const { hash } = await submit(signedXdr); // throws before anything is sent: caller can fall back
     onSubmitted({ hash, validUntil });
     onStatus("submitted");
-    return waitForTx({ hash, validUntil }, onStatus);
+    return waitForTx({ hash, validUntil }, onStatus, table);
   }
   const signed = TransactionBuilder.fromXDR(signedXdr, NET.passphrase);
   const s = server();
@@ -182,11 +191,11 @@ export async function executeCall(
   // PENDING or DUPLICATE (already in the queue): both mean "wait for it".
   onSubmitted({ hash, validUntil });
   onStatus("submitted");
-  return waitForTx({ hash, validUntil }, onStatus);
+  return waitForTx({ hash, validUntil }, onStatus, table);
 }
 
 /** Poll until the tx lands, or until it is past its time bound (then it can never land: "expired"). */
-export async function waitForTx(p: Pending, onStatus: (s: Status) => void = () => {}): Promise<Receipt> {
+export async function waitForTx(p: Pending, onStatus: (s: Status) => void = () => {}, table?: Record<number, string>): Promise<Receipt> {
   const s = server();
   const explorer = NET.explorer + p.hash;
   for (;;) {
@@ -198,7 +207,7 @@ export async function waitForTx(p: Pending, onStatus: (s: Status) => void = () =
     }
     if (r?.status === rpc.Api.GetTransactionStatus.FAILED) {
       onStatus("reverted");
-      return { hash: p.hash, status: "reverted", ledger: r.ledger, explorer, error: errorFromDiagnostics(r) ?? "transaction failed on chain", fee: feeFrom(r) };
+      return { hash: p.hash, status: "reverted", ledger: r.ledger, explorer, error: errorFromDiagnostics(r, table) ?? "transaction failed on chain", fee: feeFrom(r) };
     }
     // NOT_FOUND: give the network ~30s of grace after maxTime before calling it expired.
     if (p.validUntil > 0 && Date.now() / 1000 > p.validUntil + 30) {

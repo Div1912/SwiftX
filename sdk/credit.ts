@@ -233,3 +233,47 @@ export function stressedHfOf(lines: PricedLine[], shockBps: bigint): bigint | nu
   const h = healthOf(lines);
   return h.L > 0n ? (((h.C * (10_000n - shockBps)) / 10_000n) * SCALAR_7) / h.L : null;
 }
+
+// ---------- V2 pay: borrow + pay in one transaction (CreditPayRouter.borrow_and_pay) ----------
+export interface CreditPayIntent {
+  borrower: string; recipient: string; pool: string; debt_asset: string;
+  payment_amount: bigint; // P = cash + borrow, exactly what the recipient receives
+  cash_amount: bigint; borrow_amount: bigint;
+  max_final_debt: bigint; // user cap on total debt-asset liability after
+  shock_bps: bigint; min_stress_hf: bigint; // stress test enforced on chain
+  expiry_ledger: number;
+}
+export const CREDIT_EXPIRY_LEDGERS = 120;
+
+/** Soroban struct = ScMap with symbol keys in sorted order. */
+export function creditPayToScVal(i: CreditPayIntent): xdr.ScVal {
+  const i128 = (v: bigint) => nativeToScVal(v, { type: "i128" });
+  const fields: [string, xdr.ScVal][] = [
+    ["borrower", addr(i.borrower)], ["recipient", addr(i.recipient)], ["pool", addr(i.pool)], ["debt_asset", addr(i.debt_asset)],
+    ["payment_amount", i128(i.payment_amount)], ["cash_amount", i128(i.cash_amount)], ["borrow_amount", i128(i.borrow_amount)],
+    ["max_final_debt", i128(i.max_final_debt)], ["shock_bps", i128(i.shock_bps)], ["min_stress_hf", i128(i.min_stress_hf)],
+    ["expiry_ledger", xdr.ScVal.scvU32(i.expiry_ledger)],
+  ];
+  fields.sort(([a], [b]) => (a < b ? -1 : 1));
+  return xdr.ScVal.scvMap(fields.map(([k, v]) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val: v })));
+}
+
+export interface PayQuote {
+  split: Split;
+  eligible: bigint; // max extra debt that keeps the stressed HF bound (also capped by pool liquidity)
+  finalDebt: bigint; hfAfter: bigint | null; stressedAfter: bigint | null;
+  ok: boolean; reasons: string[];
+}
+/** Estimate for one payment. `lines` = the borrower's priced position on the pool, `m` = live market of the pinned pair. */
+export function quotePay(payment: bigint, spendable: bigint, lines: PricedLine[], m: Market, stress: Stress = DEFAULT_STRESS, useCash = true): PayQuote {
+  const split = splitPayment(payment, useCash ? spendable : 0n);
+  const utilRoom = (m.maxUtil * m.supplied) / SCALAR_7 > m.borrowed ? (m.maxUtil * m.supplied) / SCALAR_7 - m.borrowed : 0n;
+  const cap = stressedCapacity(healthOf(lines), { price: m.debtPrice, decimals: m.debtDecimals, lFactor: m.lFactor }, stress, { liquidity: m.available < utilRoom ? m.available : utilRoom });
+  const after = projectLines(lines, m, 0n, split.borrow);
+  const reasons: string[] = [];
+  if (payment <= 0n) reasons.push("enter an amount");
+  if (split.borrow > 0n && !m.usable) reasons.push(`pool prices are not usable: ${m.why}`);
+  if (split.borrow > cap.eligible) reasons.push(`needs ${split.borrow} borrowed but the safe limit is ${cap.eligible}`);
+  const debtNow = lines.find((l) => l.asset === m.debtAsset)?.debt ?? 0n;
+  return { split, eligible: cap.eligible, finalDebt: debtNow + split.borrow, hfAfter: healthOf(after).hf, stressedAfter: stressedHfOf(after, stress.shockBps), ok: reasons.length === 0, reasons };
+}

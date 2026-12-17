@@ -106,12 +106,14 @@ export default function SwitchScreen() {
   const quote: Quote | string | null = snap ? quoteFromPosition(snap.a) : null;
   const q = quote && typeof quote !== "string" ? quote : null;
   const minHf = parseUnits(minHfText, 7);
+  // Total debt-asset liability on the destination after the move includes what you already owe there.
+  const existingDest = q && snap && dest.pool === POOL_B ? (snap.b.lines.find((l) => l.asset === q.debtAsset)?.debt ?? 0n) : 0n;
   const maxDebt = maxDebtText.trim() === "" ? undefined : parseUnits(maxDebtText, q?.debtDecimals ?? 7) ?? -1n;
   const guardErr = minHf === null ? "Min health factor must be a number like 1.25"
     : maxDebt === -1n ? "Max debt must be a number" : q && maxDebt !== undefined && maxDebt < q.repay ? `Max debt must be at least R (${fmt(q.repay, q.debtDecimals)})` : null;
   const intent: MigrationIntent | null =
     address && q && !guardErr
-      ? withGuards({ borrower: address, source_pool: POOL_A, dest_pool: dest.pool, repay_cap: q.repay, withdraw_cap: q.withdraw, deposit: q.deposit }, snap!.a.ledger, { minHf: minHf!, maxDestDebt: maxDebt })
+      ? withGuards({ borrower: address, source_pool: POOL_A, dest_pool: dest.pool, repay_cap: q.repay, withdraw_cap: q.withdraw, deposit: q.deposit }, snap!.a.ledger, { minHf: minHf!, maxDestDebt: maxDebt ?? q.repay + existingDest + 10n })
       : null;
 
   async function runCompare() {
@@ -277,8 +279,8 @@ export default function SwitchScreen() {
                 <label>Min health factor on B after
                   <input className="num" value={minHfText} onChange={(e) => { setMinHfText(e.target.value); resetRoute(); }} />
                 </label>
-                <label>Max debt on B ({name(q.debtAsset)}), empty = R
-                  <input className="num" value={maxDebtText} placeholder={fmt(q.repay + 10n, q.debtDecimals)} onChange={(e) => { setMaxDebtText(e.target.value); resetRoute(); }} />
+                <label>Max debt on B ({name(q.debtAsset)}), empty = R + what you owe there
+                  <input className="num" value={maxDebtText} placeholder={fmt(q.repay + existingDest + 10n, q.debtDecimals)} onChange={(e) => { setMaxDebtText(e.target.value); resetRoute(); }} />
                 </label>
               </div>
             )}
