@@ -10,6 +10,8 @@ import { currentAddress, freighterSigner, short } from "../../lib/wallet";
 import { assess, scanPool, worst, type PoolScan, type Signal } from "../../../../sdk/guard";
 import { comparePools, discoverPools, type Candidate } from "../../../../sdk/discover";
 import { pctText } from "../../../../sdk/rates";
+import { poolRates } from "../../../../sdk/discover";
+import { evaluatePolicy, loadPolicy, savePolicy, type RescuePolicy } from "../../../../sdk/policy";
 
 const POOL_A = deploy.pools.A;
 const POOL_B = deploy.pools.B;
@@ -66,6 +68,10 @@ export default function AppScreen() {
   const [comparing, setComparing] = useState(false);
   const [cmpErr, setCmpErr] = useState<string | null>(null);
   const [radar, setRadar] = useState<{ a: Signal[]; b: Signal[]; at: number } | null>(null);
+  const [policy, setPolicy] = useState<RescuePolicy | null>(null);
+  const [policyText, setPolicyText] = useState({ triggerHf: "", minHfAfter: "", maxApy: "" });
+  const [policyMsg, setPolicyMsg] = useState<string | null>(null);
+  const [srcApy, setSrcApy] = useState<bigint | null>(null);
 
   // Auth guard: the app needs a connected Freighter wallet on Testnet.
   useEffect(() => {
@@ -80,6 +86,8 @@ export default function AppScreen() {
       const [a, b] = await Promise.all([getPosition(POOL_A, owner), getPosition(POOL_B, owner)]);
       setSnap({ a, b });
       setHfA(await positionHealth(a));
+      const qa = quoteFromPosition(a);
+      if (typeof qa !== "string") poolRates(POOL_A, qa.debtAsset, qa.collAsset).then((r) => setSrcApy(r.borrowApy)).catch(() => {});
       return { a, b };
     } catch (e) {
       setLoadErr((e as Error).message);
@@ -112,6 +120,14 @@ export default function AppScreen() {
     tick();
     const id = setInterval(tick, 30_000);
     return () => { stop = true; clearInterval(id); };
+  }, [address]);
+
+  // Rescue policy: per-wallet, kept in this browser only.
+  useEffect(() => {
+    if (!address) return;
+    const p = loadPolicy(localStorage.getItem(`switch:policy:${address}`));
+    setPolicy(p);
+    setPolicyText({ triggerHf: fmt(p.triggerHf, 7).slice(0, -5), minHfAfter: fmt(p.minHfAfter, 7).slice(0, -5), maxApy: fmt(p.maxBorrowApy, 5).slice(0, -3) });
   }, [address]);
 
   // Resume a tx that was submitted before a reload.
@@ -154,6 +170,9 @@ export default function AppScreen() {
     setChecking(true); setCheckErr(null); setRoute(null); setAuth(null); setConsent(false);
     try {
       const r = await checkRoute({ destPool: dest.pool, owner: intent.borrower, debtAsset: quote.debtAsset, collAsset: quote.collAsset, repay: quote.repay, deposit: quote.deposit });
+      const sel = cmp?.list.find((c) => c.rates.pool === dest.pool);
+      if (policy?.allowedPools.length && !policy.allowedPools.includes(dest.pool)) r.blockReasons.push("destination is not in your rescue policy's allowed pools");
+      if (policy && sel && sel.borrowApyAfter > policy.maxBorrowApy) r.blockReasons.push(`borrow APY after ${pctText(sel.borrowApyAfter)} is above your policy max ${pctText(policy.maxBorrowApy)}`);
       if (r.hf < intent.min_hf) r.blockReasons.push(`health factor after ${fmt(r.hf, 7).slice(0, -3)} is below your minimum ${fmt(intent.min_hf, 7).slice(0, -3)}`);
       setRoute(r);
       if (r.blockReasons.length === 0) setAuth((await prepareMigrate(dest.router, intent)).auth);
@@ -186,6 +205,21 @@ export default function AppScreen() {
   const ready = !!route && route.blockReasons.length === 0 && !!auth;
   const running = status === "simulating" || status === "signing" || status === "submitted";
   const resetRoute = () => { setRoute(null); setAuth(null); setConsent(false); };
+  const evalP = policy ? evaluatePolicy(policy, { hf: hfA, sourceBorrowApy: srcApy, sourceSignals: radar?.a ?? [] }, cmp?.list ?? []) : null;
+  function savePolicyForm(next?: Partial<RescuePolicy>) {
+    if (!policy) return;
+    const t = parseUnits(policyText.triggerHf, 7), m = parseUnits(policyText.minHfAfter, 7), x = parseUnits(policyText.maxApy, 5);
+    if (t === null || m === null || x === null) return setPolicyMsg("Use plain numbers, like 1.25 and 10");
+    const p = { ...policy, triggerHf: t, minHfAfter: m, maxBorrowApy: x, ...next };
+    setPolicy(p); localStorage.setItem(`switch:policy:${address}`, savePolicy(p)); setPolicyMsg("Saved in this browser"); resetRoute();
+  }
+  function prepareRescue() {
+    if (!evalP?.pick || !policy) return;
+    setDest({ pool: evalP.pick.rates.pool, router: evalP.pick.router! });
+    setMinHfText(fmt(policy.minHfAfter, 7).slice(0, -5));
+    resetRoute();
+    setPolicyMsg(`Destination set to ${poolLabel(evalP.pick.rates.pool)} and min HF to ${fmt(policy.minHfAfter, 7).slice(0, -5)}. Run the route check, review and sign.`);
+  }
 
   return (
     <>
@@ -335,6 +369,41 @@ export default function AppScreen() {
         </div>
 
         <aside className="stack">
+          {policy && (
+            <section className="card">
+              <div className="card-head"><h2>Rescue policy</h2>
+                <span className={`badge ${evalP?.triggered ? "" : "ok"}`}>{evalP?.triggered ? "Triggered" : "Watching"}</span></div>
+              <div className="guards one">
+                <label>Act when HF on Pool A is below<input className="num" value={policyText.triggerHf} onChange={(e) => setPolicyText({ ...policyText, triggerHf: e.target.value })} /></label>
+                <label>Require HF on destination of at least<input className="num" value={policyText.minHfAfter} onChange={(e) => setPolicyText({ ...policyText, minHfAfter: e.target.value })} /></label>
+                <label>Max borrow APY (%)<input className="num" value={policyText.maxApy} onChange={(e) => setPolicyText({ ...policyText, maxApy: e.target.value })} /></label>
+              </div>
+              <label className="consent" style={{ margin: "10px 0" }}><input type="checkbox" checked={policy.onRadarAlert} onChange={(e) => savePolicyForm({ onRadarAlert: e.target.checked })} /><span>Also act on PoolGuard alerts for Pool A</span></label>
+              {cmp && (
+                <div className="allowed">
+                  <div className="muted" style={{ fontSize: 12 }}>Allowed destinations (none ticked = any with a router)</div>
+                  {cmp.list.filter((c) => c.router).map((c) => (
+                    <label key={c.rates.pool} className="consent" style={{ margin: "4px 0" }}>
+                      <input type="checkbox" checked={policy.allowedPools.includes(c.rates.pool)}
+                        onChange={(e) => savePolicyForm({ allowedPools: e.target.checked ? [...policy.allowedPools, c.rates.pool] : policy.allowedPools.filter((x) => x !== c.rates.pool) })} />
+                      <span>{poolLabel(c.rates.pool)}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+              <button className="btn btn-ghost btn-sm" onClick={() => savePolicyForm()}>Save policy</button>
+              {evalP?.triggered && (
+                <div className="alert alert-warn">
+                  <b>Policy triggered:</b> {evalP.reasons.join(" · ")}.{" "}
+                  {!cmp ? <button className="btn btn-ghost btn-sm" onClick={runCompare} disabled={!q || comparing}>Find a destination</button>
+                    : evalP.pick ? <button className="btn btn-primary btn-sm" onClick={prepareRescue}>Prepare rescue to {poolLabel(evalP.pick.rates.pool)}</button>
+                    : <span>No destination meets your policy{evalP.rejected[0] ? ` (${poolLabel(evalP.rejected[0].pool)}: ${pretty(evalP.rejected[0].why)})` : ""}.</span>}
+                </div>
+              )}
+              {policyMsg && <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>{policyMsg}</p>}
+              <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>The policy only suggests and pre-fills. Nothing moves until you review and sign.</p>
+            </section>
+          )}
           <section className="card">
             <div className="card-head"><h2>PoolGuard radar</h2><span className="muted num" style={{ fontSize: 12 }}>{radar ? `updated ${new Date(radar.at * 1000).toLocaleTimeString()}` : "scanning…"}</span></div>
             {radar && ([["Pool A (yours)", radar.a], ["Pool B (destination)", radar.b]] as [string, Signal[]][]).map(([label, sig]) => (
