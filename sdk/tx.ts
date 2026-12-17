@@ -25,10 +25,49 @@ export function withGuards(
 ): MigrationIntent {
   return { ...base, expiry_ledger: ledger + EXPIRY_LEDGERS, min_hf: g.minHf ?? DEFAULT_MIN_HF, max_dest_debt: g.maxDestDebt ?? base.repay_cap + 10n };
 }
-export type Status = "simulating" | "signing" | "submitted" | "confirmed" | "reverted";
+export type Status = "simulating" | "signing" | "submitted" | "confirmed" | "reverted" | "expired" | "rejected";
+export type Final = "confirmed" | "reverted" | "expired" | "rejected";
 /** Freighter: (xdr, { networkPassphrase }) => (await signTransaction(xdr, opts)).signedTxXdr */
 export type Signer = (txXdr: string, opts: { networkPassphrase: string }) => Promise<string>;
-export interface Receipt { hash: string; status: "confirmed" | "reverted"; ledger: number; explorer: string; error?: string }
+/** confirmed/reverted: on chain. expired: never landed and can no longer land (past its time bound).
+ *  rejected: the RPC refused it before it reached a ledger. */
+export interface Receipt { hash: string; status: Final; ledger: number; explorer: string; error?: string }
+/** Enough to resume watching a submitted tx after a page reload. */
+export interface Pending { hash: string; validUntil: number /* unix seconds, tx max time */ }
+
+export const TX_TIMEOUT_SEC = 120;
+
+const ROUTER_ERRORS: Record<number, string> = {
+  1: "BadPool: source/destination pool not pinned in the router",
+  2: "BadAmount: repay, withdraw or deposit amount invalid",
+  3: "BadOracle: destination oracle price missing, stale, zero or in the future",
+  4: "SourceDebtLeft: source pool debt not fully repaid",
+  5: "BalanceDelta: router or receiver kept tokens",
+  6: "Expired: intent expiry ledger has passed",
+  7: "HfTooLow: health factor on the destination would be below your minimum",
+  8: "DestDebtTooHigh: new debt on the destination would exceed your maximum",
+  9: "OracleDeviation: destination oracle disagrees with the independent oracle",
+  10: "Reconcile: collateral did not reconcile between the pools",
+};
+
+/** Turn "Error(Contract, #7)" (simulation or diagnostics) into a readable reason. */
+export function explainError(raw: string): string {
+  const m = raw.match(/Error\(Contract, #(\d+)\)/);
+  if (m) return ROUTER_ERRORS[Number(m[1])] ?? `contract error #${m[1]}`;
+  if (/Budget, ExceededLimit/.test(raw)) return "transaction exceeded the network resource limit";
+  if (/Auth, /.test(raw) || /Unauthorized/.test(raw)) return "authorization failed (signature does not match the simulated call)";
+  return raw.split("\n")[0].slice(0, 200);
+}
+
+/** First contract error code found in a failed tx's diagnostic events, if the RPC returned any. */
+function errorFromDiagnostics(r: rpc.Api.GetTransactionResponse): string | undefined {
+  for (const e of rpc.inspectDiagnosticEvents(r)) {
+    const text = JSON.stringify([e.topics, e.data], (_, v) => (typeof v === "bigint" ? v.toString() : v));
+    const m = text.match(/Error\(Contract, #(\d+)\)/) ?? text.match(/"?contractCode"?\D{0,3}(\d+)/);
+    if (m) return explainError(`Error(Contract, #${m[1]})`);
+  }
+  return undefined;
+}
 
 /** Soroban struct = ScMap with symbol keys in sorted order. */
 export function intentToScVal(i: MigrationIntent): xdr.ScVal {
@@ -67,43 +106,68 @@ export async function prepareMigrate(router: string, intent: MigrationIntent) {
   const source = await s.getAccount(intent.borrower);
   const tx = new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: NET.passphrase })
     .addOperation(new Contract(router).call("migrate", intentToScVal(intent)))
-    .setTimeout(120)
+    .setTimeout(TX_TIMEOUT_SEC)
     .build();
   const sim = await s.simulateTransaction(tx);
-  if (rpc.Api.isSimulationError(sim)) throw new Error(`simulation failed: ${sim.error}`);
+  if (rpc.Api.isSimulationError(sim)) throw new Error(`simulation failed: ${explainError(sim.error)}`);
   const prepared = rpc.assembleTransaction(tx, sim).build();
-  return { prepared, auth: authTree(sim.result?.auth ?? []), minFee: sim.minResourceFee };
+  const validUntil = Number(prepared.timeBounds?.maxTime ?? 0);
+  return { prepared, auth: authTree(sim.result?.auth ?? []), minFee: sim.minResourceFee, validUntil };
 }
 
-/** Full flow. `onStatus` drives the UI's execute-status row. */
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Full flow. `onStatus` drives the UI. `onSubmitted` lets the caller persist the hash before waiting. */
 export async function executeMigrate(
   router: string,
   intent: MigrationIntent,
   sign: Signer,
   onStatus: (s: Status) => void = () => {},
+  onSubmitted: (p: Pending) => void = () => {},
 ): Promise<Receipt> {
   onStatus("simulating");
-  const { prepared } = await prepareMigrate(router, intent);
+  const { prepared, validUntil } = await prepareMigrate(router, intent);
   onStatus("signing");
   const signedXdr = await sign(prepared.toXDR(), { networkPassphrase: NET.passphrase });
+  const signed = TransactionBuilder.fromXDR(signedXdr, NET.passphrase);
   const s = server();
-  const sent = await s.sendTransaction(TransactionBuilder.fromXDR(signedXdr, NET.passphrase));
-  if (sent.status === "ERROR") {
-    onStatus("reverted");
-    return { hash: sent.hash, status: "reverted", ledger: 0, explorer: NET.explorer + sent.hash, error: "send rejected" };
+  let sent: rpc.Api.SendTransactionResponse | undefined;
+  for (let i = 0; i < 4; i++) {
+    sent = await s.sendTransaction(signed);
+    if (sent.status !== "TRY_AGAIN_LATER") break; // RPC busy: same signed tx is safe to resend
+    await sleep(2000 * (i + 1));
   }
+  const hash = sent!.hash;
+  if (sent!.status === "ERROR" || sent!.status === "TRY_AGAIN_LATER") {
+    onStatus("rejected");
+    return { hash, status: "rejected", ledger: 0, explorer: NET.explorer + hash, error: `RPC refused the transaction (${sent!.status}); nothing changed on chain` };
+  }
+  // PENDING or DUPLICATE (already in the queue): both mean "wait for it".
+  onSubmitted({ hash, validUntil });
   onStatus("submitted");
-  for (let i = 0; i < 60; i++) {
-    const r = await s.getTransaction(sent.hash);
-    if (r.status === rpc.Api.GetTransactionStatus.SUCCESS) {
+  return waitForTx({ hash, validUntil }, onStatus);
+}
+
+/** Poll until the tx lands, or until it is past its time bound (then it can never land: "expired"). */
+export async function waitForTx(p: Pending, onStatus: (s: Status) => void = () => {}): Promise<Receipt> {
+  const s = server();
+  const explorer = NET.explorer + p.hash;
+  for (;;) {
+    let r: rpc.Api.GetTransactionResponse | undefined;
+    try { r = await s.getTransaction(p.hash); } catch { /* RPC hiccup: keep polling */ }
+    if (r?.status === rpc.Api.GetTransactionStatus.SUCCESS) {
       onStatus("confirmed");
-      return { hash: sent.hash, status: "confirmed", ledger: r.ledger, explorer: NET.explorer + sent.hash };
+      return { hash: p.hash, status: "confirmed", ledger: r.ledger, explorer };
     }
-    if (r.status === rpc.Api.GetTransactionStatus.FAILED) {
+    if (r?.status === rpc.Api.GetTransactionStatus.FAILED) {
       onStatus("reverted");
-      return { hash: sent.hash, status: "reverted", ledger: r.ledger, explorer: NET.explorer + sent.hash, error: "tx failed" };
+      return { hash: p.hash, status: "reverted", ledger: r.ledger, explorer, error: errorFromDiagnostics(r) ?? "transaction failed on chain" };
     }
-    await new Promise((res) => setTimeout(res, 2000));
+    // NOT_FOUND: give the network ~30s of grace after maxTime before calling it expired.
+    if (p.validUntil > 0 && Date.now() / 1000 > p.validUntil + 30) {
+      onStatus("expired");
+      return { hash: p.hash, status: "expired", ledger: 0, explorer, error: "not included before its time limit; nothing changed on chain" };
+    }
+    await sleep(2500);
   }
-  throw new Error(`tx ${sent.hash} not confirmed after 120s`);
 }
