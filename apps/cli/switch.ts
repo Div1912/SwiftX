@@ -1,9 +1,11 @@
 // switch inspect <wallet>
 // switch quote <A> <B> --owner <wallet> [--buffer-bps 10]
+// switch watch <wallet> [--interval 30] [--once]   (PoolGuard radar, foreground only)
 import deploy from "./testnet.json" with { type: "json" };
 import { fmt, getPosition, type Position } from "../../sdk/positions";
 import { checkRoute, quoteFromPosition } from "../../sdk/risk";
 import { withGuards } from "../../sdk/tx";
+import { assess, scanPool, worst, type PoolScan } from "../../sdk/guard";
 
 const pools: Record<string, string> = deploy.pools;
 const assetName = (id: string) => Object.entries(deploy.assets).find(([, v]) => v === id)?.[0] ?? id;
@@ -54,6 +56,25 @@ async function quote(a: string, b: string, owner: string, bufferBps: bigint) {
   } else console.log("OK: route checks pass");
 }
 
+async function watch(wallet: string, intervalSec: number, once: boolean) {
+  const history: Record<string, PoolScan[]> = {};
+  for (;;) {
+    const stamp = new Date().toISOString().slice(11, 19);
+    for (const [label, id] of Object.entries(pools)) {
+      const scan = await scanPool(id, wallet, deploy.oracle.adapter, Object.values(deploy.assets));
+      const h = (history[id] ??= []);
+      const signals = assess(scan, h.slice(-30), assetName);
+      h.push(scan);
+      const level = worst(signals);
+      console.log(`${stamp} Pool ${label} ${level.toUpperCase()}${signals.length ? "" : " (all clear)"}`);
+      for (const s of signals) console.log(`  [${s.level}] ${s.label}: ${s.detail}`);
+      if (label === "A" && level === "alert") console.log(`  EVACUATE? run: npm run switch -- quote A B --owner ${wallet}`);
+    }
+    if (once) return;
+    await new Promise((r) => setTimeout(r, intervalSec * 1000));
+  }
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
 const flag = (name: string) => {
   const i = rest.indexOf(`--${name}`);
@@ -66,7 +87,10 @@ try {
     const buffer = BigInt(flag("buffer-bps") ?? "10");
     if (!rest[0] || !rest[1] || !owner) throw new Error("usage: switch quote <A> <B> --owner <wallet>");
     await quote(rest[0], rest[1], owner, buffer);
-  } else console.log("usage:\n  switch inspect <wallet>\n  switch quote <A> <B> --owner <wallet> [--buffer-bps 10]");
+  } else if (cmd === "watch" && rest[0]) {
+    const once = rest.includes("--once");
+    await watch(rest[0], Number(flag("interval") ?? "30"), once);
+  } else console.log("usage:\n  switch inspect <wallet>\n  switch quote <A> <B> --owner <wallet> [--buffer-bps 10]\n  switch watch <wallet> [--interval 30] [--once]");
 } catch (e) {
   console.error(`error: ${(e as Error).message}`);
   process.exitCode = 1;

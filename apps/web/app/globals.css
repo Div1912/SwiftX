@@ -135,3 +135,12 @@ table.ba th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .guards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
 .guards label { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
 .guards input { height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; color: var(--ink); background: var(--surface); }
+.radar { padding: 10px 0; border-top: 1px solid var(--line); }
+.radar:first-of-type { border-top: 0; padding-top: 0; }
+.radar-head { display: flex; align-items: center; gap: 0; font-size: 14px; }
+.radar-head b { margin-left: auto; font-size: 13px; }
+.dot.warn { background: var(--warn); }
+.radar-sig { font-size: 12.5px; margin: 4px 0 0 16px; color: var(--muted); }
+.radar-sig.alert { color: var(--bad); }
+.radar-sig.warn { color: var(--warn); }
+.evac { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 0; }

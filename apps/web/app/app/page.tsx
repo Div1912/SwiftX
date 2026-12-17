@@ -7,6 +7,7 @@ import { fmt, getPosition, NET, parseUnits, type Position } from "../../../../sd
 import { checkRoute, positionHealth, quoteFromPosition, type Quote, type RouteCheck } from "../../../../sdk/risk";
 import { DEFAULT_MIN_HF, executeMigrate, prepareMigrate, waitForTx, withGuards, type MigrationIntent, type Pending, type Receipt, type Status } from "../../../../sdk/tx";
 import { currentAddress, freighterSigner, short } from "../../lib/wallet";
+import { assess, scanPool, worst, type PoolScan, type Signal } from "../../../../sdk/guard";
 
 const POOL_A = deploy.pools.A;
 const POOL_B = deploy.pools.B;
@@ -55,6 +56,7 @@ export default function AppScreen() {
   const [receipt, setReceipt] = useState<{ r: Receipt; before: Snap | null; after: Snap | null } | null>(null);
   const [minHfText, setMinHfText] = useState(fmt(DEFAULT_MIN_HF, 7).slice(0, -5));
   const [maxDebtText, setMaxDebtText] = useState("");
+  const [radar, setRadar] = useState<{ a: Signal[]; b: Signal[]; at: number } | null>(null);
 
   // Auth guard: the app needs a connected Freighter wallet on Testnet.
   useEffect(() => {
@@ -84,6 +86,24 @@ export default function AppScreen() {
     setReceipt({ r, before, after });
     if (r.status !== "confirmed") { setFailAt(r.status === "rejected" ? "submitted" : "confirmed"); setRunErr(r.error ?? RESULT[r.status]); }
   }, [load]);
+
+  // PoolGuard: scan both pools every 30s while this screen is open (no background service).
+  useEffect(() => {
+    if (!address) return;
+    const hist: Record<string, PoolScan[]> = {};
+    let stop = false;
+    const tick = async () => {
+      try {
+        const assets = Object.values(deploy.assets);
+        const [sa, sb] = await Promise.all([POOL_A, POOL_B].map((p) => scanPool(p, address, deploy.oracle.adapter, assets)));
+        const sig = (s: PoolScan) => { const h = (hist[s.pool] ??= []); const out = assess(s, h.slice(-30), name); h.push(s); return out; };
+        if (!stop) setRadar({ a: sig(sa), b: sig(sb), at: sa.at });
+      } catch { /* keep the last radar on RPC errors */ }
+    };
+    tick();
+    const id = setInterval(tick, 30_000);
+    return () => { stop = true; clearInterval(id); };
+  }, [address]);
 
   // Resume a tx that was submitted before a reload.
   useEffect(() => {
@@ -159,6 +179,12 @@ export default function AppScreen() {
 
       <main className="wrap app-grid">
         <div className="stack">
+          {radar && worst(radar.a) === "alert" && q && (
+            <div className="alert alert-bad evac">
+              <span><b>PoolGuard: evacuation suggested.</b> Pool A shows risk ({radar.a.filter((x) => x.level === "alert").map((x) => x.label).join(", ")}). Check the route to move your loan to Pool B.</span>
+              <button className="btn btn-primary btn-sm" onClick={runChecks} disabled={!intent || checking || running}>Check route</button>
+            </div>
+          )}
           {/* 1. Position */}
           <section className="card">
             <div className="card-head">
@@ -251,6 +277,16 @@ export default function AppScreen() {
         </div>
 
         <aside className="stack">
+          <section className="card">
+            <div className="card-head"><h2>PoolGuard radar</h2><span className="muted num" style={{ fontSize: 12 }}>{radar ? `updated ${new Date(radar.at * 1000).toLocaleTimeString()}` : "scanning…"}</span></div>
+            {radar && ([["Pool A (yours)", radar.a], ["Pool B (destination)", radar.b]] as [string, Signal[]][]).map(([label, sig]) => (
+              <div key={label} className="radar">
+                <div className="radar-head"><span className={`dot ${worst(sig) === "ok" ? "ok" : "bad"} ${worst(sig)}`} />{label}<b>{worst(sig) === "ok" ? "All clear" : worst(sig) === "warn" ? "Watch" : "Risk"}</b></div>
+                {sig.map((x, i) => <div key={i} className={`radar-sig ${x.level}`}>{x.label}: {x.detail}</div>)}
+              </div>
+            ))}
+            <p className="muted" style={{ fontSize: 12, margin: "10px 0 0" }}>Checks oracle age, price vs the independent oracle, utilization spikes and your health factor every 30s while open.</p>
+          </section>
           {/* 4. Execute */}
           <section className="card">
             <div className="card-head"><h2><span className={`step ${ready && consent ? "" : "off"}`}>4</span>Execute</h2></div>
