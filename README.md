@@ -367,6 +367,43 @@ Oracle update transactions from the recorded run:
 
 ---
 
+## V2: Borrow, Pay and Repay
+
+Three flows sit next to the migration, all in the web app (`/app/borrow`, `/app/pay`, `/app/repay`) and in `@switch/sdk` (`sdk/credit.ts`):
+
+- **Borrow:** supply XLM and borrow USDC in one standard Blend `submit`. The limit is *stress-adjusted*: your health must still be at least 1.30 after a 20% collateral drop (configurable, not a guarantee). Integer math only.
+- **Pay:** pay any Stellar address in USDC. Wallet cash is used first and the shortfall is borrowed in the **same transaction** by `CreditPayRouter.borrow_and_pay`. If your wallet already covers the payment, it is sent as a normal transfer and no lending is involved.
+- **Repay (Cashflow Shield):** you give a target health factor, an optional amount to keep and an optional limit. It suggests the exact repayment (rounded up) and sends a standard Blend `Repay`. It uses your live wallet balance plus the amount you type, with no event scanner.
+
+### CreditPayRouter: `contracts/credit-pay-router/src/lib.rs` (166 lines)
+
+`borrow_and_pay(intent)` is signed once by the borrower. The auth tree is exactly `Pool.submit(Borrow B)` then `USDC.transfer(borrower -> recipient, P)`. The router has no custody and needs no token approval. After both calls it reverts everything unless:
+
+1. the pool oracle prices both assets fresh, and within the configured deviation of the reference oracle;
+2. the recipient received exactly P and the router's token balance did not change;
+3. the borrower's collateral is unchanged and total debt is at most the signed `max_final_debt`;
+4. the health factor after the signed price shock is at least the signed `min_stress_hf`.
+
+One instance is pinned per pool (one pool, USDC debt, XLM collateral). It emits one `Paid` event. 6 integration tests: happy mixed pay with the exact auth tree, stressed-HF revert, stale and deviating oracle, expired intent and missing signature, failed transfer rolling the borrow back, zero-cash pay.
+
+| Contract | Address |
+|---|---|
+| CreditPayRouter, Pool A2 | `CD2PGO7TIWE7M4MP2FWBZFJVRIXUISIZ5DYUQPUDPNJOQKUKBRQY5ESK` |
+| CreditPayRouter, Pool B2 | `CBL347D44AGW5JMO2WAKH7DYUQX7GU4LD6CK7P7SXU5ZLQ2Y3KTP7RMM` |
+
+### V2 Testnet proof (signed with a stellar-cli test key via `scripts/credit-proof.ts`)
+
+| What | Transaction |
+|---|---|
+| Mixed payment, 20 USDC cash + 20 borrowed = 40 to the recipient, router balance 0 (Pool B2) | [`ebebb71f…eb7fd`](https://stellar.expert/explorer/testnet/tx/ebebb71f2bc4fb26dcccc33c441402a7cb4f962113c28680fbf997bdd08eb7fd) |
+| Payment from a credit-opened Pool A2 position (6.68 cash + 23.32 borrowed) | [`1a13c486…8762c`](https://stellar.expert/explorer/testnet/tx/1a13c486fac2cdb419c54f8cf2100895413dcf98eddf1c998bcdde054986762c) |
+| Cashflow Shield repay: target HF 12.00, repaid 3.3240448 USDC, HF 12.00 after | [`87839eec…6f631`](https://stellar.expert/explorer/testnet/tx/87839eecc2c03536adc2b6d0463c3a93893e3f3b5bb1f19b7c0691210496f631) |
+| SwitchRouter migration of that credit-opened position A2 to B2 | [`22f01645…d02a2`](https://stellar.expert/explorer/testnet/tx/22f0164522887407dc2d75f50c59180e8bfd876af04ff2a56e4c06806d5d02a2) |
+| Reverted on chain after the borrow and transfer ran: debt cap (error #6) | [`12e097d2…c2bfa`](https://stellar.expert/explorer/testnet/tx/12e097d2b9e0c7aa8a4f3a7051b9a09675d7b10f2bdc02bfbd1bd2f3e6ac2bfa) |
+| Reverted on chain the same way: stress limit (error #5). Pool debt and balances unchanged | [`8f1e539c…0027d`](https://stellar.expert/explorer/testnet/tx/8f1e539c5aaf047dd90ed91bb1b2fee7c1aa4d8ec089980769a5028b4530027d) |
+
+Not yet done: a payment signed in the browser with Freighter, and a truly independent reference oracle (the pinned reference oracle is the same Reflector adapter the pools use, so the deviation check is weak on Testnet).
+
 ## SDK (`@switch/sdk`)
 
 One shared TypeScript implementation: quote, simulation, decoding and receipts. The web app and the CLI are thin clients on top of it. All amounts are raw `bigint` (i128); there are no floats near amounts.
@@ -516,6 +553,7 @@ SwiftX/
 │   ├── switch-router/        # SwitchRouter.migrate (272 lines) + tests/migrate.rs (15 tests)
 │   ├── flash-receiver/       # FlashReceiver.{prepare, exec_op} (99 lines)
 │   ├── reflector-adapter/    # SEP-40 adapter over the real Reflector feed (67 lines)
+│   ├── credit-pay-router/    # V2: borrow + pay in one transaction (166 lines, 6 tests)
 │   ├── mock-oracle/          # Controllable oracle for tests and the first pools
 │   └── blend-wasm/           # Pinned Blend V2 pool WASM (contractimport!)
 ├── sdk/                      # @switch/sdk (shared by web app and CLI)

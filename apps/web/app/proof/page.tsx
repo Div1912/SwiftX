@@ -12,6 +12,17 @@ const SUCCESS: [string, string, string][] = [
   ["Freighter in the browser (A2 → B2, router v3), fee paid by the borrower", "bded7be07ff5140a27ff6420bf5afca1e509e5108b8dfbada867f0946d9135a9", "repaid 100.1006131 USDC, moved 3000 XLM, HF after 2.00"],
   ["Passkey smart wallet (Testnet Experimental, Unaudited Passkey Kit)", "d825e7e804f8fc4bc66e8e36e210e2d607836da1308169a73920b620cd0354f0", "C-address with its own position"],
 ];
+// V2 credit flows, signed with a stellar-cli test key by scripts/credit-proof.ts (not Freighter).
+const CREDIT_OK: [string, string, string][] = [
+  ["Mixed payment on Pool B2: wallet cash + borrow, one transaction", "ebebb71f2bc4fb26dcccc33c441402a7cb4f962113c28680fbf997bdd08eb7fd", "20 USDC cash + 20 borrowed = 40 to the recipient, router balance 0"],
+  ["Payment on Pool A2 from a credit-opened position", "1a13c486fac2cdb419c54f8cf2100895413dcf98eddf1c998bcdde054986762c", "6.68 cash + 23.32 borrowed = 30"],
+  ["Cashflow Shield repay (standard Blend Repay)", "87839eecc2c03536adc2b6d0463c3a93893e3f3b5bb1f19b7c0691210496f631", "target HF 12.00 reached exactly"],
+  ["SwitchRouter migration of that credit-opened position (A2 → B2)", "22f0164522887407dc2d75f50c59180e8bfd876af04ff2a56e4c06806d5d02a2", "frozen router, unchanged"],
+];
+const CREDIT_FAILED: [string, string, string][] = [
+  ["Payment rejected after the borrow and transfer ran: debt cap", "12e097d2b9e0c7aa8a4f3a7051b9a09675d7b10f2bdc02bfbd1bd2f3e6ac2bfa", "Error #6 DebtTooHigh, balances and debt unchanged"],
+  ["Payment rejected the same way: stress limit", "8f1e539c5aaf047dd90ed91bb1b2fee7c1aa4d8ec089980769a5028b4530027d", "Error #5 StressHf, balances and debt unchanged"],
+];
 const FAILED: [string, string, string][] = [
   ["Destination health factor below the user's minimum", "e095bd5a54d4e6a255ebae6e2ce6d47178fb3c1c02b7364a0059a89557a43e4a", "Error #7 HfTooLow"],
   ["New destination debt above the user's maximum", "9d2a7d5f70239791577f3263c24c08250dbfb505a138c1c57841cb942844b5ef", "Error #8 DestDebtTooHigh"],
@@ -57,6 +68,8 @@ export default function Proof() {
         </div>
         <Table title="Migrations that succeeded" rows={SUCCESS} ok />
         <Table title="Migrations that reverted on chain (as they should)" rows={FAILED} />
+        <Table title="Pay, borrow and repay (CreditPayRouter) that succeeded" rows={CREDIT_OK} ok />
+        <Table title="Payments that reverted on chain and rolled everything back" rows={CREDIT_FAILED} />
         <section className="card">
           <div className="card-head"><h2>Controlled Testnet Simulation: oracle anomaly and rescue policy</h2></div>
           <p className="muted" style={{ margin: "0 0 10px" }}>
