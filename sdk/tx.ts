@@ -54,10 +54,18 @@ const ROUTER_ERRORS: Record<number, string> = {
   10: "Reconcile: collateral did not reconcile between the pools",
 };
 
+// Blend V2 pool errors (from the pinned pool WASM) that a user action can hit.
+const BLEND_ERRORS: Record<number, string> = {
+  8: "Blend: negative amount", 10: "Blend: balance too low for this action", 1200: "Blend: bad request",
+  1205: "Blend: InvalidHf, the health factor after this action would be below Blend's minimum",
+  1206: "Blend: the pool status does not allow this action", 1207: "Blend: pool utilization would exceed its maximum",
+  1210: "Blend: invalid or missing oracle price", 1220: "Blend: the reserve supply cap would be exceeded",
+};
+
 /** Turn "Error(Contract, #7)" (simulation or diagnostics) into a readable reason. */
 export function explainError(raw: string): string {
   const m = raw.match(/Error\(Contract, #(\d+)\)/);
-  if (m) return ROUTER_ERRORS[Number(m[1])] ?? `contract error #${m[1]}`;
+  if (m) return ROUTER_ERRORS[Number(m[1])] ?? BLEND_ERRORS[Number(m[1])] ?? `contract error #${m[1]}`;
   if (/Budget, ExceededLimit/.test(raw)) return "transaction exceeded the network resource limit";
   if (/Auth, /.test(raw) || /Unauthorized/.test(raw)) return "authorization failed (signature does not match the simulated call)";
   return raw.split("\n")[0].slice(0, 200);
@@ -104,12 +112,12 @@ export function authTree(entries: xdr.SorobanAuthorizationEntry[]): string[] {
   return out;
 }
 
-/** Build + simulate. Returns the assembled tx (ready to sign) and the auth tree to show the user. */
-export async function prepareMigrate(router: string, intent: MigrationIntent) {
+/** Build + simulate any contract call. Returns the assembled tx (ready to sign) and the auth tree to show the user. */
+export async function prepareCall(contract: string, fn: string, args: xdr.ScVal[], sourceAccount: string) {
   const s = server();
-  const source = await s.getAccount(intent.borrower);
+  const source = await s.getAccount(sourceAccount);
   const tx = new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: NET.passphrase })
-    .addOperation(new Contract(router).call("migrate", intentToScVal(intent)))
+    .addOperation(new Contract(contract).call(fn, ...args))
     .setTimeout(TX_TIMEOUT_SEC)
     .build();
   const sim = await s.simulateTransaction(tx);
@@ -119,9 +127,12 @@ export async function prepareMigrate(router: string, intent: MigrationIntent) {
   return { prepared, auth: authTree(sim.result?.auth ?? []), minFee: sim.minResourceFee, validUntil };
 }
 
+/** Build + simulate a migration. */
+export const prepareMigrate = (router: string, intent: MigrationIntent) => prepareCall(router, "migrate", [intentToScVal(intent)], intent.borrower);
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Full flow. `onStatus` drives the UI. `onSubmitted` lets the caller persist the hash before waiting. */
+/** Full migration flow. `onStatus` drives the UI. `onSubmitted` lets the caller persist the hash before waiting. */
 export async function executeMigrate(
   router: string,
   intent: MigrationIntent,
@@ -130,8 +141,22 @@ export async function executeMigrate(
   onSubmitted: (p: Pending) => void = () => {},
   submit?: Submitter,
 ): Promise<Receipt> {
+  return executeCall(router, "migrate", [intentToScVal(intent)], intent.borrower, sign, onStatus, onSubmitted, submit);
+}
+
+/** Same flow for any call: simulate, sign, submit (RPC or a Submitter), wait for confirmation. */
+export async function executeCall(
+  contract: string,
+  fn: string,
+  args: xdr.ScVal[],
+  sourceAccount: string,
+  sign: Signer,
+  onStatus: (s: Status) => void = () => {},
+  onSubmitted: (p: Pending) => void = () => {},
+  submit?: Submitter,
+): Promise<Receipt> {
   onStatus("simulating");
-  const { prepared, validUntil } = await prepareMigrate(router, intent);
+  const { prepared, validUntil } = await prepareCall(contract, fn, args, sourceAccount);
   onStatus("signing");
   const signedXdr = await sign(prepared.toXDR(), { networkPassphrase: NET.passphrase });
   if (submit) {

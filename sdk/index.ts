@@ -7,3 +7,4 @@ export * from "./rates";
 export * from "./discover";
 export * from "./policy";
 export * from "./history";
+export * from "./credit";
