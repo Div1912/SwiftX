@@ -66,6 +66,7 @@ const BLEND_ERRORS: Record<number, string> = {
 export function explainError(raw: string): string {
   const m = raw.match(/Error\(Contract, #(\d+)\)/);
   if (m) return ROUTER_ERRORS[Number(m[1])] ?? BLEND_ERRORS[Number(m[1])] ?? `contract error #${m[1]}`;
+  if (/trustline entry is missing/i.test(raw)) return "your account has no trustline for this token: add it in Freighter (Manage assets) first";
   if (/Budget, ExceededLimit/.test(raw)) return "transaction exceeded the network resource limit";
   if (/Auth, /.test(raw) || /Unauthorized/.test(raw)) return "authorization failed (signature does not match the simulated call)";
   return raw.split("\n")[0].slice(0, 200);

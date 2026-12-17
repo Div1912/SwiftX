@@ -2,7 +2,8 @@
 // (open position, repay). Integer math only: raw token units and 7-decimal oracle/factor scalars, no floats.
 // Everything here is an ESTIMATE for the UI; Blend (and later the credit router) enforce on chain.
 import { nativeToScVal, xdr } from "@stellar/stellar-sdk";
-import { SCALAR_7, addr, ceilDiv, getPosition, read, type Position } from "./positions";
+import { SCALAR_12, SCALAR_7, addr, ceilDiv, getPosition, getReserve, read, type Position } from "./positions";
+import { MAX_ORACLE_AGE } from "./risk";
 
 // ---------- pricing and health ----------
 const stellarAsset = (a: string) => xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Stellar"), addr(a)]);
@@ -173,4 +174,62 @@ export function repayRequests(debtAsset: string, amount: bigint): BlendRequest[]
 /** Live spendable balance of a token (SAC or Soroban token) for an account, raw units. */
 export async function tokenBalance(token: string, owner: string): Promise<bigint> {
   return BigInt((await read<bigint>(token, "balance", addr(owner))).value);
+}
+
+// ---------- live market read for a (collateral, debt) pair on one pool ----------
+export interface Market {
+  pool: string; collAsset: string; debtAsset: string;
+  collDecimals: number; debtDecimals: number;
+  collPrice: bigint; debtPrice: bigint; // 7-decimal oracle prices, 0 = missing
+  cFactor: number; lFactor: number; // 7-decimal Blend factors of the pair
+  supplied: bigint; borrowed: bigint; available: bigint; // debt reserve, underlying units
+  maxUtil: bigint; utilNow: bigint; // 7 decimals
+  ageSec: bigint | null; // age of the stalest of the two prices
+  usable: boolean; // both prices present, > 0 and within MAX_ORACLE_AGE
+  why: string | null; // reason when not usable
+}
+
+export async function readMarket(pool: string, collAsset: string, debtAsset: string): Promise<Market> {
+  const [{ value: cfg }, coll, debt] = await Promise.all([
+    read<{ oracle: string }>(pool, "get_config"), getReserve(pool, collAsset), getReserve(pool, debtAsset),
+  ]);
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  let ageSec: bigint | null = null;
+  const px = async (a: string) => {
+    try {
+      const { value } = await read<PriceData | undefined>(cfg.oracle, "lastprice", stellarAsset(a));
+      if (!value || BigInt(value.price) <= 0n) return 0n;
+      const age = now > BigInt(value.timestamp) ? now - BigInt(value.timestamp) : 0n;
+      if (ageSec === null || age > ageSec) ageSec = age;
+      return BigInt(value.price);
+    } catch { return 0n; }
+  };
+  const [collPrice, debtPrice] = await Promise.all([px(collAsset), px(debtAsset)]);
+  const supplied = (BigInt(debt.data.b_supply) * BigInt(debt.data.b_rate)) / SCALAR_12;
+  const borrowed = ceilDiv(BigInt(debt.data.d_supply) * BigInt(debt.data.d_rate), SCALAR_12);
+  const why = collPrice === 0n || debtPrice === 0n ? "oracle price missing" : ageSec !== null && ageSec > MAX_ORACLE_AGE ? `oracle price is ${ageSec}s old (max ${MAX_ORACLE_AGE}s)` : null;
+  return {
+    pool, collAsset, debtAsset, collDecimals: coll.config.decimals, debtDecimals: debt.config.decimals, collPrice, debtPrice,
+    cFactor: coll.config.c_factor, lFactor: debt.config.l_factor, supplied, borrowed, available: supplied > borrowed ? supplied - borrowed : 0n,
+    maxUtil: BigInt(debt.config.max_util), utilNow: supplied > 0n ? (borrowed * SCALAR_7) / supplied : 0n, ageSec, usable: why === null, why,
+  };
+}
+
+/** Existing priced lines plus a hypothetical collateral/debt change on the market's pair. */
+export function projectLines(base: PricedLine[], m: Market, addColl: bigint, addDebt: bigint): PricedLine[] {
+  const out = base.map((l) => ({ ...l }));
+  const bump = (asset: string, decimals: number, price: bigint, cF: number, lF: number, c: bigint, d: bigint) => {
+    const hit = out.find((l) => l.asset === asset);
+    if (hit) { hit.collateral += c; hit.debt += d; hit.price = hit.price || price; }
+    else out.push({ asset, decimals, collateral: c, debt: d, cFactor: cF, lFactor: lF, price });
+  };
+  bump(m.collAsset, m.collDecimals, m.collPrice, m.cFactor, 10_000_000, addColl, 0n);
+  bump(m.debtAsset, m.debtDecimals, m.debtPrice, 0, m.lFactor, 0n, addDebt);
+  return out;
+}
+
+/** Stressed HF (7 decimals) of a priced position after a collateral drawdown; null when no debt. */
+export function stressedHfOf(lines: PricedLine[], shockBps: bigint): bigint | null {
+  const h = healthOf(lines);
+  return h.L > 0n ? (((h.C * (10_000n - shockBps)) / 10_000n) * SCALAR_7) / h.L : null;
 }
