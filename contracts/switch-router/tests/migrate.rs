@@ -1,14 +1,16 @@
-//! P0 integration tests (max 4 ever): #1 happy A -> B, #2 bad dest oracle.
+//! P0 integration tests (max 4 ever): #1 happy A -> B, #2 bad dest oracle,
+//! #3 unauthorized exec_op, #4 low dest liquidity.
 use blend_contract_sdk::{
     pool,
     testutils::{default_reserve_config, BlendFixture},
 };
-use flash_receiver::FlashReceiver;
+use flash_receiver::{FlashCtx, FlashReceiver, FlashReceiverClient};
 use soroban_sdk::{
     contract, contractimpl,
     testutils::{Address as _, BytesN as _, Ledger},
     token::{StellarAssetClient, TokenClient},
     vec, Address, BytesN, Env, String,
+    xdr::{ScErrorCode, ScErrorType},
 };
 use switch_router::{Asset, Config, Error, MigrationIntent, PriceData, SwitchRouter, SwitchRouterClient};
 
@@ -156,6 +158,40 @@ fn test_2_bad_dest_oracle_reverts() {
     let before_a = s.pool_a.get_positions(&s.borrower);
     s.oracle.set(&s.coll, &1_0000000, &(NOW - MAX_AGE - 1)); // stale collateral price
     assert_eq!(s.router.try_migrate(&intent(&s)), Err(Ok(soroban_sdk::Error::from_contract_error(Error::BadOracle as u32))));
+    assert_eq!(s.pool_a.get_positions(&s.borrower), before_a);
+    assert!(s.pool_b.get_positions(&s.borrower).liabilities.is_empty());
+}
+
+#[test]
+fn test_3_unauthorized_exec_op_reverts() {
+    let s = setup();
+    let rc = FlashReceiverClient::new(&s.env, &s.receiver);
+    let i = intent(&s);
+    // A real ctx is stored (router auth mocked), then exec_op is called directly instead of by pool B.
+    rc.prepare(&FlashCtx {
+        borrower: s.borrower.clone(),
+        debt_asset: s.usdc.clone(),
+        coll_asset: s.coll.clone(),
+        repay: i.repay_cap,
+        withdraw: i.withdraw_cap,
+    });
+    let before_a = s.pool_a.get_positions(&s.borrower);
+    s.env.set_auths(&[]); // no mocked auth: only pool B as direct invoker passes pool_b.require_auth()
+    // Host log: "Unauthorized function call for address <pool B>"; try_ surfaces it as (Context, InvalidAction).
+    let auth_err = soroban_sdk::Error::from_type_and_code(ScErrorType::Context, ScErrorCode::InvalidAction);
+    assert_eq!(rc.try_exec_op(&s.borrower, &s.usdc, &i.repay_cap, &0), Err(Ok(auth_err)));
+    assert_eq!(s.pool_a.get_positions(&s.borrower), before_a);
+}
+
+#[test]
+fn test_4_low_dest_liquidity_reverts() {
+    let s = setup();
+    // Whale takes B to 94% utilization; flash-borrowing R would push it past max_util (95%).
+    let whale = Address::generate(&s.env);
+    StellarAssetClient::new(&s.env, &s.coll).mint(&whale, &20_000_0000000);
+    s.pool_b.submit(&whale, &whale, &whale, &vec![&s.env, req(&s.coll, 20_000_0000000, 2), req(&s.usdc, 9_400_0000000, 4)]);
+    let before_a = s.pool_a.get_positions(&s.borrower);
+    assert!(s.router.try_migrate(&intent(&s)).is_err());
     assert_eq!(s.pool_a.get_positions(&s.borrower), before_a);
     assert!(s.pool_b.get_positions(&s.borrower).liabilities.is_empty());
 }
