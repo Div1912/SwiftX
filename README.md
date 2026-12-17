@@ -323,6 +323,7 @@ Every row is a real Stellar Testnet transaction. The failures were sent **on pur
 | Intent v2 guards (expiry, min HF, max debt, reconciliation) | [`005f24b4…18bb9a`](https://stellar.expert/explorer/testnet/tx/005f24b4002098286af6b09b6de19e1d77337fa5d8868fb578d520bf3318bb9a) |
 | Reflector-priced pools A2 → B2 (router v3), 8000 XLM / 300 USDC | [`83948cbb…5e7f04`](https://stellar.expert/explorer/testnet/tx/83948cbb5f7d9fe93c4d4631bf25c896c6a259e53108d4000205811b315e7f04) |
 | **Fee-sponsored** (the sponsor is the fee payer, 0.2618455 XLM) | [`aa978492…0a65f3`](https://stellar.expert/explorer/testnet/tx/aa97849201ee3e052926d7a692ec88f415dd0676d9a5326e5d2b78b0910a65f3) |
+| **Freighter in the browser** (A2 → B2, router v3, fee paid by the borrower; repaid 100.1006131 USDC, moved 3000 XLM, HF after 2.00) | [`bded7be0…9135a9`](https://stellar.expert/explorer/testnet/tx/bded7be07ff5140a27ff6420bf5afca1e509e5108b8dfbada867f0946d9135a9) |
 | **Passkey smart wallet** (C-address with its own position) | [`d825e7e8…0354f0`](https://stellar.expert/explorer/testnet/tx/d825e7e804f8fc4bc66e8e36e210e2d607836da1308169a73920b620cd0354f0) |
 
 ### Migrations that reverted on chain (as they should)
@@ -336,6 +337,33 @@ Each used a valid simulation, then sent with one intent field changed, so the ro
 | Intent past its expiry ledger | `#6 Expired` | [`777ed683…7371e2`](https://stellar.expert/explorer/testnet/tx/777ed68373d68264cce42240e2250a9c25e6b9d1630835097d92083cea7371e2) |
 
 Reverted transactions still cost the network fee, but nothing moves. The same table, with the sponsor-route rejections, is on the in-app `/proof` page.
+
+### Controlled Testnet Simulation: oracle anomaly and rescue policy
+
+> **Controlled Testnet Simulation.** Only the *mock* oracles of the first Testnet Pool A were changed. The live Reflector oracle was **not** manipulated and **no emergency migration was executed** in this test. No SWITCH contract was modified or redeployed.
+
+`scripts/oracle-anomaly.ts` sets the pool's mock oracle to report XLM at 0.55 while the independent oracle stays at 1.00, then runs the SDK's real PoolGuard (`sdk/guard.ts`) and rescue policy (`sdk/policy.ts`) on a live position. The price is restored in a `finally` block even if a step fails (checked with `--fail-after-anomaly`). Results are saved to [`scripts/oracle-anomaly.results.json`](./scripts/oracle-anomaly.results.json).
+
+```bash
+npm run sim:anomaly     # needs stellar-cli and a Testnet identity that is admin of the mock oracles (SWITCH_ORACLE_ADMIN, default sw-admin)
+```
+
+| State | PoolGuard | Health factor | Rescue policy |
+|---|---|---|---|
+| Baseline (both oracles XLM 1.00) | OK | 1.875 | not triggered |
+| **Anomaly** (pool oracle XLM 0.55, independent 1.00) | **ALERT**: XLM price 4500 bps off the independent oracle; health factor 1.031 | 1.031 | **triggered**: HF below the 1.25 trigger, PoolGuard alerts |
+| Restored (pool oracle XLM 1.00) | OK | 1.875 | not triggered |
+
+Oracle update transactions from the recorded run:
+
+| Step | Asset | Price | Transaction |
+|---|---|---|---|
+| baseline | USDC | 1.00 | [`b6b8d360…8c2673`](https://stellar.expert/explorer/testnet/tx/b6b8d360677089df97dc2dde25b266a046f325809dbd5d28b70c1012f08c2673) |
+| baseline | XLM | 1.00 | [`314e8bf6…ee22c3`](https://stellar.expert/explorer/testnet/tx/314e8bf687072d35056b71e12838c4ba9ddb9f68d560eade87066110beee22c3) |
+| baseline | USDC | 1.00 | [`d477f7b7…cd054c`](https://stellar.expert/explorer/testnet/tx/d477f7b7b561cdcc9bc49880028c1436ac70d8247b6883bc219834878fcd054c) |
+| baseline | XLM | 1.00 | [`d1c64ad8…6c3eca`](https://stellar.expert/explorer/testnet/tx/d1c64ad8b7a0f413d1112f9f1d38b77517a799b607287b562ff8593a9b6c3eca) |
+| anomaly | XLM | 0.55 | [`b8a484ca…77e71e`](https://stellar.expert/explorer/testnet/tx/b8a484caecb3885250ac3ec98dc9f432b0112d116d88da5a139bb2973877e71e) |
+| restore | XLM | 1.00 | [`d85c1e75…fb8c8d`](https://stellar.expert/explorer/testnet/tx/d85c1e759052b9c6cc1885f1d3d54571b7fb0e074e85036ee4e099121efb8c8d) |
 
 ---
 
@@ -544,7 +572,7 @@ What SWITCH cannot do:
 - **Passkey wallet is a standalone script,** not a web-app login. The Passkey Kit stack is itself unaudited, and a passkey (C-address) wallet needs its own Blend position; it cannot take over a Freighter (G-address) loan.
 - **"Gasless" is not claimed.** The receipt says *Fee-Sponsored* and shows the real fee payer and the XLM charged; sponsorship does not cover reserves, trustlines or the debt itself.
 - **Testnet RPC is slow for event queries,** so the history card takes about 15 seconds to fill.
-- **Browser check:** the Freighter signing path of the web app is the part to verify by hand; the sponsored and passkey paths were exercised by scripts.
+- **Anomaly simulation scope:** it uses the mock-oracle pool, not live Reflector, and checks detection and the policy trigger only; no migration was run during it.
 
 ## Roadmap
 
@@ -559,6 +587,8 @@ What SWITCH cannot do:
 - [x] `@switch/sdk` package and CLI
 - [x] Public Testnet proof (successes and on-chain reverts)
 - [x] Passkey smart-wallet migration proof (experimental script)
+- [x] Freighter browser migration verified on Testnet
+- [x] Controlled oracle-anomaly simulation (mock oracles) with PoolGuard + rescue policy
 - [ ] Hosted demo deployment
 - [ ] Independent reference oracle feed and more pool pairs
 - [ ] Partial migration (needs dual-health verification on both pools)
