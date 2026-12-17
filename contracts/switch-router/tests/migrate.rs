@@ -1,5 +1,4 @@
-//! P0 integration tests (max 4 ever): #1 happy A -> B, #2 bad dest oracle,
-//! #3 unauthorized exec_op, #4 low dest liquidity.
+//! Integration tests (cap 15, Div 2026-12-17). #1-#4 P0, #5-#9 intent v2 guards, #10-#15 P2 security.
 use blend_contract_sdk::{
     pool,
     testutils::{default_reserve_config, BlendFixture},
@@ -7,9 +6,9 @@ use blend_contract_sdk::{
 use flash_receiver::{FlashCtx, FlashReceiver, FlashReceiverClient};
 use soroban_sdk::{
     contract, contractimpl,
-    testutils::{Address as _, BytesN as _, Ledger},
+    testutils::{Address as _, AuthorizedFunction, AuthorizedInvocation, BytesN as _, Ledger},
     token::{StellarAssetClient, TokenClient},
-    vec, Address, BytesN, Env, String,
+    vec, Address, BytesN, Env, IntoVal, String, Symbol,
     xdr::{ScErrorCode, ScErrorType},
 };
 use switch_router::{Asset, Config, Error, MigrationIntent, PriceData, SwitchRouter, SwitchRouterClient};
@@ -263,4 +262,122 @@ fn test_9_stale_source_oracle_still_evacuates() {
     assert!(s.pool_a.get_positions(&s.borrower).liabilities.is_empty());
     assert!(s.pool_b.get_positions(&s.borrower).liabilities.get(0).unwrap_or(0) > 0);
     let _ = &s.ref_oracle;
+}
+
+
+/// Advance time and give every oracle a fresh price at the new time (prices unchanged).
+fn advance(s: &Setup, secs: u64) {
+    let now = s.env.ledger().timestamp() + secs;
+    s.env.ledger().set_timestamp(now);
+    for o in [&s.oracle, &s.oracle_a, &s.ref_oracle] {
+        o.set(&s.usdc, &1_0000000, &now);
+        o.set(&s.coll, &1_0000000, &now);
+    }
+}
+
+#[test]
+fn test_10_exact_nested_auth_tree() {
+    let s = setup();
+    let i = intent(&s);
+    s.router.migrate(&i);
+    let e = &s.env;
+    let call = |c: &Address, f: &str, args: soroban_sdk::Vec<soroban_sdk::Val>, sub: std::vec::Vec<AuthorizedInvocation>| AuthorizedInvocation {
+        function: AuthorizedFunction::Contract((c.clone(), Symbol::new(e, f), args)),
+        sub_invocations: sub,
+    };
+    let flash = pool::FlashLoan { amount: i.repay_cap, asset: s.usdc.clone(), contract: s.receiver.clone() };
+    let supply = vec![e, req(&s.coll, i.deposit, 2)];
+    let repay = vec![e, req(&s.usdc, i.repay_cap, 5), req(&s.coll, i.withdraw_cap, 3)];
+    let expected = call(&s.router.address, "migrate", (i.clone(),).into_val(e), std::vec![
+        // Exact S to B, short expiry bucket; never unlimited.
+        call(&s.coll, "approve", (s.borrower.clone(), s.pool_b.address.clone(), i.deposit, 2000u32).into_val(e), std::vec![]),
+        call(&s.pool_b.address, "flash_loan", (s.borrower.clone(), flash, supply).into_val(e), std::vec![
+            // Inside the callback: A repays R and releases W, spender = receiver, refund + collateral to borrower.
+            call(&s.pool_a.address, "submit", (s.borrower.clone(), s.receiver.clone(), s.borrower.clone(), repay).into_val(e), std::vec![]),
+        ]),
+    ]);
+    // Only the borrower signs, and exactly this tree (no other address, no extra call).
+    assert_eq!(s.env.auths(), std::vec![(s.borrower.clone(), expected)]);
+}
+
+#[test]
+fn test_11_interest_drift_within_buffer_ok_beyond_cap_reverts() {
+    // Within the quote buffer (10 bps): one day of interest is covered, source debt ends at exactly 0.
+    let s = setup();
+    advance(&s, 86_400);
+    let debt = s.pool_a.get_positions(&s.borrower).liabilities.get(0).unwrap();
+    let mut i = intent(&s);
+    i.repay_cap = 300_0000000 + 300_0000000 / 1_000 + 1;
+    i.max_dest_debt = i.repay_cap + 10;
+    s.router.migrate(&i);
+    assert!(s.pool_a.get_positions(&s.borrower).liabilities.is_empty(), "source debt must be 0 after drift");
+    assert!(debt > 0);
+    for t in [&s.usdc, &s.coll] {
+        assert_eq!(TokenClient::new(&s.env, t).balance(&s.router.address), 0);
+        assert_eq!(TokenClient::new(&s.env, t).balance(&s.receiver), 0);
+    }
+
+    // Beyond the cap: a year of interest makes debt > repay_cap, so the whole migration reverts, nothing moves.
+    let s = setup();
+    advance(&s, 365 * 86_400);
+    let before_a = s.pool_a.get_positions(&s.borrower);
+    assert!(s.router.try_migrate(&intent(&s)).is_err());
+    assert_unchanged(&s, &before_a);
+}
+
+#[test]
+fn test_12_dest_oracle_manipulation_spike_reverts() {
+    // B's oracle suddenly prices the debt asset 50% lower (debt looks cheap, HF looks great): blocked.
+    let s = setup();
+    let before_a = s.pool_a.get_positions(&s.borrower);
+    s.oracle.set(&s.usdc, &0_5000000, &NOW);
+    assert_eq!(s.router.try_migrate(&intent(&s)), contract_err(Error::OracleDeviation));
+    assert_unchanged(&s, &before_a);
+    // A move of exactly the allowed 1% is not treated as manipulation.
+    s.oracle.set(&s.usdc, &1_0100000, &NOW);
+    s.router.migrate(&intent(&s));
+    assert!(s.pool_a.get_positions(&s.borrower).liabilities.is_empty());
+}
+
+#[test]
+fn test_13_exec_op_replay_and_intent_replay_rejected() {
+    let s = setup();
+    let i = intent(&s);
+    s.router.migrate(&i);
+    let b_debt = s.pool_b.get_positions(&s.borrower).liabilities.get(0).unwrap();
+    // The flash context is single-use: replaying the callback (even with pool B's auth) finds no ctx.
+    let rc = FlashReceiverClient::new(&s.env, &s.receiver);
+    let no_ctx = soroban_sdk::Error::from_contract_error(flash_receiver::RecvError::NoCtx as u32);
+    assert_eq!(rc.try_exec_op(&s.borrower, &s.usdc, &i.repay_cap, &0), Err(Ok(no_ctx)));
+    // Replaying the same intent cannot move or double the debt.
+    assert!(s.router.try_migrate(&i).is_err());
+    assert_eq!(s.pool_b.get_positions(&s.borrower).liabilities.get(0).unwrap(), b_debt);
+}
+
+#[test]
+fn test_14_allowances_end_at_zero() {
+    let s = setup();
+    s.router.migrate(&intent(&s));
+    let (coll, usdc) = (TokenClient::new(&s.env, &s.coll), TokenClient::new(&s.env, &s.usdc));
+    assert_eq!(coll.allowance(&s.borrower, &s.pool_b.address), 0, "B used exactly S");
+    assert_eq!(coll.allowance(&s.borrower, &s.router.address), 0);
+    assert_eq!(usdc.allowance(&s.borrower, &s.router.address), 0);
+    assert_eq!(usdc.allowance(&s.receiver, &s.pool_a.address), 0);
+    assert_eq!(coll.allowance(&s.receiver, &s.pool_b.address), 0);
+}
+
+#[test]
+fn test_15_over_repay_refunded_to_borrower() {
+    let s = setup();
+    let usdc = TokenClient::new(&s.env, &s.usdc);
+    assert_eq!(usdc.balance(&s.borrower), 0);
+    let mut i = intent(&s);
+    i.repay_cap = 350_0000000; // 50 USDC more than the debt
+    i.max_dest_debt = 351_0000000;
+    s.router.migrate(&i);
+    assert!(s.pool_a.get_positions(&s.borrower).liabilities.is_empty());
+    let refund = usdc.balance(&s.borrower);
+    assert!(refund > 49_9999000 && refund <= 50_0000000, "refund {refund} must be the over-repay, to the borrower");
+    assert_eq!(usdc.balance(&s.router.address), 0);
+    assert_eq!(usdc.balance(&s.receiver), 0);
 }
