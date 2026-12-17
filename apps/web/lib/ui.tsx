@@ -87,11 +87,11 @@ export interface TxState { status: Status | null; failAt: Status | null; err: st
 export function useTx(address: string, onConfirmed: () => void | Promise<void>) {
   const [s, setS] = useState<TxState>({ status: null, failAt: null, err: null, receipt: null });
   const running = s.status === "simulating" || s.status === "signing" || s.status === "submitted";
-  async function run(contract: string, fn: string, args: xdr.ScVal[], kind: ActivityItem["kind"], note: string) {
+  async function run(contract: string, fn: string, args: xdr.ScVal[], kind: ActivityItem["kind"], note: string, table?: Record<number, string>) {
     let stage: Status = "simulating";
     setS({ status: "simulating", failAt: null, err: null, receipt: null });
     try {
-      const r = await executeCall(contract, fn, args, address, freighterSigner, (st) => { stage = st; setS((p) => ({ ...p, status: st })); });
+      const r = await executeCall(contract, fn, args, address, freighterSigner, (st) => { stage = st; setS((p) => ({ ...p, status: st })); }, undefined, undefined, table);
       if (r.status === "confirmed") {
         addActivity(address, { hash: r.hash, kind, at: Date.now(), note });
         setS({ status: "confirmed", failAt: null, err: null, receipt: r });

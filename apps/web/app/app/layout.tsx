@@ -8,6 +8,7 @@ import { short } from "../../lib/wallet";
 const NAV = [
   { href: "/app", label: "Overview", icon: "◧" },
   { href: "/app/borrow", label: "Borrow", icon: "↥" },
+  { href: "/app/pay", label: "Pay", icon: "↗" },
   { href: "/app/repay", label: "Repay", icon: "↧" },
   { href: "/app/switch", label: "Switch & Protect", icon: "⇄" },
   { href: "/app/activity", label: "Activity", icon: "≡" },
@@ -31,7 +32,6 @@ function Shell({ children }: { children: ReactNode }) {
               </Link>
             );
           })}
-          <span className="nav off" title="Next release step"><span className="ico">↗</span>Pay<em>soon</em></span>
         </nav>
         <div className="side-foot">
           <Link href="/proof" className="nav"><span className="ico">✓</span>Proof</Link>

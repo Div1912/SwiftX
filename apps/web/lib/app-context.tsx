@@ -96,7 +96,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 }
 
 // Confirmed actions sent from this browser (open / repay / switch), shown on the Activity screen.
-export interface ActivityItem { hash: string; kind: "open" | "repay" | "switch"; at: number; note: string }
+export interface ActivityItem { hash: string; kind: "open" | "repay" | "switch" | "pay"; at: number; note: string }
 const actKey = (a: string) => `switch:activity:${a}`;
 export const loadActivity = (a: string): ActivityItem[] => {
   try { const v = JSON.parse(localStorage.getItem(actKey(a)) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
