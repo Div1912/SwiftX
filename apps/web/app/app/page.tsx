@@ -11,6 +11,7 @@ import { assess, scanPool, worst, type PoolScan, type Signal } from "../../../..
 import { comparePools, discoverPools, type Candidate } from "../../../../sdk/discover";
 import { pctText } from "../../../../sdk/rates";
 import { poolRates } from "../../../../sdk/discover";
+import { historyFromJson, historyToJson, mergeHistory, migrationHistory, type HistoryItem } from "../../../../sdk/history";
 import { evaluatePolicy, loadPolicy, savePolicy, type RescuePolicy } from "../../../../sdk/policy";
 
 const POOL_A = deploy.pools.A;
@@ -72,6 +73,8 @@ export default function AppScreen() {
   const [policyText, setPolicyText] = useState({ triggerHf: "", minHfAfter: "", maxApy: "" });
   const [policyMsg, setPolicyMsg] = useState<string | null>(null);
   const [srcApy, setSrcApy] = useState<bigint | null>(null);
+  const [hist, setHist] = useState<HistoryItem[] | null>(null);
+  const [histErr, setHistErr] = useState<string | null>(null);
 
   // Auth guard: the app needs a connected Freighter wallet on Testnet.
   useEffect(() => {
@@ -129,6 +132,16 @@ export default function AppScreen() {
     setPolicy(p);
     setPolicyText({ triggerHf: fmt(p.triggerHf, 7).slice(0, -5), minHfAfter: fmt(p.minHfAfter, 7).slice(0, -5), maxApy: fmt(p.maxBorrowApy, 5).slice(0, -3) });
   }, [address]);
+
+  // History: on-chain `migrated` events (RPC window) merged with receipts kept in this browser.
+  const histKey = (a: string) => `switch:history:${a}`;
+  const loadHistory = useCallback(async (owner: string) => {
+    const local = historyFromJson(localStorage.getItem(histKey(owner)));
+    setHist(local.length ? mergeHistory([], local) : null); setHistErr(null);
+    try { setHist(mergeHistory(await migrationHistory(deploy.history.routers, owner), local)); }
+    catch (e) { setHistErr((e as Error).message); }
+  }, []);
+  useEffect(() => { if (address) loadHistory(address); }, [address, loadHistory]);
 
   // Resume a tx that was submitted before a reload.
   useEffect(() => {
@@ -192,6 +205,13 @@ export default function AppScreen() {
       const r = await executeMigrate(dest.router, intent, freighterSigner, (s) => { stage = s; setStatus(s); },
         (p) => localStorage.setItem(pendingKey(address), JSON.stringify(p)));
       await finish(address, r, before);
+      if (r.status === "confirmed") {
+        const own = historyFromJson(localStorage.getItem(histKey(address)));
+        own.push({ hash: r.hash, ledger: r.ledger, at: new Date().toISOString(), router: dest.router, borrower: address,
+          repay: intent.repay_cap, withdraw: intent.withdraw_cap, deposit: intent.deposit, destDebt: null, destHf: null, sourceDevBps: null, source: "local" });
+        localStorage.setItem(histKey(address), historyToJson(own));
+        loadHistory(address);
+      }
     } catch (e) {
       // Thrown before submission (simulation failed or signing cancelled): nothing was sent.
       setFailAt(stage); setStatus("rejected");
@@ -463,6 +483,26 @@ export default function AppScreen() {
                 )}
               </>
             )}
+          </section>
+          {/* History */}
+          <section className="card">
+            <div className="card-head"><h2>Migration history</h2>
+              <button className="btn btn-ghost btn-sm" onClick={() => address && loadHistory(address)}>Refresh</button></div>
+            {histErr && <div className="alert alert-warn">Could not read on-chain history: {histErr}</div>}
+            {hist === null ? <div className="empty">{histErr ? "Only receipts saved in this browser are shown." : "Loading…"}</div>
+              : hist.length === 0 ? <div className="empty">No migrations for this wallet yet.</div> : (
+              <ul className="hist">
+                {hist.map((h) => (
+                  <li key={h.hash}>
+                    <div><b>{new Date(h.at).toLocaleString()}</b> <span className="muted">· ledger {h.ledger}{h.source === "local" ? " · saved in this browser" : ""}</span></div>
+                    <div className="num">Repaid {fmt(h.repay, 7)} {name(deploy.assets.USDC)} · moved {fmt(h.deposit, 7)} {name(deploy.assets.XLM)}
+                      {h.destHf !== null && <> · HF after {fmt(h.destHf, 7).slice(0, -5)}</>}</div>
+                    <a href={`https://stellar.expert/explorer/testnet/tx/${h.hash}`} target="_blank" rel="noreferrer" className="mono">{h.hash.slice(0, 10)}…{h.hash.slice(-6)} ↗</a>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>Read from the SWITCH routers' on-chain events (the RPC keeps about 7 days) plus receipts saved in this browser.</p>
           </section>
           <p className="muted" style={{ fontSize: 12, margin: 0 }}>Network: Stellar Testnet · RPC {NET.rpcUrl.replace("https://", "")}</p>
         </aside>

@@ -9,6 +9,7 @@ import { withGuards } from "../../sdk/tx";
 import { assess, scanPool, worst, type PoolScan } from "../../sdk/guard";
 import { comparePools, discoverPools } from "../../sdk/discover";
 import { pctText } from "../../sdk/rates";
+import { migrationHistory } from "../../sdk/history";
 
 const pools: Record<string, string> = deploy.pools;
 const assetName = (id: string) => Object.entries(deploy.assets).find(([, v]) => v === id)?.[0] ?? id;
@@ -98,6 +99,17 @@ async function watch(wallet: string, intervalSec: number, once: boolean) {
   }
 }
 
+async function history(wallet: string) {
+  const items = (await migrationHistory(deploy.history.routers, wallet)).sort((a, b) => b.ledger - a.ledger);
+  if (!items.length) return console.log("No migrations found in the RPC event window (about the last 7 days).");
+  for (const h of items) {
+    console.log(`${h.at}  ledger ${h.ledger}  tx ${h.hash}`);
+    console.log(`  repaid ${fmt(h.repay, 7)} USDC on A, moved ${fmt(h.withdraw, 7)} -> ${fmt(h.deposit, 7)} XLM to B` +
+      (h.destDebt !== null ? `, new debt ${fmt(h.destDebt, 7)}, HF ${fmt(h.destHf!, 7)}` : ""));
+    console.log(`  https://stellar.expert/explorer/testnet/tx/${h.hash}`);
+  }
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
 const flag = (name: string) => {
   const i = rest.indexOf(`--${name}`);
@@ -115,7 +127,9 @@ try {
   } else if (cmd === "watch" && rest[0]) {
     const once = rest.includes("--once");
     await watch(rest[0], Number(flag("interval") ?? "30"), once);
-  } else console.log("usage:\n  switch inspect <wallet>\n  switch quote <A> <B> --owner <wallet> [--buffer-bps 10]\n  switch compare <wallet>\n  switch watch <wallet> [--interval 30] [--once]");
+  } else if (cmd === "history" && rest[0]) {
+    await history(rest[0]);
+  } else console.log("usage:\n  switch inspect <wallet>\n  switch quote <A> <B> --owner <wallet> [--buffer-bps 10]\n  switch compare <wallet>\n  switch watch <wallet> [--interval 30] [--once]\n  switch history <wallet>");
 } catch (e) {
   console.error(`error: ${(e as Error).message}`);
   process.exitCode = 1;
