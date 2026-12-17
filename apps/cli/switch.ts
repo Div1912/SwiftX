@@ -1,11 +1,14 @@
 // switch inspect <wallet>
 // switch quote <A> <B> --owner <wallet> [--buffer-bps 10]
+// switch compare <wallet>   (discover pools, rank destinations for the position on Pool A)
 // switch watch <wallet> [--interval 30] [--once]   (PoolGuard radar, foreground only)
 import deploy from "./testnet.json" with { type: "json" };
 import { fmt, getPosition, type Position } from "../../sdk/positions";
 import { checkRoute, quoteFromPosition } from "../../sdk/risk";
 import { withGuards } from "../../sdk/tx";
 import { assess, scanPool, worst, type PoolScan } from "../../sdk/guard";
+import { comparePools, discoverPools } from "../../sdk/discover";
+import { pctText } from "../../sdk/rates";
 
 const pools: Record<string, string> = deploy.pools;
 const assetName = (id: string) => Object.entries(deploy.assets).find(([, v]) => v === id)?.[0] ?? id;
@@ -56,6 +59,26 @@ async function quote(a: string, b: string, owner: string, bufferBps: bigint) {
   } else console.log("OK: route checks pass");
 }
 
+async function compare(wallet: string) {
+  const found = await discoverPools({ ...deploy.discovery, known: Object.values(pools) });
+  console.log(`Discovered ${found.length} pools: ${found.map((p) => poolName(p)).join(", ")}`);
+  const src = await getPosition(poolId("A"), wallet);
+  const q = quoteFromPosition(src);
+  if (typeof q === "string") return console.log(`Nothing to compare: ${q}`);
+  const r = await comparePools({
+    source: src, quote: q, candidates: found, routers: deploy.routes, priceOracle: deploy.oracle.adapter,
+    feeStroops: BigInt(deploy.feeStroops), xlmAsset: deploy.assets.XLM,
+  });
+  const usd = (v: bigint) => `$${fmt(v, 7).slice(0, -5)}`;
+  console.log(`Source ${poolName(src.pool)}: borrow APY ${pctText(r.source.borrowApy)}, collateral APY ${pctText(r.source.collSupplyApy)}, util ${pctText(r.source.debtUtil)}`);
+  r.candidates.forEach((c, i) => {
+    const ok = c.blockReasons.length === 0;
+    const be = c.breakEvenDays === null ? "never" : `${c.breakEvenDays} days`;
+    console.log(`${ok && i === 0 ? "BEST " : "     "}${poolName(c.rates.pool).padEnd(9)} borrow APY ${pctText(c.borrowApyAfter)} (after move)  coll APY ${pctText(c.rates.collSupplyApy)}  savings/yr ${usd(c.savingsPerYear)}  cost ${usd(c.cost)}  break-even ${be}`);
+    c.blockReasons.forEach((b) => console.log(`        - ${b}`));
+  });
+}
+
 async function watch(wallet: string, intervalSec: number, once: boolean) {
   const history: Record<string, PoolScan[]> = {};
   for (;;) {
@@ -87,10 +110,12 @@ try {
     const buffer = BigInt(flag("buffer-bps") ?? "10");
     if (!rest[0] || !rest[1] || !owner) throw new Error("usage: switch quote <A> <B> --owner <wallet>");
     await quote(rest[0], rest[1], owner, buffer);
+  } else if (cmd === "compare" && rest[0]) {
+    await compare(rest[0]);
   } else if (cmd === "watch" && rest[0]) {
     const once = rest.includes("--once");
     await watch(rest[0], Number(flag("interval") ?? "30"), once);
-  } else console.log("usage:\n  switch inspect <wallet>\n  switch quote <A> <B> --owner <wallet> [--buffer-bps 10]\n  switch watch <wallet> [--interval 30] [--once]");
+  } else console.log("usage:\n  switch inspect <wallet>\n  switch quote <A> <B> --owner <wallet> [--buffer-bps 10]\n  switch compare <wallet>\n  switch watch <wallet> [--interval 30] [--once]");
 } catch (e) {
   console.error(`error: ${(e as Error).message}`);
   process.exitCode = 1;
