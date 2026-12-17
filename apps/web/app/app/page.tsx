@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import deploy from "../../../cli/testnet.json";
 import { fmt, getPosition, NET, type Position } from "../../../../sdk/positions";
 import { checkRoute, positionHealth, quoteFromPosition, type Quote, type RouteCheck } from "../../../../sdk/risk";
-import { executeMigrate, prepareMigrate, type MigrationIntent, type Receipt, type Status } from "../../../../sdk/tx";
+import { executeMigrate, prepareMigrate, withGuards, type MigrationIntent, type Receipt, type Status } from "../../../../sdk/tx";
 import { currentAddress, freighterSigner, short } from "../../lib/wallet";
 
 const POOL_A = deploy.pools.A;
@@ -69,7 +69,7 @@ export default function AppScreen() {
   const quote: Quote | string | null = snap ? quoteFromPosition(snap.a) : null;
   const intent: MigrationIntent | null =
     address && quote && typeof quote !== "string"
-      ? { borrower: address, source_pool: POOL_A, dest_pool: POOL_B, repay_cap: quote.repay, withdraw_cap: quote.withdraw, deposit: quote.deposit }
+      ? withGuards({ borrower: address, source_pool: POOL_A, dest_pool: POOL_B, repay_cap: quote.repay, withdraw_cap: quote.withdraw, deposit: quote.deposit }, snap!.a.ledger)
       : null;
 
   async function runChecks() {
@@ -188,7 +188,9 @@ export default function AppScreen() {
                   <dt>Withdraw from A (W)</dt><dd>{fmt(q.withdraw, q.collDecimals)} {name(q.collAsset)}</dd>
                   <dt>Deposit to B (S)</dt><dd>{fmt(q.deposit, q.collDecimals)} {name(q.collAsset)}</dd>
                   <dt>New debt on B</dt><dd>{fmt(q.repay, q.debtDecimals)} {name(q.debtAsset)} at most</dd>
-                  <dt>Expiry</dt><dd>Transaction valid for 2 minutes. Collateral approval is exactly S and is used up in the same transaction.</dd>
+                  <dt>Min health factor</dt><dd>{fmt(intent.min_hf, 7).slice(0, -3)} on Pool B after, enforced by the contract</dd>
+                  <dt>Max debt on B</dt><dd>{fmt(intent.max_dest_debt, q.debtDecimals)} {name(q.debtAsset)}, enforced by the contract</dd>
+                  <dt>Expiry</dt><dd>Contract rejects it after ledger {intent.expiry_ledger}. Collateral approval is exactly S and is used up in the same transaction.</dd>
                 </dl>
                 <p className="muted" style={{ fontSize: 13, margin: "16px 0 6px" }}>Your signature covers exactly these calls (from simulation):</p>
                 <pre className="tree">{auth!.map(labelAuth).join("\n")}</pre>

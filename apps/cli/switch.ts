@@ -3,6 +3,7 @@
 import deploy from "./testnet.json" with { type: "json" };
 import { fmt, getPosition, type Position } from "../../sdk/positions";
 import { checkRoute, quoteFromPosition } from "../../sdk/risk";
+import { withGuards } from "../../sdk/tx";
 
 const pools: Record<string, string> = deploy.pools;
 const assetName = (id: string) => Object.entries(deploy.assets).find(([, v]) => v === id)?.[0] ?? id;
@@ -35,7 +36,7 @@ async function quote(a: string, b: string, owner: string, bufferBps: bigint) {
     return;
   }
   const [R, W, S] = [q.repay, q.withdraw, q.deposit];
-  const intent = { borrower: owner, source_pool: poolId(a), dest_pool: poolId(b), repay_cap: R, withdraw_cap: W, deposit: S };
+  const intent = withGuards({ borrower: owner, source_pool: poolId(a), dest_pool: poolId(b), repay_cap: R, withdraw_cap: W, deposit: S }, src.ledger);
   const r = await checkRoute({ destPool: poolId(b), owner, debtAsset: q.debtAsset, collAsset: q.collAsset, repay: R, deposit: S });
 
   console.log(`\nQuote ${poolName(poolId(a))} -> ${poolName(poolId(b))}  (estimate)`);

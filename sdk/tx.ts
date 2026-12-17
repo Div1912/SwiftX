@@ -9,6 +9,21 @@ export interface MigrationIntent {
   repay_cap: bigint; // R
   withdraw_cap: bigint; // W
   deposit: bigint; // S
+  expiry_ledger: number; // router reverts (Expired) after this ledger
+  min_hf: bigint; // user floor for B health factor after, 7 decimals
+  max_dest_debt: bigint; // user cap for debt-asset liability on B after
+}
+
+export const DEFAULT_MIN_HF = 1_1000000n; // 1.10
+export const EXPIRY_LEDGERS = 120; // ~10 minutes at ~5s per ledger
+
+/** Adds the user guardrails to R/W/S. maxDestDebt defaults to R plus 10 stroops of rounding slack. */
+export function withGuards(
+  base: Omit<MigrationIntent, "expiry_ledger" | "min_hf" | "max_dest_debt">,
+  ledger: number,
+  g: { minHf?: bigint; maxDestDebt?: bigint } = {},
+): MigrationIntent {
+  return { ...base, expiry_ledger: ledger + EXPIRY_LEDGERS, min_hf: g.minHf ?? DEFAULT_MIN_HF, max_dest_debt: g.maxDestDebt ?? base.repay_cap + 10n };
 }
 export type Status = "simulating" | "signing" | "submitted" | "confirmed" | "reverted";
 /** Freighter: (xdr, { networkPassphrase }) => (await signTransaction(xdr, opts)).signedTxXdr */
@@ -22,6 +37,9 @@ export function intentToScVal(i: MigrationIntent): xdr.ScVal {
     ["borrower", new Address(i.borrower).toScVal()],
     ["deposit", i128(i.deposit)],
     ["dest_pool", new Address(i.dest_pool).toScVal()],
+    ["expiry_ledger", nativeToScVal(i.expiry_ledger, { type: "u32" })],
+    ["max_dest_debt", i128(i.max_dest_debt)],
+    ["min_hf", i128(i.min_hf)],
     ["repay_cap", i128(i.repay_cap)],
     ["source_pool", new Address(i.source_pool).toScVal()],
     ["withdraw_cap", i128(i.withdraw_cap)],
