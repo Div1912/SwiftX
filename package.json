@@ -1,0 +1,17 @@
+{
+  "name": "switch",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "switch": "tsx apps/cli/switch.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "tsx": "4.23.16",
+    "typescript": "7.0.2"
+  }
+}
