@@ -13,7 +13,8 @@
   },
   "include": [
     "sdk/**/*.ts",
-    "apps/cli/**/*.ts"
+    "apps/cli/**/*.ts",
+    "tests/**/*.ts"
   ],
   "exclude": [
     "sdk/dist"

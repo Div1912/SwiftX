@@ -7,7 +7,8 @@
     "typecheck": "tsc --noEmit",
     "web": "next dev apps/web",
     "web:build": "next build apps/web",
-    "sdk:build": "esbuild sdk/index.ts --bundle --format=esm --platform=neutral --target=es2022 --external:@stellar/stellar-sdk --outfile=sdk/dist/index.js && tsc -p sdk/tsconfig.build.json"
+    "sdk:build": "esbuild sdk/index.ts --bundle --format=esm --platform=neutral --target=es2022 --external:@stellar/stellar-sdk --outfile=sdk/dist/index.js && tsc -p sdk/tsconfig.build.json",
+    "test": "node --import tsx --test tests/sdk.test.ts tests/sponsor.test.ts"
   },
   "dependencies": {
     "@stellar/freighter-api": "6.0.1",

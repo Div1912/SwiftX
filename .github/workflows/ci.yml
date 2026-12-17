@@ -41,4 +41,5 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm run sdk:build
+      - run: npm test
       - run: npm run web:build
