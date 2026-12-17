@@ -391,10 +391,11 @@ One instance is pinned per pool (one pool, USDC debt, XLM collateral). It emits 
 | CreditPayRouter, Pool A2 | `CD2PGO7TIWE7M4MP2FWBZFJVRIXUISIZ5DYUQPUDPNJOQKUKBRQY5ESK` |
 | CreditPayRouter, Pool B2 | `CBL347D44AGW5JMO2WAKH7DYUQX7GU4LD6CK7P7SXU5ZLQ2Y3KTP7RMM` |
 
-### V2 Testnet proof (signed with a stellar-cli test key via `scripts/credit-proof.ts`)
+### V2 Testnet proof (the first row signed in the browser with Freighter, the rest with a stellar-cli test key via `scripts/credit-proof.ts`)
 
 | What | Transaction |
 |---|---|
+| **Freighter in the browser**: mixed payment on Pool A2 from `/app/pay`, 5.0994472 USDC cash + 1.9005528 borrowed = 7 to the recipient | [`585d7d58…05859`](https://stellar.expert/explorer/testnet/tx/585d7d583895e6691f942b8de69df095e6b42516edff7593964335e3caf05859) |
 | Mixed payment, 20 USDC cash + 20 borrowed = 40 to the recipient, router balance 0 (Pool B2) | [`ebebb71f…eb7fd`](https://stellar.expert/explorer/testnet/tx/ebebb71f2bc4fb26dcccc33c441402a7cb4f962113c28680fbf997bdd08eb7fd) |
 | Payment from a credit-opened Pool A2 position (6.68 cash + 23.32 borrowed) | [`1a13c486…8762c`](https://stellar.expert/explorer/testnet/tx/1a13c486fac2cdb419c54f8cf2100895413dcf98eddf1c998bcdde054986762c) |
 | Cashflow Shield repay: target HF 12.00, repaid 3.3240448 USDC, HF 12.00 after | [`87839eec…6f631`](https://stellar.expert/explorer/testnet/tx/87839eecc2c03536adc2b6d0463c3a93893e3f3b5bb1f19b7c0691210496f631) |
@@ -402,7 +403,7 @@ One instance is pinned per pool (one pool, USDC debt, XLM collateral). It emits 
 | Reverted on chain after the borrow and transfer ran: debt cap (error #6) | [`12e097d2…c2bfa`](https://stellar.expert/explorer/testnet/tx/12e097d2b9e0c7aa8a4f3a7051b9a09675d7b10f2bdc02bfbd1bd2f3e6ac2bfa) |
 | Reverted on chain the same way: stress limit (error #5). Pool debt and balances unchanged | [`8f1e539c…0027d`](https://stellar.expert/explorer/testnet/tx/8f1e539c5aaf047dd90ed91bb1b2fee7c1aa4d8ec089980769a5028b4530027d) |
 
-Not yet done: a payment signed in the browser with Freighter, and a truly independent reference oracle (the pinned reference oracle is the same Reflector adapter the pools use, so the deviation check is weak on Testnet).
+Not yet done: a truly independent reference oracle (the pinned reference oracle is the same Reflector adapter the pools use, so the deviation check is weak on Testnet).
 
 ## SDK (`@switch/sdk`)
 

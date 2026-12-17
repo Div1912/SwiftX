@@ -12,8 +12,9 @@ const SUCCESS: [string, string, string][] = [
   ["Freighter in the browser (A2 → B2, router v3), fee paid by the borrower", "bded7be07ff5140a27ff6420bf5afca1e509e5108b8dfbada867f0946d9135a9", "repaid 100.1006131 USDC, moved 3000 XLM, HF after 2.00"],
   ["Passkey smart wallet (Testnet Experimental, Unaudited Passkey Kit)", "d825e7e804f8fc4bc66e8e36e210e2d607836da1308169a73920b620cd0354f0", "C-address with its own position"],
 ];
-// V2 credit flows, signed with a stellar-cli test key by scripts/credit-proof.ts (not Freighter).
+// V2 credit flows. The first row was signed in the browser with Freighter; the others with a stellar-cli test key (scripts/credit-proof.ts).
 const CREDIT_OK: [string, string, string][] = [
+  ["Freighter in the browser: mixed payment on Pool A2 from the /app/pay screen, fee paid by the borrower", "585d7d583895e6691f942b8de69df095e6b42516edff7593964335e3caf05859", "5.0994472 USDC wallet cash + 1.9005528 borrowed = 7 to the recipient"],
   ["Mixed payment on Pool B2: wallet cash + borrow, one transaction", "ebebb71f2bc4fb26dcccc33c441402a7cb4f962113c28680fbf997bdd08eb7fd", "20 USDC cash + 20 borrowed = 40 to the recipient, router balance 0"],
   ["Payment on Pool A2 from a credit-opened position", "1a13c486fac2cdb419c54f8cf2100895413dcf98eddf1c998bcdde054986762c", "6.68 cash + 23.32 borrowed = 30"],
   ["Cashflow Shield repay (standard Blend Repay)", "87839eecc2c03536adc2b6d0463c3a93893e3f3b5bb1f19b7c0691210496f631", "target HF 12.00 reached exactly"],
