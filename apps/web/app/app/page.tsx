@@ -8,9 +8,14 @@ import { checkRoute, positionHealth, quoteFromPosition, type Quote, type RouteCh
 import { DEFAULT_MIN_HF, executeMigrate, prepareMigrate, waitForTx, withGuards, type MigrationIntent, type Pending, type Receipt, type Status } from "../../../../sdk/tx";
 import { currentAddress, freighterSigner, short } from "../../lib/wallet";
 import { assess, scanPool, worst, type PoolScan, type Signal } from "../../../../sdk/guard";
+import { comparePools, discoverPools, type Candidate } from "../../../../sdk/discover";
+import { pctText } from "../../../../sdk/rates";
 
 const POOL_A = deploy.pools.A;
 const POOL_B = deploy.pools.B;
+// Replace raw contract IDs in messages with readable names.
+const pretty = (t: string) => Object.entries(deploy.assets).reduce((acc, [k, v]) => acc.split(v).join(k), t);
+const poolLabel = (id: string) => (id === POOL_A ? "Pool A" : id === POOL_B ? "Pool B" : short(id));
 const name = (id: string) => Object.entries(deploy.assets).find(([, v]) => v === id)?.[0] ?? short(id);
 const KNOWN: Record<string, string> = {
   [deploy.router]: "SwitchRouter", [POOL_A]: "Pool A", [POOL_B]: "Pool B",
@@ -56,6 +61,10 @@ export default function AppScreen() {
   const [receipt, setReceipt] = useState<{ r: Receipt; before: Snap | null; after: Snap | null } | null>(null);
   const [minHfText, setMinHfText] = useState(fmt(DEFAULT_MIN_HF, 7).slice(0, -5));
   const [maxDebtText, setMaxDebtText] = useState("");
+  const [dest, setDest] = useState<{ pool: string; router: string }>({ pool: POOL_B, router: deploy.router });
+  const [cmp, setCmp] = useState<{ found: number; sourceApy: bigint; list: Candidate[] } | null>(null);
+  const [comparing, setComparing] = useState(false);
+  const [cmpErr, setCmpErr] = useState<string | null>(null);
   const [radar, setRadar] = useState<{ a: Signal[]; b: Signal[]; at: number } | null>(null);
 
   // Auth guard: the app needs a connected Freighter wallet on Testnet.
@@ -123,17 +132,31 @@ export default function AppScreen() {
     : maxDebt === -1n ? "Max debt must be a number" : q && maxDebt !== undefined && maxDebt < q.repay ? `Max debt must be at least R (${fmt(q.repay, q.debtDecimals)})` : null;
   const intent: MigrationIntent | null =
     address && q && !guardErr
-      ? withGuards({ borrower: address, source_pool: POOL_A, dest_pool: POOL_B, repay_cap: q.repay, withdraw_cap: q.withdraw, deposit: q.deposit }, snap!.a.ledger, { minHf: minHf!, maxDestDebt: maxDebt })
+      ? withGuards({ borrower: address, source_pool: POOL_A, dest_pool: dest.pool, repay_cap: q.repay, withdraw_cap: q.withdraw, deposit: q.deposit }, snap!.a.ledger, { minHf: minHf!, maxDestDebt: maxDebt })
       : null;
+
+  async function runCompare() {
+    if (!snap || !q) return;
+    setComparing(true); setCmpErr(null);
+    try {
+      const found = await discoverPools({ ...deploy.discovery, known: Object.values(deploy.pools) });
+      const r = await comparePools({ source: snap.a, quote: q, candidates: found, routers: deploy.routes, priceOracle: deploy.oracle.adapter, feeStroops: BigInt(deploy.feeStroops), xlmAsset: deploy.assets.XLM });
+      setCmp({ found: found.length, sourceApy: r.source.borrowApy, list: r.candidates });
+    } catch (e) {
+      setCmpErr((e as Error).message.split("\n")[0]);
+    } finally {
+      setComparing(false);
+    }
+  }
 
   async function runChecks() {
     if (!intent || typeof quote === "string" || !quote) return;
     setChecking(true); setCheckErr(null); setRoute(null); setAuth(null); setConsent(false);
     try {
-      const r = await checkRoute({ destPool: POOL_B, owner: intent.borrower, debtAsset: quote.debtAsset, collAsset: quote.collAsset, repay: quote.repay, deposit: quote.deposit });
+      const r = await checkRoute({ destPool: dest.pool, owner: intent.borrower, debtAsset: quote.debtAsset, collAsset: quote.collAsset, repay: quote.repay, deposit: quote.deposit });
       if (r.hf < intent.min_hf) r.blockReasons.push(`health factor after ${fmt(r.hf, 7).slice(0, -3)} is below your minimum ${fmt(intent.min_hf, 7).slice(0, -3)}`);
       setRoute(r);
-      if (r.blockReasons.length === 0) setAuth((await prepareMigrate(deploy.router, intent)).auth);
+      if (r.blockReasons.length === 0) setAuth((await prepareMigrate(dest.router, intent)).auth);
     } catch (e) {
       setCheckErr((e as Error).message.split("\n")[0]);
     } finally {
@@ -147,7 +170,7 @@ export default function AppScreen() {
     let stage: Status = "simulating";
     setRunErr(null); setReceipt(null); setFailAt(null);
     try {
-      const r = await executeMigrate(deploy.router, intent, freighterSigner, (s) => { stage = s; setStatus(s); },
+      const r = await executeMigrate(dest.router, intent, freighterSigner, (s) => { stage = s; setStatus(s); },
         (p) => localStorage.setItem(pendingKey(address), JSON.stringify(p)));
       await finish(address, r, before);
     } catch (e) {
@@ -208,6 +231,41 @@ export default function AppScreen() {
             )}
           </section>
 
+          {/* Compare destinations */}
+          <section className="card">
+            <div className="card-head">
+              <h2>Compare destination pools</h2>
+              <button className="btn btn-ghost btn-sm" onClick={runCompare} disabled={!q || comparing || running}>{comparing ? "Comparing…" : cmp ? "Compare again" : "Find pools"}</button>
+            </div>
+            {cmpErr && <div className="alert alert-bad">{cmpErr}</div>}
+            {!cmp ? <div className="empty">Discovers Blend pools that list your pair and ranks them by net yearly savings after the migration cost.</div> : (
+              <>
+                <p className="muted num" style={{ fontSize: 13, margin: "0 0 10px" }}>{cmp.found} pools found. You pay {pctText(cmp.sourceApy)} borrow APY on Pool A now.</p>
+                <table className="ba num cmp">
+                  <thead><tr><th></th><th>Pool</th><th>Borrow APY after</th><th>Collateral APY</th><th>Savings / yr</th><th>Cost</th><th>Break-even</th></tr></thead>
+                  <tbody>
+                    {cmp.list.map((c, i) => {
+                      const ok = c.blockReasons.length === 0 && !!c.router;
+                      return (
+                        <tr key={c.rates.pool} className={ok ? "" : "off"} title={c.blockReasons.join(" · ")}>
+                          <td><input type="radio" name="dest" disabled={!ok || running} checked={dest.pool === c.rates.pool}
+                            onChange={() => { setDest({ pool: c.rates.pool, router: c.router! }); setRoute(null); setAuth(null); setConsent(false); }} /></td>
+                          <td>{poolLabel(c.rates.pool)}{ok && i === 0 && <span className="best">Best</span>}{!ok && <div className="why">{pretty(c.blockReasons[0])}</div>}</td>
+                          <td>{c.rates.hasPair ? pctText(c.borrowApyAfter) : "–"}</td>
+                          <td>{c.rates.hasPair ? pctText(c.rates.collSupplyApy) : "–"}</td>
+                          <td>${fmt(c.savingsPerYear, 7).slice(0, -5)}</td>
+                          <td>${fmt(c.cost, 7).slice(0, -5)}</td>
+                          <td>{c.breakEvenDays === null ? "never" : `${c.breakEvenDays} days`}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                <p className="muted" style={{ fontSize: 12, margin: "10px 0 0" }}>Savings = your debt × (borrow APY now − APY on the destination after your debt moves) + collateral × APY difference, valued at Reflector prices. Cost = network fee. Only pools with a SWITCH router for this pair can be selected.</p>
+              </>
+            )}
+          </section>
+
           {/* 2. Route check */}
           <section className="card">
             <div className="card-head">
@@ -241,7 +299,7 @@ export default function AppScreen() {
                   <Check ok={intent !== null && route.hf >= intent.min_hf && route.hf > 1_0000100n} label="Your health factor on Pool B after" value={`${fmt(route.hf, 7).slice(0, -3)} (your min ${minHfText})`} />
                 </ul>
                 {route.blockReasons.length > 0 && (
-                  <div className="alert alert-bad"><b>Blocked.</b> {route.blockReasons.join(" · ")}</div>
+                  <div className="alert alert-bad"><b>Blocked.</b> {pretty(route.blockReasons.join(" · "))}</div>
                 )}
               </>
             )}
