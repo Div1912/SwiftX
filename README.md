@@ -1,0 +1,574 @@
+<div align="center">
+
+<img width="140" alt="SWITCH logo" src="./assets/brand/logo.svg" />
+
+# SWITCH — Atomic Blend Loan Migration
+
+**Move a whole Blend V2 loan (debt + collateral) to a better pool in ONE Stellar transaction — with zero upfront repayment capital.**
+
+SWITCH repays your old Blend pool with a flash loan from the new pool, releases your collateral, and re-deposits it on the new pool, all inside a single atomic Soroban call. If any on-chain check fails, nothing moves. It ships a risk engine (oracle and utilization checks), a pool comparison with savings and break-even, a fee-sponsored execution path, an SDK, a CLI and a web app.
+
+[![CI](https://github.com/Div1912/SwiftX/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/SwiftX/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Tests](https://img.shields.io/badge/tests-15_contract_+_12_unit-brightgreen)
+
+> **Testnet only, unaudited.** Do not use real funds. Everything below was executed on Stellar Testnet and every claim links to a real transaction or a test you can run.
+
+</div>
+
+## Table of Contents
+
+1. [The problem](#the-problem)
+2. [The solution](#the-solution)
+3. [Highlights](#highlights)
+4. [Feature tour with screenshots](#feature-tour)
+5. [Architecture](#architecture)
+6. [Smart contracts (Soroban)](#smart-contracts-soroban)
+7. [Deployed contracts (Stellar Testnet)](#deployed-contracts-stellar-testnet)
+8. [Testnet proof: real transactions](#testnet-proof-real-transactions)
+9. [SDK (`@switch/sdk`)](#sdk-switchsdk)
+10. [CLI](#cli)
+11. [API reference](#api-reference)
+12. [Getting started](#getting-started)
+13. [Project structure](#project-structure)
+14. [Security notes](#security-notes)
+15. [Honest limitations](#honest-limitations)
+16. [Roadmap](#roadmap)
+
+---
+
+## The problem
+
+Blend V2 lending pools on Stellar are **isolated**: each pool has its own assets, risk parameters, oracle and interest rates. That creates two real situations for a borrower with an open loan:
+
+| Situation | What it costs today |
+|---|---|
+| **A better rate exists on another pool** | To move, you must repay the old debt, withdraw collateral, open a new position and repeat every authorization — which needs spare capital (the full debt amount) and several transactions. Most borrowers just stay. |
+| **Your pool's risk is rising** (stale or manipulated oracle, utilization spike, falling health factor) | You need to exit *fast*, but an exit also needs repayment capital and multi-step transactions at the worst moment. |
+
+The failure mode is real. In February 2026 the YieldBlox DAO Blend V2 pool lost more than $10 million to an oracle-related drain: a shallow-market price feed was manipulated. Fresh prices are not necessarily reliable prices — an exit route needs independent checks, not only a recent timestamp.
+
+Blend V2 held about $103M TVL and $12M of active loans when the design spec was written (DeFiLlama, 16 Dec 2026). Total value locked is not the addressable market, and no demand numbers are claimed here.
+
+## The solution
+
+SWITCH makes the move **atomic and capital-free** by borrowing the repayment from the *destination* pool itself:
+
+```
+Borrower signs ONE transaction
+  └─ SwitchRouter.migrate(intent)
+       ├─ approve(exact S collateral → pool B, short expiry)
+       └─ Pool B.flash_loan(borrow R, supply S as collateral)
+            └─ FlashReceiver.exec_op              ← called back by Pool B
+                 └─ Pool A.submit([Repay R, WithdrawCollateral W])
+       Pool B settles: pulls S collateral from the borrower, books the new debt
+       Router final checks: source debt == 0, per-token balance delta == 0, HF ≥ your minimum
+```
+
+- **No upfront capital:** the borrower's wallet holds 0 free USDC at the start of the real Testnet runs.
+- **All or nothing:** one reverted check reverts the whole transaction. Positions on both pools are left untouched.
+- **Destination-first:** the new pool funds the repayment, so a failing source oracle does not block an evacuation.
+- **Verified, never "safe":** a route is shown only if it passes independent checks. SWITCH never labels a pool "safe" or "risk-free". If a migration cannot be verified, the app shows *why* it is blocked.
+
+## Highlights
+
+- **One-signature migration** of a full Blend V2 position (1 debt asset + 1 collateral asset) between two pinned pools.
+- **Three on-chain invariants** enforced in the contract: explicit borrower auth, fresh and valid destination oracle (also within a deviation bound of an independent reference oracle), and `source_debt == 0` with zero router/receiver token balance delta.
+- **User guardrails signed into the intent:** expiry ledger, minimum health factor on the destination, maximum new destination debt.
+- **Real Reflector oracle** (Testnet CEX/USD feed) through a SEP-40 adapter contract.
+- **PoolGuard radar:** polls both pools every 30 s for stale or aging oracles, price deviation, utilization spikes and health-factor drops, and raises an evacuation alert.
+- **Pool discovery + comparison:** finds Blend pools from factory `deploy` events, computes borrow APY after your debt moves, yearly savings, cost and break-even days.
+- **Rescue policy (suggest-only):** your own rules (trigger HF, required HF after, max APY, allowed pools). It pre-fills a route; you still review and sign every migration.
+- **Fee sponsorship:** a single strict server route wraps the borrower-signed transaction in a Stellar fee-bump. Automatic fallback to paying the fee yourself.
+- **On-chain-only history and receipts:** nothing is listed as a migration unless the chain confirms it; the receipt shows the real fee payer and fee charged.
+- **Passkey smart wallet proof (experimental):** a C-address wallet opened its own position and migrated it through the same router.
+- **SDK + CLI + web app** all share one implementation.
+
+---
+
+## Feature tour
+
+### 1 · Landing page
+
+Product, how it works, the on-chain checks, and a link to the public proof page.
+
+<img width="800" alt="SWITCH landing page" src="./assets/screenshots/landing.png" />
+
+### 2 · Main screen: position, route comparison, rescue policy, PoolGuard
+
+Connect Freighter (wallet = login, no accounts or passwords, must be on Testnet). The main screen shows your position on pool A, compares destination pools, runs the route check, then review → execute → receipt.
+
+<img width="900" alt="SWITCH main screen" src="./assets/screenshots/app-compare.png" />
+
+What the screen does, step by step:
+
+1. **Position** — debt, collateral, health factor and the ledger it was read at.
+2. **Compare destination pools** — discovered pools ranked by net savings; blocked pools show the reason (for example "oracle price is 12184 s old (max 1800 s)").
+3. **Route check** — destination oracle age, liquidity, resulting health factor, with your minimum HF and maximum debt inputs.
+4. **Review and consent** — pools, exact token IDs, R / W / S, expiry, the exact authorization tree from simulation, explicit consent.
+5. **Execute** — simulate → sign (Freighter) → submit → wait → confirmed / reverted / expired / rejected, with a resumable pending state after reload.
+6. **Receipt** — hash, Explorer link, before/after positions, the on-chain **fee payer** and the XLM charged. If the "after" state cannot be read, it says "unavailable" and offers a retry; it never fakes it from "before".
+
+### 3 · Public proof page (`/proof`)
+
+Real Testnet transactions for what works and for what must fail.
+
+<img width="800" alt="Testnet proof page" src="./assets/screenshots/proof.png" />
+
+---
+
+## Architecture
+
+```mermaid
+graph TD
+    classDef client fill:#101a16,stroke:#0f7a62,stroke-width:2px,color:#fff;
+    classDef server fill:#101a16,stroke:#94A1F9,stroke-width:2px,color:#fff;
+    classDef chain fill:#101a16,stroke:#facc15,stroke-width:2px,color:#fff;
+    classDef ext fill:#101a16,stroke:#f87171,stroke-width:2px,color:#fff;
+
+    subgraph Clients
+        WEB["Web app (Next.js 16)<br/>landing → login → /app, /proof"]
+        CLI["CLI<br/>inspect · quote · compare · watch · history"]
+        PK["Passkey script (experimental)<br/>scripts/passkey"]
+    end
+
+    SDK["@switch/sdk (TypeScript)<br/>positions · risk · rates · discover · guard · policy · history · tx"]
+
+    subgraph Server["Server (one route)"]
+        SP["/api/sponsor<br/>fee-bump wrapper, strict allowlist"]
+    end
+
+    subgraph Stellar["Stellar Testnet (Soroban)"]
+        RTR["SwitchRouter<br/>intent, preflight, postconditions"]
+        RCV["FlashReceiver<br/>single-use ctx, callback auth"]
+        PA["Blend V2 Pool A (source)"]
+        PB["Blend V2 Pool B (destination)"]
+        ADP["Reflector adapter (SEP-40)"]
+    end
+
+    subgraph External
+        FRE["Freighter wallet"]
+        REF["Reflector oracle feed"]
+        RPC["Soroban RPC"]
+    end
+
+    WEB --> SDK
+    CLI --> SDK
+    SDK -->|simulate / send / events| RPC
+    WEB -->|sign| FRE
+    WEB -->|signed tx| SP
+    SP -->|fee-bump| RPC
+    PK -->|SDK 16 isolated| RPC
+    RPC --> RTR
+    RTR -->|prepare| RCV
+    RTR -->|flash_loan| PB
+    PB -->|exec_op callback| RCV
+    RCV -->|submit: repay + withdraw| PA
+    PB -.->|oracle| ADP
+    ADP --> REF
+    class WEB,CLI,PK client;
+    class SP server;
+    class RTR,RCV,PA,PB,ADP chain;
+    class FRE,REF,RPC ext;
+```
+
+**Trust boundary:** the SDK only *estimates*; the contracts *enforce*. A relayer or sponsor can never move user assets by itself: it only pays a fee for a transaction the borrower already signed.
+
+### Execution sequence
+
+```mermaid
+sequenceDiagram
+    participant U as Borrower (Freighter)
+    participant R as SwitchRouter
+    participant X as FlashReceiver
+    participant B as Pool B (destination)
+    participant A as Pool A (source)
+
+    U->>R: migrate(intent) [borrower.require_auth]
+    R->>R: preflight: pinned pools, expiry, B oracle fresh and near reference
+    R->>B: (via token) approve(borrower → B, exact S, short expiry)
+    R->>X: prepare(ctx)  [router only, single-use]
+    R->>B: flash_loan(borrower, receiver, debt asset, R, [SupplyCollateral S])
+    B->>X: exec_op(borrower, asset, R, fee)  [caller must be Pool B]
+    X->>X: consume ctx first, authorize exact debt.transfer(X → A, R)
+    X->>A: submit(borrower, spender=X, to=borrower, [Repay R, WithdrawCollateral W])
+    A-->>U: collateral W and any over-repay refund go to the borrower
+    B->>U: settle: pull S collateral (transfer_from), book new debt
+    R->>R: source debt == 0, balances unchanged, debt ≤ max, HF ≥ min, emit Migrated
+```
+
+### Authorization tree (asserted in test #10)
+
+Only the borrower signs, and exactly this tree — no other address, no extra call:
+
+```
+SwitchRouter.migrate(intent)
+  ├─ collateral.approve(borrower → Pool B, S, expiry bucket)     exact S, never unlimited
+  └─ PoolB.flash_loan(borrower, FlashLoan{R, receiver}, [SupplyCollateral S])
+       └─ PoolA.submit(borrower, spender = receiver, to = borrower, [Repay R, WithdrawCollateral W])
+```
+
+The receiver pre-authorizes only the exact deeper call `debt.transfer(receiver → Pool A, R)` with `authorize_as_current_contract`.
+
+---
+
+## Smart contracts (Soroban)
+
+### SwitchRouter: `contracts/switch-router/src/lib.rs` (272 lines)
+
+| Function | Description |
+|---|---|
+| `__constructor(config)` | Pins pool A, pool B, debt token, collateral token, the reference oracle, the receiver, max oracle age and max deviation (bps). Pools must differ. |
+| `migrate(intent)` | The atomic migration. Requires `borrower` auth, runs preflight, calls the receiver and Pool B, then verifies the final state. |
+
+**`MigrationIntent`** (signed by the borrower, nothing hidden):
+
+| Field | Meaning |
+|---|---|
+| `borrower` | Position owner, signs |
+| `source_pool` | Pool A (must equal the pinned one) |
+| `dest_pool` | Pool B (pinned, ≠ A) |
+| `repay_cap` R | Flash amount = max new debt on B |
+| `withdraw_cap` W | Collateral out of A |
+| `deposit` S | Collateral into B, `S ≤ W` |
+| `expiry_ledger` | Router reverts after this ledger |
+| `min_hf` | Your minimum health factor on B after (7 decimals) |
+| `max_dest_debt` | Your cap on the new debt on B |
+
+**The 3 invariants (revert on failure):**
+
+1. **Explicit auth:** `borrower.require_auth()` in the router; the receiver accepts `prepare` only from the router and `exec_op` only from pinned Pool B with a matching context.
+2. **Destination oracle fresh and valid:** SEP-40 `lastprice` exists, price > 0, timestamp not in the future and within max age, for both assets, *before* calling Pool B; B's price must also be within `max_deviation_bps` of the independent reference oracle. The source oracle deviation is only *reported* in the event (so an evacuation from a failing source still works).
+3. **After B returns:** `source_debt == 0` and router + receiver token balance delta `== 0` per touched token.
+
+Extra reconciliation: collateral actually released by A, collateral actually deposited on B (dust tolerance 10 stroops), borrower wallet delta ≥ 0, new debt ≤ `max_dest_debt`, in-contract health factor ≥ max(`min_hf`, Blend's minimum).
+
+| Error | Code | Meaning |
+|---|---|---|
+| `BadPool` | 1 | Pools not the pinned pair |
+| `BadAmount` | 2 | Invalid R / W / S / max debt |
+| `BadOracle` | 3 | Destination oracle missing, stale, future or non-positive |
+| `SourceDebtLeft` | 4 | Source debt not fully cleared |
+| `BalanceDelta` | 5 | Router/receiver balance changed |
+| `Expired` | 6 | Intent past its expiry ledger |
+| `HfTooLow` | 7 | Health factor on B below your minimum |
+| `DestDebtTooHigh` | 8 | New debt above your cap |
+| `OracleDeviation` | 9 | Destination price too far from the reference |
+| `Reconcile` | 10 | Collateral accounting mismatch |
+
+### FlashReceiver: `contracts/flash-receiver/src/lib.rs` (99 lines)
+
+| Function | Description |
+|---|---|
+| `prepare(ctx)` | Router only. Stores a single-use context (borrower, assets, R, W). |
+| `exec_op(from, token, amount, fee)` | Blend callback. Requires Pool B as caller, **consumes the context first**, checks borrower/asset/amount/fee, authorizes only the exact `debt.transfer(self → A, R)`, then calls `A.submit`. Never calls the router or Pool B. |
+
+### Supporting contracts
+
+| Contract | Purpose |
+|---|---|
+| `contracts/reflector-adapter` (67 lines) | SEP-40 adapter: maps a Stellar token to a Reflector symbol, rescales to 7 decimals, passes the timestamp through. Lets Blend pools use the real Reflector feed. |
+| `contracts/mock-oracle` (48 lines) | Controllable oracle for tests and the first Testnet pools. |
+| `contracts/blend-wasm/pool_v2.0.0.wasm` | Pinned Blend V2 pool WASM (sha256 `a41fc53d…350e`), imported with `contractimport!`. The full Blend repo is never cloned or compiled. |
+
+---
+
+## Deployed contracts (Stellar Testnet)
+
+Network: **Stellar Testnet** (`Test SDF Network ; September 2015`). Click an ID to open it on Stellar Expert.
+
+### SWITCH contracts
+
+| Contract | Address |
+|---|---|
+| **SwitchRouter v3** (current, A2 → B2) | [`CBRUXKXWKQR445IZ3VIB5CUYLXCB5RJPGNLCZAP7I5AT5D7EJVKFAPEK`](https://stellar.expert/explorer/testnet/contract/CBRUXKXWKQR445IZ3VIB5CUYLXCB5RJPGNLCZAP7I5AT5D7EJVKFAPEK) |
+| **FlashReceiver v3** | [`CA2T2455RO3MUZYTSU24YIPCZFMSYGIAWGNJZEN3G7QIHDOYHZOUZTMH`](https://stellar.expert/explorer/testnet/contract/CA2T2455RO3MUZYTSU24YIPCZFMSYGIAWGNJZEN3G7QIHDOYHZOUZTMH) |
+| **Reflector adapter** (SEP-40) | [`CAX2QB43UZDQVNDLDGK4J2JR6X4FVNS4DZQOI5A2E5RK53DP3OLXQE4C`](https://stellar.expert/explorer/testnet/contract/CAX2QB43UZDQVNDLDGK4J2JR6X4FVNS4DZQOI5A2E5RK53DP3OLXQE4C) |
+| SwitchRouter v2 (older, mock-oracle pools) | [`CCAAPKSOQRXCZB72XIQJWTGEJ3GT3DIZCPEBSHRDEBYJRCRPHEUI5CX6`](https://stellar.expert/explorer/testnet/contract/CCAAPKSOQRXCZB72XIQJWTGEJ3GT3DIZCPEBSHRDEBYJRCRPHEUI5CX6) |
+| FlashReceiver v2 | [`CCHLB5RZYVYHZ72IABDGWUYQHT4MBUQD3MSVWPHU3VGXRCVMUPMYILFD`](https://stellar.expert/explorer/testnet/contract/CCHLB5RZYVYHZ72IABDGWUYQHT4MBUQD3MSVWPHU3VGXRCVMUPMYILFD) |
+| Reference oracle (mock, v2) | [`CCKOV2W2MK7LTUHZXTIYKLN2V22C7V45YQ5HHBRJLGFAHHXVSRMUNEWC`](https://stellar.expert/explorer/testnet/contract/CCKOV2W2MK7LTUHZXTIYKLN2V22C7V45YQ5HHBRJLGFAHHXVSRMUNEWC) |
+
+### Blend V2 pools and infrastructure (our own Testnet stack)
+
+| Item | Address |
+|---|---|
+| **Pool A2** (source, Reflector-priced) | [`CABLICNPMG2NVW5THEIZX7UJA7XGOV77BEBQC3PHDUKI3O2CA2W2HRES`](https://stellar.expert/explorer/testnet/contract/CABLICNPMG2NVW5THEIZX7UJA7XGOV77BEBQC3PHDUKI3O2CA2W2HRES) |
+| **Pool B2** (destination, Reflector-priced) | [`CBZVZOFB5UQ6V4SOAQYSKR27WYKA25JDBLJVY43CVYY47MDGALLDRAPU`](https://stellar.expert/explorer/testnet/contract/CBZVZOFB5UQ6V4SOAQYSKR27WYKA25JDBLJVY43CVYY47MDGALLDRAPU) |
+| Old Pool A (mock oracle) | [`CBC3DIG2IMNMCC2UDC7ZVVEOTARK6QD5HQMST7VK735HOO7XQTCC7SVB`](https://stellar.expert/explorer/testnet/contract/CBC3DIG2IMNMCC2UDC7ZVVEOTARK6QD5HQMST7VK735HOO7XQTCC7SVB) |
+| Old Pool B (mock oracle) | [`CDJNW44UEJ7OM5FAGSZABXQ3MJC75H6EV3THEYO7PSPDDKTZT27KFPGM`](https://stellar.expert/explorer/testnet/contract/CDJNW44UEJ7OM5FAGSZABXQ3MJC75H6EV3THEYO7PSPDDKTZT27KFPGM) |
+| Pool factory | [`CAPQXQ3UKMBZEK3PGZELR46D7DMT3R4E3URVNT524YYXSLEQWVCMRIKK`](https://stellar.expert/explorer/testnet/contract/CAPQXQ3UKMBZEK3PGZELR46D7DMT3R4E3URVNT524YYXSLEQWVCMRIKK) |
+| Backstop | [`CAYPN3UTAWY7ZSR6VO7DPDZ7YZ5ICJIXN2QBYHA6E6GZLRSTSLLWUBQB`](https://stellar.expert/explorer/testnet/contract/CAYPN3UTAWY7ZSR6VO7DPDZ7YZ5ICJIXN2QBYHA6E6GZLRSTSLLWUBQB) |
+| Emitter | [`CBCOVFWXMMSTC5AUQYLW6N4KPCQICTNQHS6GL3Q6VN4PSUBMQGVLLIPK`](https://stellar.expert/explorer/testnet/contract/CBCOVFWXMMSTC5AUQYLW6N4KPCQICTNQHS6GL3Q6VN4PSUBMQGVLLIPK) |
+| Test USDC (debt asset) | [`CACBQB2YRZSIHRKN4HIZ2H7R7MBKNNCQI4CKXFINV3A74EOWPEHQU4II`](https://stellar.expert/explorer/testnet/contract/CACBQB2YRZSIHRKN4HIZ2H7R7MBKNNCQI4CKXFINV3A74EOWPEHQU4II) |
+| XLM SAC (collateral asset) | [`CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`](https://stellar.expert/explorer/testnet/contract/CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC) |
+
+### External
+
+| Item | Address |
+|---|---|
+| Reflector Testnet CEX/USD feed (14 decimals, 300 s resolution) | [`CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63) |
+| Fee sponsor account (Testnet) | [`GCYOWNF4MLPXXIW4TS2LSRGFXBEEGBV6XEZNV7FSXZJ7NPSAGCEN7PX2`](https://stellar.expert/explorer/testnet/account/GCYOWNF4MLPXXIW4TS2LSRGFXBEEGBV6XEZNV7FSXZJ7NPSAGCEN7PX2) |
+
+The same IDs live in [`apps/cli/testnet.json`](./apps/cli/testnet.json), which the CLI, SDK scripts and web app all read.
+
+---
+
+## Testnet proof: real transactions
+
+Every row is a real Stellar Testnet transaction. The failures were sent **on purpose** so each guard has a real, inspectable failed transaction.
+
+### Migrations that succeeded
+
+| Scenario | Transaction |
+|---|---|
+| First atomic migration A → B (router v1, mock-oracle pools) | [`5aacecb9…d3156b`](https://stellar.expert/explorer/testnet/tx/5aacecb926155dc7cbe73d884574e18e730c6c023cda754642386901e2d3156b) |
+| Intent v2 guards (expiry, min HF, max debt, reconciliation) | [`005f24b4…18bb9a`](https://stellar.expert/explorer/testnet/tx/005f24b4002098286af6b09b6de19e1d77337fa5d8868fb578d520bf3318bb9a) |
+| Reflector-priced pools A2 → B2 (router v3), 8000 XLM / 300 USDC | [`83948cbb…5e7f04`](https://stellar.expert/explorer/testnet/tx/83948cbb5f7d9fe93c4d4631bf25c896c6a259e53108d4000205811b315e7f04) |
+| **Fee-sponsored** (the sponsor is the fee payer, 0.2618455 XLM) | [`aa978492…0a65f3`](https://stellar.expert/explorer/testnet/tx/aa97849201ee3e052926d7a692ec88f415dd0676d9a5326e5d2b78b0910a65f3) |
+| **Passkey smart wallet** (C-address with its own position) | [`d825e7e8…0354f0`](https://stellar.expert/explorer/testnet/tx/d825e7e804f8fc4bc66e8e36e210e2d607836da1308169a73920b620cd0354f0) |
+
+### Migrations that reverted on chain (as they should)
+
+Each used a valid simulation, then sent with one intent field changed, so the router's own check rejected it:
+
+| Guard | Router error | Transaction |
+|---|---|---|
+| Destination health factor below the user's minimum | `#7 HfTooLow` | [`e095bd5a…a43e4a`](https://stellar.expert/explorer/testnet/tx/e095bd5a54d4e6a255ebae6e2ce6d47178fb3c1c02b7364a0059a89557a43e4a) |
+| New destination debt above the user's maximum | `#8 DestDebtTooHigh` | [`9d2a7d5f…44b5ef`](https://stellar.expert/explorer/testnet/tx/9d2a7d5f70239791577f3263c24c08250dbfb505a138c1c57841cb942844b5ef) |
+| Intent past its expiry ledger | `#6 Expired` | [`777ed683…7371e2`](https://stellar.expert/explorer/testnet/tx/777ed68373d68264cce42240e2250a9c25e6b9d1630835097d92083cea7371e2) |
+
+Reverted transactions still cost the network fee, but nothing moves. The same table, with the sponsor-route rejections, is on the in-app `/proof` page.
+
+---
+
+## SDK (`@switch/sdk`)
+
+One shared TypeScript implementation: quote, simulation, decoding and receipts. The web app and the CLI are thin clients on top of it. All amounts are raw `bigint` (i128); there are no floats near amounts.
+
+| Module | What it does |
+|---|---|
+| `positions.ts` | Read a Blend position and reserves for an owner, `fmt`, `parseUnits` |
+| `risk.ts` | Quote (R / W / S), destination route check: oracle age, liquidity, health factor |
+| `rates.ts` | Blend interest model (3-leg curve), borrow/supply APR, APY |
+| `discover.ts` | Pool discovery (factory events, backstop reward zone, known pools), multi-pool comparison with savings and break-even |
+| `guard.ts` | PoolGuard signals: stale oracle, deviation, utilization spike, HF drop |
+| `policy.ts` | Rescue policy evaluation (suggest-only) |
+| `history.ts` | On-chain migration history and verification of saved hashes |
+| `tx.ts` | Intent guards, simulate → sign → submit → receipt, error decoding, optional sponsored submitter |
+
+```ts
+import { getPosition, quoteFromPosition, checkRoute, withGuards, executeMigrate } from "@switch/sdk";
+
+const a = await getPosition(POOL_A, wallet);     // debt + collateral per reserve
+const q = quoteFromPosition(a);                  // R, W, S or a reason it cannot migrate
+const route = await checkRoute({ destPool, owner: wallet, ...q });   // blockReasons empty = eligible
+const intent = withGuards(base, a.ledger, { minHf: 1_2500000n });    // expiry, min HF, max debt
+const receipt = await executeMigrate(router, intent, sign);          // confirmed | reverted | expired | rejected
+```
+
+Build the package with `npm run sdk:build` (ESM bundle + type declarations in `sdk/dist`). See [`sdk/README.md`](./sdk/README.md). It is a local package and is not published to npm.
+
+## CLI
+
+```bash
+npm run switch -- inspect <wallet>                        # positions on both pools
+npm run switch -- quote A B --owner <wallet>              # intent, route check, auth preview
+npm run switch -- compare <wallet>                        # discover and rank pools
+npm run switch -- watch <wallet> --interval 30            # PoolGuard radar (once: --once)
+npm run switch -- history <wallet>                        # on-chain confirmed migrations
+```
+
+Example from the web app on the live Testnet pools (see the screenshot above): 4 pools discovered; the best destination shows about $13.92 yearly savings on a 300 USDC debt at a $0.04 network cost (break-even 2 days). Pools with a stale oracle are listed as blocked, with the reason.
+
+---
+
+## API reference
+
+### `/api/sponsor` — fee sponsorship (the only server route)
+
+`GET` → `{ "available": true, "sponsor": "G…", "maxFeeStroops": "10000000" }` or `{ "available": false }`. Never returns the secret.
+
+`POST { "xdr": "<borrower-signed inner transaction>" }` → wraps it in a Stellar fee-bump signed by the sponsor, submits, returns `{ hash, status, sponsor, fee }`.
+
+It refuses (HTTP 400 / 403 / 429 / 503) anything that is not exactly:
+
+| Check | Rejects |
+|---|---|
+| Valid for **Testnet**: the borrower's signature must verify over the Testnet hash | Mainnet-signed or unsigned transactions |
+| Exactly **one** `invokeHostFunction` operation, no other operation | Payments, multi-op transactions |
+| Calls a **pinned SwitchRouter** contract (the routes in `testnet.json`) | Any other contract |
+| Function name is `migrate` | Other router functions |
+| Inner transaction expires within 5 minutes | Long-lived transactions |
+| Total fee within the cap (1 XLM) | Fees above the cap |
+| Rate limit: 5 sponsored transactions per IP per hour, 50 globally | Abuse |
+
+The sponsor cannot change contract authorization, resource limits or debt obligations: the borrower still signs the migration. If sponsorship fails, the web app offers **"Pay the fee myself instead"**, so the normal Freighter path never breaks.
+
+---
+
+## Getting started
+
+### Prerequisites
+
+- Node.js 20+ and npm
+- [Freighter](https://www.freighter.app/) wallet set to **Testnet**
+- Rust + `stellar-cli` 30.1 (only to build or test the contracts)
+
+### Run the web app
+
+```bash
+git clone https://github.com/Div1912/SwiftX.git
+cd SwiftX
+npm install
+npm run web          # http://localhost:3000  (landing → /login → /app, /proof)
+```
+
+### Optional: enable fee sponsorship
+
+```bash
+cp apps/web/.env.example apps/web/.env.local
+# set SPONSOR_SECRET_KEY to a funded TESTNET account secret (server-side only)
+```
+
+`.env.local` is git-ignored and the key is read only by the server route. Without it the "Sponsor Gas" toggle is disabled and you pay the fee yourself.
+
+### Tests
+
+```bash
+cargo test --workspace         # 15 contract integration tests (real Blend V2 pools, no mocked lending)
+npm test                       # 12 SDK / sponsor-route unit tests (node:test, no network)
+npx tsc --noEmit               # typecheck
+npm run sdk:build              # build @switch/sdk
+npm run web:build              # production build of the web app
+```
+
+The 15 contract tests:
+
+| # | What it proves |
+|---|---|
+| 1 | Happy migration A → B: debt cleared, balances 0, allowance closed |
+| 2 | Bad (stale) destination oracle reverts, positions untouched |
+| 3 | Unauthorized `exec_op` reverts |
+| 4 | Low destination liquidity reverts |
+| 5–7 | Expired intent, user minimum HF, maximum destination debt |
+| 8 | Destination price deviating from the reference oracle reverts |
+| 9 | Stale/off **source** oracle still evacuates (full repayment succeeds) |
+| 10 | Exact nested authorization tree (`env.auths()`) |
+| 11 | Interest drift: 1 day inside the buffer succeeds; a year beyond the cap reverts |
+| 12 | Destination oracle manipulation (50% spike) reverts; an exact 1% move is allowed |
+| 13 | Replay: single-use callback context, same intent cannot double the debt |
+| 14 | All allowances end at 0 |
+| 15 | Over-repay is refunded to the borrower; router and receiver hold nothing |
+
+CI (`.github/workflows/ci.yml`) builds the contracts, runs `cargo test`, then the typecheck, SDK build, unit tests and web build on every push.
+
+### Build and deploy the contracts (optional)
+
+```bash
+stellar contract build            # wasm32v1-none, from the repo root
+stellar contract deploy --wasm target/wasm32v1-none/release/switch_router.wasm \
+  --source <your-testnet-key> --network testnet -- --config '<Config JSON>'
+```
+
+The constructor `Config` holds `pool_a`, `pool_b`, `debt_asset`, `coll_asset`, `ref_oracle`, `receiver`, `max_oracle_age` and `max_deviation_bps`. Put the resulting IDs in `apps/cli/testnet.json`.
+
+### Passkey smart-wallet proof (experimental)
+
+```bash
+cd scripts/passkey && npm install && npm run build && npm start
+```
+
+Headless Edge with a virtual WebAuthn authenticator creates a passkey wallet, opens its own Blend position, and migrates it through the same router. See [`scripts/passkey/README.md`](./scripts/passkey/README.md).
+
+---
+
+## Project structure
+
+```
+SwiftX/
+├── contracts/
+│   ├── switch-router/        # SwitchRouter.migrate (272 lines) + tests/migrate.rs (15 tests)
+│   ├── flash-receiver/       # FlashReceiver.{prepare, exec_op} (99 lines)
+│   ├── reflector-adapter/    # SEP-40 adapter over the real Reflector feed (67 lines)
+│   ├── mock-oracle/          # Controllable oracle for tests and the first pools
+│   └── blend-wasm/           # Pinned Blend V2 pool WASM (contractimport!)
+├── sdk/                      # @switch/sdk (shared by web app and CLI)
+│   ├── positions.ts  risk.ts  rates.ts  discover.ts
+│   ├── guard.ts  policy.ts  history.ts  tx.ts  index.ts
+│   └── package.json  tsconfig.build.json  README.md
+├── apps/
+│   ├── cli/                  # switch.ts (inspect, quote, compare, watch, history) + testnet.json
+│   └── web/                  # Next.js 16, React 19, plain useState, Freighter only
+│       ├── app/
+│       │   ├── page.tsx              # Landing
+│       │   ├── login/page.tsx        # Connect Freighter (Testnet check)
+│       │   ├── app/page.tsx          # Main screen (guarded)
+│       │   ├── proof/page.tsx        # Public Testnet proof
+│       │   └── api/sponsor/route.ts  # Fee-bump sponsorship (the only server route)
+│       └── lib/wallet.ts             # Freighter connect + signer
+├── scripts/
+│   ├── proof-failures.ts     # Sends the on-purpose reverting migrations
+│   └── passkey/              # Experimental passkey smart-wallet migration (own package, SDK 16)
+├── tests/                    # node:test unit tests (sdk.test.ts, sponsor.test.ts)
+├── assets/                   # brand/logo.svg, README screenshots
+└── .github/workflows/ci.yml  # contracts + typecheck + sdk build + tests + web build
+```
+
+---
+
+## Security notes
+
+What is in place:
+
+- **Explicit, exact authorization:** the borrower signs one fixed intent; the approval to Pool B is for the exact collateral amount with a short expiry and ends at 0.
+- **Callback authentication:** the receiver trusts only Pool B as the direct caller, with a single-use context consumed before any external call. It never trusts the `from` argument as the caller's identity and never calls back into the router or Pool B.
+- **No custody:** the router and receiver hold nothing after the call (balance delta 0 per touched token, checked on chain). Refunds and released collateral go to the borrower.
+- **No admin or upgrade powers** and no hidden rescue or freeze functions; contracts are pinned to known pools and token IDs.
+- **Integer math only:** `i128` / `bigint` with checked operations; Blend's 12-decimal rates handled exactly.
+- **Sponsor route hardening:** Testnet signature verification, single allowlisted call, fee cap, expiry cap, rate limit, secret only in server-side `.env.local`.
+- **Fail closed in the client:** a submitted transaction is "pending", never "success", until the chain confirms; history is built from on-chain events only.
+
+What SWITCH cannot do:
+
+- It cannot reverse a completed exploit, guarantee access to drained collateral, make price feeds honest, or stop a liquidation that already happened. Atomicity only prevents a half-completed migration.
+- It cannot detect every kind of oracle manipulation; it checks freshness and a deviation bound against an independent reference.
+- Protocol-level pauses or token restrictions can block a route.
+- Existing Blend and oracle trust assumptions remain.
+
+**This is a Testnet build. It is unaudited. A contract handling real collateral needs an independent audit, deployment verification and more operational testing first.**
+
+## Honest limitations
+
+- **Testnet only.** No mainnet deployment and no audit.
+- **Scope:** full migration of one debt asset plus one collateral asset between two pinned, compatible Blend V2 pools. Partial migration, swaps and multiple assets are deliberately not built.
+- **One router per pool pair.** Pool discovery finds many pools, but only pairs with a deployed SWITCH router can be selected (today: A2 → B2).
+- **Reference oracle on Testnet:** the deviation check compares pool B's oracle with the router's configured reference oracle. It is exercised against a separate reference in the contract tests (#8, #12); a production setup needs a genuinely independent reference feed, not two contracts reading the same market.
+- **Passkey wallet is a standalone script,** not a web-app login. The Passkey Kit stack is itself unaudited, and a passkey (C-address) wallet needs its own Blend position; it cannot take over a Freighter (G-address) loan.
+- **"Gasless" is not claimed.** The receipt says *Fee-Sponsored* and shows the real fee payer and the XLM charged; sponsorship does not cover reserves, trustlines or the debt itself.
+- **Testnet RPC is slow for event queries,** so the history card takes about 15 seconds to fill.
+- **Browser check:** the Freighter signing path of the web app is the part to verify by hand; the sponsored and passkey paths were exercised by scripts.
+
+## Roadmap
+
+- [x] Atomic migration router + flash receiver (15 contract tests)
+- [x] Intent guards: expiry, minimum HF, maximum destination debt, full reconciliation
+- [x] Real Reflector oracle through a SEP-40 adapter, destination-vs-reference deviation check
+- [x] PoolGuard radar and evacuation alert (web + CLI)
+- [x] Pool discovery, comparison, savings and break-even
+- [x] Rescue policy (suggest-only guardrails)
+- [x] Fee sponsorship via one strict route, with fallback
+- [x] On-chain-only history, honest receipts, pending/expired handling
+- [x] `@switch/sdk` package and CLI
+- [x] Public Testnet proof (successes and on-chain reverts)
+- [x] Passkey smart-wallet migration proof (experimental script)
+- [ ] Hosted demo deployment
+- [ ] Independent reference oracle feed and more pool pairs
+- [ ] Partial migration (needs dual-health verification on both pools)
+- [ ] Passkey login in the web app
+- [ ] Independent audit and mainnet
+
+---
+
+<div align="center">
+
+Built on the Stellar Network with Blend V2 · Testnet · Unaudited
+
+</div>
