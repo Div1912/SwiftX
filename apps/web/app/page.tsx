@@ -7,6 +7,7 @@ export default function Landing() {
         <Link href="/" className="brand"><span className="brand-mark" />SWITCH</Link>
         <div className="row">
           <span className="badge">Testnet · unaudited</span>
+          <Link href="/proof" className="btn btn-ghost btn-sm">Testnet proof</Link>
           <Link href="/login" className="btn btn-primary btn-sm">Launch app</Link>
         </div>
       </header>

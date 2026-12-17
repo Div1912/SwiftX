@@ -67,7 +67,7 @@ export function explainError(raw: string): string {
 function errorFromDiagnostics(r: rpc.Api.GetTransactionResponse): string | undefined {
   for (const e of rpc.inspectDiagnosticEvents(r)) {
     const text = JSON.stringify([e.topics, e.data], (_, v) => (typeof v === "bigint" ? v.toString() : v));
-    const m = text.match(/Error\(Contract, #(\d+)\)/) ?? text.match(/"?contractCode"?\D{0,3}(\d+)/);
+    const m = text.match(/Error\(Contract, #(\d+)\)/) ?? text.match(/"type":"contract","code":(\d+)/) ?? text.match(/"?contractCode"?\D{0,3}(\d+)/);
     if (m) return explainError(`Error(Contract, #${m[1]})`);
   }
   return undefined;
