@@ -94,7 +94,7 @@ Product, how it works, the on-chain checks, and a link to the public proof page.
 
 ### 2 · Main screen: position, route comparison, rescue policy, PoolGuard
 
-Connect Freighter (wallet = login, no accounts or passwords, must be on Testnet). The main screen shows your position on pool A, compares destination pools, runs the route check, then review → execute → receipt.
+Connect Freighter (wallet = login, no accounts or passwords, must be on Testnet). The app has five screens behind a sidebar: **Overview** (both positions, health, PoolGuard), **Borrow** (supply XLM, borrow USDC within a stress-adjusted safe limit), **Repay** (Cashflow Shield suggests the repayment that reaches your target health), **Switch & Protect** (compare pools, route check, review, execute, receipt, rescue policy) and **Activity**.
 
 <img width="900" alt="SWITCH main screen" src="./assets/screenshots/app-compare.png" />
 
@@ -462,7 +462,7 @@ cp apps/web/.env.example apps/web/.env.local
 
 ```bash
 cargo test --workspace         # 15 contract integration tests (real Blend V2 pools, no mocked lending)
-npm test                       # 12 SDK / sponsor-route unit tests (node:test, no network)
+npm test                       # 18 SDK / sponsor-route / credit-math unit tests (node:test, no network)
 npx tsc --noEmit               # typecheck
 npm run sdk:build              # build @switch/sdk
 npm run web:build              # production build of the web app
@@ -535,7 +535,7 @@ SwiftX/
 ├── scripts/
 │   ├── proof-failures.ts     # Sends the on-purpose reverting migrations
 │   └── passkey/              # Experimental passkey smart-wallet migration (own package, SDK 16)
-├── tests/                    # node:test unit tests (sdk.test.ts, sponsor.test.ts)
+├── tests/                    # node:test unit tests (sdk.test.ts, sponsor.test.ts, credit.test.ts)
 ├── assets/                   # brand/logo.svg, README screenshots
 └── .github/workflows/ci.yml  # contracts + typecheck + sdk build + tests + web build
 ```

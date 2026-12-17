@@ -1,18 +1,17 @@
 "use client";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import deploy from "../../../cli/testnet.json";
-import { fmt, getPosition, NET, parseUnits, type Position } from "../../../../sdk/positions";
-import { checkRoute, positionHealth, quoteFromPosition, type Quote, type RouteCheck } from "../../../../sdk/risk";
-import { DEFAULT_MIN_HF, executeMigrate, prepareMigrate, waitForTx, withGuards, type MigrationIntent, type Pending, type Receipt, type Status } from "../../../../sdk/tx";
-import { currentAddress, freighterSigner, short } from "../../lib/wallet";
-import { assess, scanPool, worst, type PoolScan, type Signal } from "../../../../sdk/guard";
-import { comparePools, discoverPools, type Candidate } from "../../../../sdk/discover";
-import { pctText } from "../../../../sdk/rates";
-import { poolRates } from "../../../../sdk/discover";
-import { mergeHistory, migrationHistory, verifySaved, type HistoryItem } from "../../../../sdk/history";
-import { evaluatePolicy, loadPolicy, savePolicy, type RescuePolicy } from "../../../../sdk/policy";
+import deploy from "../../../../cli/testnet.json";
+import { fmt, NET, parseUnits, type Position } from "../../../../../sdk/positions";
+import { checkRoute, quoteFromPosition, type Quote, type RouteCheck } from "../../../../../sdk/risk";
+import { DEFAULT_MIN_HF, executeMigrate, prepareMigrate, waitForTx, withGuards, type MigrationIntent, type Pending, type Receipt, type Status } from "../../../../../sdk/tx";
+import { freighterSigner, short } from "../../../lib/wallet";
+import { addActivity, useApp, type Snap } from "../../../lib/app-context";
+import { PageHead } from "../../../lib/ui";
+import { worst } from "../../../../../sdk/guard";
+import { comparePools, discoverPools, type Candidate } from "../../../../../sdk/discover";
+import { pctText } from "../../../../../sdk/rates";
+import { poolRates } from "../../../../../sdk/discover";
+import { evaluatePolicy, loadPolicy, savePolicy, type RescuePolicy } from "../../../../../sdk/policy";
 
 const POOL_A = deploy.pools.A;
 const POOL_B = deploy.pools.B;
@@ -43,15 +42,12 @@ const RESULT: Record<string, string> = {
 };
 // A submitted tx survives a page reload: its hash is kept until it lands or expires.
 const pendingKey = (a: string) => `switch:pending:${a}`;
+const histKey = (a: string) => `switch:history:${a}`;
+const savedHashes = (a: string): string[] => { try { const v = JSON.parse(localStorage.getItem(histKey(a)) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
 
-type Snap = { a: Position; b: Position };
-
-export default function AppScreen() {
-  const router = useRouter();
-  const [address, setAddress] = useState<string | null>(null);
-  const [snap, setSnap] = useState<Snap | null>(null);
-  const [hfA, setHfA] = useState<bigint | null>(null);
-  const [loadErr, setLoadErr] = useState<string | null>(null);
+export default function SwitchScreen() {
+  const { address, snap, risk, loadErr, load: loadAll, radar, sponsor } = useApp();
+  const hfA = risk.a?.health.hf ?? null;
   const [route, setRoute] = useState<RouteCheck | null>(null);
   const [auth, setAuth] = useState<string[] | null>(null);
   const [checking, setChecking] = useState(false);
@@ -68,41 +64,19 @@ export default function AppScreen() {
   const [cmp, setCmp] = useState<{ found: number; sourceApy: bigint; list: Candidate[] } | null>(null);
   const [comparing, setComparing] = useState(false);
   const [cmpErr, setCmpErr] = useState<string | null>(null);
-  const [radar, setRadar] = useState<{ a: Signal[]; b: Signal[]; at: number } | null>(null);
   const [policy, setPolicy] = useState<RescuePolicy | null>(null);
   const [policyText, setPolicyText] = useState({ triggerHf: "", minHfAfter: "", maxApy: "" });
   const [policyMsg, setPolicyMsg] = useState<string | null>(null);
   const [srcApy, setSrcApy] = useState<bigint | null>(null);
-  const [hist, setHist] = useState<HistoryItem[] | null>(null);
-  const [sponsor, setSponsor] = useState<{ available: boolean; sponsor?: string; maxFeeStroops?: string } | null>(null);
   const [sponsorOn, setSponsorOn] = useState(false);
+  useEffect(() => { if (sponsor?.available) setSponsorOn(true); }, [sponsor]);
   const [sponsorErr, setSponsorErr] = useState<string | null>(null);
-  const [histErr, setHistErr] = useState<string | null>(null);
-  const [histUnverified, setHistUnverified] = useState<string[]>([]);
 
-  // Auth guard: the app needs a connected Freighter wallet on Testnet.
+  const srcQuote = snap ? quoteFromPosition(snap.a) : null;
   useEffect(() => {
-    currentAddress()
-      .then((a) => (a ? setAddress(a) : router.replace("/login")))
-      .catch(() => router.replace("/login"));
-  }, [router]);
-
-  const load = useCallback(async (owner: string) => {
-    setLoadErr(null);
-    try {
-      const [a, b] = await Promise.all([getPosition(POOL_A, owner), getPosition(POOL_B, owner)]);
-      setSnap({ a, b });
-      setHfA(await positionHealth(a));
-      const qa = quoteFromPosition(a);
-      if (typeof qa !== "string") poolRates(POOL_A, qa.debtAsset, qa.collAsset).then((r) => setSrcApy(r.borrowApy)).catch(() => {});
-      return { a, b };
-    } catch (e) {
-      setLoadErr((e as Error).message);
-      return null;
-    }
-  }, []);
-
-  useEffect(() => { if (address) load(address); }, [address, load]);
+    if (srcQuote && typeof srcQuote !== "string") poolRates(POOL_A, srcQuote.debtAsset, srcQuote.collAsset).then((r) => setSrcApy(r.borrowApy)).catch(() => {});
+  }, [snap]); // eslint-disable-line react-hooks/exhaustive-deps
+  const load = useCallback(async (_owner?: string) => loadAll(), [loadAll]);
 
   const finish = useCallback(async (owner: string, r: Receipt, before: Snap | null) => {
     localStorage.removeItem(pendingKey(owner));
@@ -111,24 +85,6 @@ export default function AppScreen() {
     if (r.status !== "confirmed") { setFailAt(r.status === "rejected" ? "submitted" : "confirmed"); setRunErr(r.error ?? RESULT[r.status]); }
   }, [load]);
 
-  // PoolGuard: scan both pools every 30s while this screen is open (no background service).
-  useEffect(() => {
-    if (!address) return;
-    const hist: Record<string, PoolScan[]> = {};
-    let stop = false;
-    const tick = async () => {
-      try {
-        const assets = Object.values(deploy.assets);
-        const [sa, sb] = await Promise.all([POOL_A, POOL_B].map((p) => scanPool(p, address, deploy.oracle.adapter, assets)));
-        const sig = (s: PoolScan) => { const h = (hist[s.pool] ??= []); const out = assess(s, h.slice(-30), name); h.push(s); return out; };
-        if (!stop) setRadar({ a: sig(sa), b: sig(sb), at: sa.at });
-      } catch { /* keep the last radar on RPC errors */ }
-    };
-    tick();
-    const id = setInterval(tick, 30_000);
-    return () => { stop = true; clearInterval(id); };
-  }, [address]);
-
   // Rescue policy: per-wallet, kept in this browser only.
   useEffect(() => {
     if (!address) return;
@@ -136,26 +92,6 @@ export default function AppScreen() {
     setPolicy(p);
     setPolicyText({ triggerHf: fmt(p.triggerHf, 7).slice(0, -5), minHfAfter: fmt(p.minHfAfter, 7).slice(0, -5), maxApy: fmt(p.maxBorrowApy, 5).slice(0, -3) });
   }, [address]);
-
-  // History: only migrations confirmed on chain. The browser keeps tx hashes of migrations sent from here,
-  // and each one is re-checked with getTransaction; hashes the RPC cannot confirm are shown as unverified links.
-  const histKey = (a: string) => `switch:history:${a}`;
-  const savedHashes = (a: string): string[] => { try { const v = JSON.parse(localStorage.getItem(histKey(a)) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
-  const loadHistory = useCallback(async (owner: string) => {
-    setHist(null); setHistErr(null); setHistUnverified([]);
-    try {
-      const routers = deploy.history.routers;
-      const [events, saved] = await Promise.all([migrationHistory(routers, owner), verifySaved(savedHashes(owner), routers, owner)]);
-      const seen = new Set(events.map((e) => e.hash));
-      setHist(mergeHistory(events, saved.confirmed)); setHistUnverified(saved.unverified.filter((h) => !seen.has(h)));
-    } catch (e) { setHistErr((e as Error).message); }
-  }, []);
-  useEffect(() => { if (address) loadHistory(address); }, [address, loadHistory]);
-
-  // Fee sponsorship (Testnet relayer): only offered when the server has a sponsor configured.
-  useEffect(() => {
-    fetch("/api/sponsor").then((r) => r.json()).then((j) => { setSponsor(j); setSponsorOn(!!j.available); }).catch(() => setSponsor({ available: false }));
-  }, []);
 
   // Resume a tx that was submitted before a reload.
   useEffect(() => {
@@ -229,7 +165,7 @@ export default function AppScreen() {
       await finish(address, r, before);
       if (r.status === "confirmed") {
         localStorage.setItem(histKey(address), JSON.stringify([...new Set([...savedHashes(address), r.hash])]));
-        loadHistory(address);
+        addActivity(address, { hash: r.hash, kind: "switch", at: Date.now(), note: "Moved loan Pool A → destination" });
       }
     } catch (e) {
       // Thrown before submission (simulation failed, signing cancelled, or sponsor refused): nothing was sent.
@@ -239,8 +175,6 @@ export default function AppScreen() {
     }
     setRoute(null); setAuth(null); setConsent(false);
   }
-
-  if (!address) return <main className="center"><p className="muted">Checking wallet…</p></main>;
 
   const ready = !!route && route.blockReasons.length === 0 && !!auth;
   const running = status === "simulating" || status === "signing" || status === "submitted";
@@ -263,18 +197,8 @@ export default function AppScreen() {
 
   return (
     <>
-      <div className="app-head">
-        <header className="wrap topbar">
-          <Link href="/" className="brand"><span className="brand-mark" />SWITCH</Link>
-          <div className="row">
-            <span className="badge">Testnet · unaudited</span>
-            <span className="addr" title={address}>{short(address)}</span>
-            <Link href="/" className="btn btn-ghost btn-sm">Log out</Link>
-          </div>
-        </header>
-      </div>
-
-      <main className="wrap app-grid">
+      <PageHead title="Switch & Protect" sub="Move your whole loan to a better pool in one transaction, or set a rescue policy that prepares it for you." />
+      <div className="app-grid">
         <div className="stack">
           {radar && worst(radar.a) === "alert" && q && (
             <div className="alert alert-bad evac">
@@ -444,16 +368,6 @@ export default function AppScreen() {
               <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>The policy only suggests and pre-fills. Nothing moves until you review and sign.</p>
             </section>
           )}
-          <section className="card">
-            <div className="card-head"><h2>PoolGuard radar</h2><span className="muted num" style={{ fontSize: 12 }}>{radar ? `updated ${new Date(radar.at * 1000).toLocaleTimeString()}` : "scanning…"}</span></div>
-            {radar && ([["Pool A (yours)", radar.a], ["Pool B (destination)", radar.b]] as [string, Signal[]][]).map(([label, sig]) => (
-              <div key={label} className="radar">
-                <div className="radar-head"><span className={`dot ${worst(sig) === "ok" ? "ok" : "bad"} ${worst(sig)}`} />{label}<b>{worst(sig) === "ok" ? "All clear" : worst(sig) === "warn" ? "Watch" : "Risk"}</b></div>
-                {sig.map((x, i) => <div key={i} className={`radar-sig ${x.level}`}>{x.label}: {x.detail}</div>)}
-              </div>
-            ))}
-            <p className="muted" style={{ fontSize: 12, margin: "10px 0 0" }}>Checks oracle age, price vs the independent oracle, utilization spikes and your health factor every 30s while open.</p>
-          </section>
           {/* 4. Execute */}
           <section className="card">
             <div className="card-head"><h2><span className={`step ${ready && consent ? "" : "off"}`}>4</span>Execute</h2></div>
@@ -521,34 +435,9 @@ export default function AppScreen() {
               </>
             )}
           </section>
-          {/* History */}
-          <section className="card">
-            <div className="card-head"><h2>Migration history</h2>
-              <button className="btn btn-ghost btn-sm" onClick={() => address && loadHistory(address)}>Refresh</button></div>
-            {histErr && <div className="alert alert-warn">Could not read on-chain history: {histErr}</div>}
-            {hist === null ? <div className="empty">{histErr ? "Nothing is listed until it can be confirmed on chain." : "Loading…"}</div>
-              : hist.length === 0 ? <div className="empty">No migrations for this wallet yet.</div> : (
-              <ul className="hist">
-                {hist.map((h) => (
-                  <li key={h.hash}>
-                    <div><b>{new Date(h.at).toLocaleString()}</b> <span className="muted">· ledger {h.ledger} · confirmed on chain</span></div>
-                    <div className="num">Repaid {fmt(h.repay, 7)} {name(deploy.assets.USDC)} · moved {fmt(h.deposit, 7)} {name(deploy.assets.XLM)}
-                      {h.destHf !== null && <> · HF after {fmt(h.destHf, 7).slice(0, -5)}</>}</div>
-                    <a href={`https://stellar.expert/explorer/testnet/tx/${h.hash}`} target="_blank" rel="noreferrer" className="mono">{h.hash.slice(0, 10)}…{h.hash.slice(-6)} ↗</a>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {histUnverified.length > 0 && (
-              <div className="alert alert-warn">{histUnverified.length} transaction{histUnverified.length > 1 ? "s" : ""} sent from this browser could not be confirmed by the RPC (older than its window, or not a migration). Check on Explorer:{" "}
-                {histUnverified.map((h) => <a key={h} className="mono" href={`https://stellar.expert/explorer/testnet/tx/${h}`} target="_blank" rel="noreferrer">{h.slice(0, 8)}… </a>)}
-              </div>
-            )}
-            <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>Only migrations confirmed on chain: SWITCH router events, and transactions sent from here that the RPC reports as successful. The RPC keeps about 7 days.</p>
-          </section>
           <p className="muted" style={{ fontSize: 12, margin: 0 }}>Network: Stellar Testnet · RPC {NET.rpcUrl.replace("https://", "")}</p>
         </aside>
-      </main>
+      </div>
     </>
   );
 }
