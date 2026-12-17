@@ -1,0 +1,94 @@
+{
+  "label": "Controlled Testnet Simulation",
+  "notes": "Mock oracles only. Live Reflector was not manipulated. No migration was executed.",
+  "ranAt": "2026-12-17T14:43:13.693Z",
+  "pool": "CBC3DIG2IMNMCC2UDC7ZVVEOTARK6QD5HQMST7VK735HOO7XQTCC7SVB",
+  "owner": "GAJCQJ2WSN6M3QTRBCQZ27UIL7ESBIJWBQ2EDH3D57I5XYAHP6V2TLZT",
+  "completed": true,
+  "restored": true,
+  "steps": [
+    {
+      "name": "BASELINE (prices fresh and equal)",
+      "guard": "ok",
+      "hf": "1.875",
+      "signals": [],
+      "policyTriggered": false,
+      "reasons": []
+    },
+    {
+      "name": "ANOMALY (pool oracle XLM 0.55 vs independent 1.00)",
+      "guard": "alert",
+      "hf": "1.031",
+      "signals": [
+        {
+          "level": "alert",
+          "label": "XLM price deviation",
+          "detail": "4500 bps from the independent oracle"
+        },
+        {
+          "level": "alert",
+          "label": "Your health factor",
+          "detail": "1.031"
+        }
+      ],
+      "policyTriggered": true,
+      "reasons": [
+        "health factor 1.031 is below your trigger 1.250",
+        "PoolGuard: XLM price deviation",
+        "PoolGuard: Your health factor"
+      ]
+    },
+    {
+      "name": "RESTORED",
+      "guard": "ok",
+      "hf": "1.875",
+      "signals": [],
+      "policyTriggered": false,
+      "reasons": []
+    }
+  ],
+  "oracleTxs": [
+    {
+      "step": "baseline",
+      "oracle": "CCUEYYF7OSGDRLMVXIZ3TW63EFRR6453MHC2LO47GJVAZT77JUV6SHG4",
+      "asset": "USDC",
+      "price": "10000000",
+      "hash": "b6b8d360677089df97dc2dde25b266a046f325809dbd5d28b70c1012f08c2673"
+    },
+    {
+      "step": "baseline",
+      "oracle": "CCUEYYF7OSGDRLMVXIZ3TW63EFRR6453MHC2LO47GJVAZT77JUV6SHG4",
+      "asset": "XLM",
+      "price": "10000000",
+      "hash": "314e8bf687072d35056b71e12838c4ba9ddb9f68d560eade87066110beee22c3"
+    },
+    {
+      "step": "baseline",
+      "oracle": "CCKOV2W2MK7LTUHZXTIYKLN2V22C7V45YQ5HHBRJLGFAHHXVSRMUNEWC",
+      "asset": "USDC",
+      "price": "10000000",
+      "hash": "d477f7b7b561cdcc9bc49880028c1436ac70d8247b6883bc219834878fcd054c"
+    },
+    {
+      "step": "baseline",
+      "oracle": "CCKOV2W2MK7LTUHZXTIYKLN2V22C7V45YQ5HHBRJLGFAHHXVSRMUNEWC",
+      "asset": "XLM",
+      "price": "10000000",
+      "hash": "d1c64ad8b7a0f413d1112f9f1d38b77517a799b607287b562ff8593a9b6c3eca"
+    },
+    {
+      "step": "anomaly",
+      "oracle": "CCUEYYF7OSGDRLMVXIZ3TW63EFRR6453MHC2LO47GJVAZT77JUV6SHG4",
+      "asset": "XLM",
+      "price": "5500000",
+      "hash": "b8a484caecb3885250ac3ec98dc9f432b0112d116d88da5a139bb2973877e71e"
+    },
+    {
+      "step": "restore",
+      "oracle": "CCUEYYF7OSGDRLMVXIZ3TW63EFRR6453MHC2LO47GJVAZT77JUV6SHG4",
+      "asset": "XLM",
+      "price": "10000000",
+      "hash": "d85c1e759052b9c6cc1885f1d3d54571b7fb0e074e85036ee4e099121efb8c8d"
+    }
+  ]
+}
