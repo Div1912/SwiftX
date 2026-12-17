@@ -11,7 +11,7 @@ import { assess, scanPool, worst, type PoolScan, type Signal } from "../../../..
 import { comparePools, discoverPools, type Candidate } from "../../../../sdk/discover";
 import { pctText } from "../../../../sdk/rates";
 import { poolRates } from "../../../../sdk/discover";
-import { historyFromJson, historyToJson, mergeHistory, migrationHistory, type HistoryItem } from "../../../../sdk/history";
+import { mergeHistory, migrationHistory, verifySaved, type HistoryItem } from "../../../../sdk/history";
 import { evaluatePolicy, loadPolicy, savePolicy, type RescuePolicy } from "../../../../sdk/policy";
 
 const POOL_A = deploy.pools.A;
@@ -75,6 +75,7 @@ export default function AppScreen() {
   const [srcApy, setSrcApy] = useState<bigint | null>(null);
   const [hist, setHist] = useState<HistoryItem[] | null>(null);
   const [histErr, setHistErr] = useState<string | null>(null);
+  const [histUnverified, setHistUnverified] = useState<string[]>([]);
 
   // Auth guard: the app needs a connected Freighter wallet on Testnet.
   useEffect(() => {
@@ -133,13 +134,18 @@ export default function AppScreen() {
     setPolicyText({ triggerHf: fmt(p.triggerHf, 7).slice(0, -5), minHfAfter: fmt(p.minHfAfter, 7).slice(0, -5), maxApy: fmt(p.maxBorrowApy, 5).slice(0, -3) });
   }, [address]);
 
-  // History: on-chain `migrated` events (RPC window) merged with receipts kept in this browser.
+  // History: only migrations confirmed on chain. The browser keeps tx hashes of migrations sent from here,
+  // and each one is re-checked with getTransaction; hashes the RPC cannot confirm are shown as unverified links.
   const histKey = (a: string) => `switch:history:${a}`;
+  const savedHashes = (a: string): string[] => { try { const v = JSON.parse(localStorage.getItem(histKey(a)) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
   const loadHistory = useCallback(async (owner: string) => {
-    const local = historyFromJson(localStorage.getItem(histKey(owner)));
-    setHist(local.length ? mergeHistory([], local) : null); setHistErr(null);
-    try { setHist(mergeHistory(await migrationHistory(deploy.history.routers, owner), local)); }
-    catch (e) { setHistErr((e as Error).message); }
+    setHist(null); setHistErr(null); setHistUnverified([]);
+    try {
+      const routers = deploy.history.routers;
+      const [events, saved] = await Promise.all([migrationHistory(routers, owner), verifySaved(savedHashes(owner), routers, owner)]);
+      const seen = new Set(events.map((e) => e.hash));
+      setHist(mergeHistory(events, saved.confirmed)); setHistUnverified(saved.unverified.filter((h) => !seen.has(h)));
+    } catch (e) { setHistErr((e as Error).message); }
   }, []);
   useEffect(() => { if (address) loadHistory(address); }, [address, loadHistory]);
 
@@ -206,10 +212,7 @@ export default function AppScreen() {
         (p) => localStorage.setItem(pendingKey(address), JSON.stringify(p)));
       await finish(address, r, before);
       if (r.status === "confirmed") {
-        const own = historyFromJson(localStorage.getItem(histKey(address)));
-        own.push({ hash: r.hash, ledger: r.ledger, at: new Date().toISOString(), router: dest.router, borrower: address,
-          repay: intent.repay_cap, withdraw: intent.withdraw_cap, deposit: intent.deposit, destDebt: null, destHf: null, sourceDevBps: null, source: "local" });
-        localStorage.setItem(histKey(address), historyToJson(own));
+        localStorage.setItem(histKey(address), JSON.stringify([...new Set([...savedHashes(address), r.hash])]));
         loadHistory(address);
       }
     } catch (e) {
@@ -489,12 +492,12 @@ export default function AppScreen() {
             <div className="card-head"><h2>Migration history</h2>
               <button className="btn btn-ghost btn-sm" onClick={() => address && loadHistory(address)}>Refresh</button></div>
             {histErr && <div className="alert alert-warn">Could not read on-chain history: {histErr}</div>}
-            {hist === null ? <div className="empty">{histErr ? "Only receipts saved in this browser are shown." : "Loading…"}</div>
+            {hist === null ? <div className="empty">{histErr ? "Nothing is listed until it can be confirmed on chain." : "Loading…"}</div>
               : hist.length === 0 ? <div className="empty">No migrations for this wallet yet.</div> : (
               <ul className="hist">
                 {hist.map((h) => (
                   <li key={h.hash}>
-                    <div><b>{new Date(h.at).toLocaleString()}</b> <span className="muted">· ledger {h.ledger}{h.source === "local" ? " · saved in this browser" : ""}</span></div>
+                    <div><b>{new Date(h.at).toLocaleString()}</b> <span className="muted">· ledger {h.ledger} · confirmed on chain</span></div>
                     <div className="num">Repaid {fmt(h.repay, 7)} {name(deploy.assets.USDC)} · moved {fmt(h.deposit, 7)} {name(deploy.assets.XLM)}
                       {h.destHf !== null && <> · HF after {fmt(h.destHf, 7).slice(0, -5)}</>}</div>
                     <a href={`https://stellar.expert/explorer/testnet/tx/${h.hash}`} target="_blank" rel="noreferrer" className="mono">{h.hash.slice(0, 10)}…{h.hash.slice(-6)} ↗</a>
@@ -502,7 +505,12 @@ export default function AppScreen() {
                 ))}
               </ul>
             )}
-            <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>Read from the SWITCH routers' on-chain events (the RPC keeps about 7 days) plus receipts saved in this browser.</p>
+            {histUnverified.length > 0 && (
+              <div className="alert alert-warn">{histUnverified.length} transaction{histUnverified.length > 1 ? "s" : ""} sent from this browser could not be confirmed by the RPC (older than its window, or not a migration). Check on Explorer:{" "}
+                {histUnverified.map((h) => <a key={h} className="mono" href={`https://stellar.expert/explorer/testnet/tx/${h}`} target="_blank" rel="noreferrer">{h.slice(0, 8)}… </a>)}
+              </div>
+            )}
+            <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>Only migrations confirmed on chain: SWITCH router events, and transactions sent from here that the RPC reports as successful. The RPC keeps about 7 days.</p>
           </section>
           <p className="muted" style={{ fontSize: 12, margin: 0 }}>Network: Stellar Testnet · RPC {NET.rpcUrl.replace("https://", "")}</p>
         </aside>

@@ -35,7 +35,9 @@ The SDK also provides:
   utilization spikes, HF).
 - **Policy:** `evaluatePolicy` applies a rescue policy (trigger HF, max APY, allowed pools). It only suggests;
   the user still signs.
-- **History:** `migrationHistory` reads a wallet's migrations from the routers' `migrated` events.
+- **History:** `migrationHistory` reads a wallet's migrations from the routers' `migrated` events. `verifySaved`
+  re-checks saved tx hashes with `getTransaction` and keeps only successful SWITCH migrations for that wallet.
+  Nothing is reported from local data alone.
 
 Network settings come from `SWITCH_RPC` / `SWITCH_PASSPHRASE` (default: Testnet RPC). Contract IDs for the
 Testnet deployment are in `apps/cli/testnet.json` in this repo.
