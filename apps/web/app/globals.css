@@ -132,3 +132,6 @@ table.ba th { color: var(--muted); font-weight: 600; font-size: 12px; }
   .grid3, .stats { grid-template-columns: 1fr; }
   .hero h1 { font-size: 40px; }
 }
+.guards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+.guards label { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.guards input { height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; color: var(--ink); background: var(--surface); }

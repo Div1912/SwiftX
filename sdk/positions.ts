@@ -78,3 +78,10 @@ export function fmt(v: bigint, decimals: number): string {
   const s = (neg ? -v : v).toString().padStart(decimals + 1, "0");
   return `${neg ? "-" : ""}${s.slice(0, -decimals)}.${s.slice(-decimals)}`;
 }
+
+/** "1.25" -> 12500000n for 7 decimals. Integer string math only; returns null for bad input. */
+export function parseUnits(text: string, decimals: number): bigint | null {
+  const m = text.trim().match(/^(\d+)(?:\.(\d*))?$/);
+  if (!m || (m[2] ?? "").length > decimals) return null;
+  return BigInt(m[1]) * 10n ** BigInt(decimals) + BigInt((m[2] ?? "").padEnd(decimals, "0") || "0");
+}

@@ -3,9 +3,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import deploy from "../../../cli/testnet.json";
-import { fmt, getPosition, NET, type Position } from "../../../../sdk/positions";
+import { fmt, getPosition, NET, parseUnits, type Position } from "../../../../sdk/positions";
 import { checkRoute, positionHealth, quoteFromPosition, type Quote, type RouteCheck } from "../../../../sdk/risk";
-import { executeMigrate, prepareMigrate, withGuards, type MigrationIntent, type Receipt, type Status } from "../../../../sdk/tx";
+import { DEFAULT_MIN_HF, executeMigrate, prepareMigrate, waitForTx, withGuards, type MigrationIntent, type Pending, type Receipt, type Status } from "../../../../sdk/tx";
 import { currentAddress, freighterSigner, short } from "../../lib/wallet";
 
 const POOL_A = deploy.pools.A;
@@ -24,8 +24,16 @@ const labelAuth = (line: string) => {
 const STEPS: Status[] = ["simulating", "signing", "submitted", "confirmed"];
 const LABEL: Record<Status, string> = {
   simulating: "Simulating", signing: "Waiting for your signature", submitted: "Submitted to Testnet",
-  confirmed: "Confirmed", reverted: "Reverted",
+  confirmed: "Confirmed", reverted: "Reverted on chain", expired: "Expired: not included in time",
+  rejected: "Not submitted",
 };
+const FAILED: Status[] = ["reverted", "expired", "rejected"];
+const RESULT: Record<string, string> = {
+  confirmed: "Migration confirmed", reverted: "Transaction reverted on chain: nothing moved",
+  expired: "Transaction expired: it was never included, nothing moved", rejected: "Transaction was not accepted: nothing moved",
+};
+// A submitted tx survives a page reload: its hash is kept until it lands or expires.
+const pendingKey = (a: string) => `switch:pending:${a}`;
 
 type Snap = { a: Position; b: Position };
 
@@ -41,8 +49,12 @@ export default function AppScreen() {
   const [checkErr, setCheckErr] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
   const [status, setStatus] = useState<Status | null>(null);
+  const [failAt, setFailAt] = useState<Status | null>(null); // step where it stopped
   const [runErr, setRunErr] = useState<string | null>(null);
-  const [receipt, setReceipt] = useState<{ r: Receipt; before: Snap; after: Snap } | null>(null);
+  // before is null when resumed after a reload; after is null when the re-read failed (never faked from before).
+  const [receipt, setReceipt] = useState<{ r: Receipt; before: Snap | null; after: Snap | null } | null>(null);
+  const [minHfText, setMinHfText] = useState(fmt(DEFAULT_MIN_HF, 7).slice(0, -5));
+  const [maxDebtText, setMaxDebtText] = useState("");
 
   // Auth guard: the app needs a connected Freighter wallet on Testnet.
   useEffect(() => {
@@ -66,10 +78,32 @@ export default function AppScreen() {
 
   useEffect(() => { if (address) load(address); }, [address, load]);
 
+  const finish = useCallback(async (owner: string, r: Receipt, before: Snap | null) => {
+    localStorage.removeItem(pendingKey(owner));
+    const after = r.status === "confirmed" || r.status === "reverted" ? await load(owner) : before;
+    setReceipt({ r, before, after });
+    if (r.status !== "confirmed") { setFailAt(r.status === "rejected" ? "submitted" : "confirmed"); setRunErr(r.error ?? RESULT[r.status]); }
+  }, [load]);
+
+  // Resume a tx that was submitted before a reload.
+  useEffect(() => {
+    if (!address) return;
+    const raw = localStorage.getItem(pendingKey(address));
+    if (!raw) return;
+    const p = JSON.parse(raw) as Pending;
+    setStatus("submitted");
+    waitForTx(p, setStatus).then((r) => finish(address, r, null));
+  }, [address, finish]);
+
   const quote: Quote | string | null = snap ? quoteFromPosition(snap.a) : null;
+  const q = quote && typeof quote !== "string" ? quote : null;
+  const minHf = parseUnits(minHfText, 7);
+  const maxDebt = maxDebtText.trim() === "" ? undefined : parseUnits(maxDebtText, q?.debtDecimals ?? 7) ?? -1n;
+  const guardErr = minHf === null ? "Min health factor must be a number like 1.25"
+    : maxDebt === -1n ? "Max debt must be a number" : q && maxDebt !== undefined && maxDebt < q.repay ? `Max debt must be at least R (${fmt(q.repay, q.debtDecimals)})` : null;
   const intent: MigrationIntent | null =
-    address && quote && typeof quote !== "string"
-      ? withGuards({ borrower: address, source_pool: POOL_A, dest_pool: POOL_B, repay_cap: quote.repay, withdraw_cap: quote.withdraw, deposit: quote.deposit }, snap!.a.ledger)
+    address && q && !guardErr
+      ? withGuards({ borrower: address, source_pool: POOL_A, dest_pool: POOL_B, repay_cap: q.repay, withdraw_cap: q.withdraw, deposit: q.deposit }, snap!.a.ledger, { minHf: minHf!, maxDestDebt: maxDebt })
       : null;
 
   async function runChecks() {
@@ -77,6 +111,7 @@ export default function AppScreen() {
     setChecking(true); setCheckErr(null); setRoute(null); setAuth(null); setConsent(false);
     try {
       const r = await checkRoute({ destPool: POOL_B, owner: intent.borrower, debtAsset: quote.debtAsset, collAsset: quote.collAsset, repay: quote.repay, deposit: quote.deposit });
+      if (r.hf < intent.min_hf) r.blockReasons.push(`health factor after ${fmt(r.hf, 7).slice(0, -3)} is below your minimum ${fmt(intent.min_hf, 7).slice(0, -3)}`);
       setRoute(r);
       if (r.blockReasons.length === 0) setAuth((await prepareMigrate(deploy.router, intent)).auth);
     } catch (e) {
@@ -89,14 +124,15 @@ export default function AppScreen() {
   async function execute() {
     if (!intent || !snap || !address) return;
     const before = snap;
-    setRunErr(null); setReceipt(null);
+    let stage: Status = "simulating";
+    setRunErr(null); setReceipt(null); setFailAt(null);
     try {
-      const r = await executeMigrate(deploy.router, intent, freighterSigner, setStatus);
-      const after = (await load(address)) ?? before;
-      setReceipt({ r, before, after });
-      if (r.status === "reverted") setRunErr(r.error ?? "Transaction reverted");
+      const r = await executeMigrate(deploy.router, intent, freighterSigner, (s) => { stage = s; setStatus(s); },
+        (p) => localStorage.setItem(pendingKey(address), JSON.stringify(p)));
+      await finish(address, r, before);
     } catch (e) {
-      setStatus("reverted");
+      // Thrown before submission (simulation failed or signing cancelled): nothing was sent.
+      setFailAt(stage); setStatus("rejected");
       setRunErr((e as Error).message.split("\n")[0]);
     }
     setRoute(null); setAuth(null); setConsent(false);
@@ -105,8 +141,8 @@ export default function AppScreen() {
   if (!address) return <main className="center"><p className="muted">Checking wallet…</p></main>;
 
   const ready = !!route && route.blockReasons.length === 0 && !!auth;
-  const running = status !== null && status !== "confirmed" && status !== "reverted";
-  const q = quote && typeof quote !== "string" ? quote : null;
+  const running = status === "simulating" || status === "signing" || status === "submitted";
+  const resetRoute = () => { setRoute(null); setAuth(null); setConsent(false); };
 
   return (
     <>
@@ -150,12 +186,23 @@ export default function AppScreen() {
           <section className="card">
             <div className="card-head">
               <h2><span className={`step ${q ? "" : "off"}`}>2</span>Route check: Pool A → Pool B</h2>
-              <button className="btn btn-primary btn-sm" onClick={runChecks} disabled={!q || checking || running}>
+              <button className="btn btn-primary btn-sm" onClick={runChecks} disabled={!intent || checking || running}>
                 {checking ? "Checking…" : route ? "Check again" : "Run checks"}
               </button>
             </div>
+            {q && (
+              <div className="guards">
+                <label>Min health factor on B after
+                  <input className="num" value={minHfText} onChange={(e) => { setMinHfText(e.target.value); resetRoute(); }} />
+                </label>
+                <label>Max debt on B ({name(q.debtAsset)}), empty = R
+                  <input className="num" value={maxDebtText} placeholder={fmt(q.repay + 10n, q.debtDecimals)} onChange={(e) => { setMaxDebtText(e.target.value); resetRoute(); }} />
+                </label>
+              </div>
+            )}
+            {guardErr && <div className="alert alert-bad">{guardErr}</div>}
             {!route && !checkErr && <div className="empty">Checks the destination pool before you sign: oracle prices, liquidity and your resulting health.</div>}
-            {checkErr && <div className="alert alert-bad">Simulation failed: {checkErr}</div>}
+            {checkErr && <div className="alert alert-bad">{checkErr}</div>}
             {route && q && (
               <>
                 <ul className="checks num">
@@ -165,7 +212,7 @@ export default function AppScreen() {
                   ))}
                   <Check ok={route.available >= q.repay && route.utilAfter <= route.maxUtil} label="Pool B liquidity"
                     value={`${fmt(route.available, q.debtDecimals)} ${name(q.debtAsset)} free · util after ${pct(route.utilAfter)} (max ${pct(route.maxUtil)})`} />
-                  <Check ok={route.hf > 1_0000100n} label="Your health factor on Pool B after" value={fmt(route.hf, 7).slice(0, -3)} />
+                  <Check ok={intent !== null && route.hf >= intent.min_hf && route.hf > 1_0000100n} label="Your health factor on Pool B after" value={`${fmt(route.hf, 7).slice(0, -3)} (your min ${minHfText})`} />
                 </ul>
                 {route.blockReasons.length > 0 && (
                   <div className="alert alert-bad"><b>Blocked.</b> {route.blockReasons.join(" · ")}</div>
@@ -213,11 +260,12 @@ export default function AppScreen() {
             {status && (
               <ul className="status" style={{ marginTop: 18 }}>
                 {STEPS.map((s) => {
-                  const cur = status === "reverted" ? null : status;
-                  const idx = STEPS.indexOf(s), at = cur ? STEPS.indexOf(cur) : -1;
-                  const failedHere = status === "reverted" && s === "confirmed";
-                  const cls = failedHere ? "fail" : at > idx || cur === "confirmed" ? "done" : at === idx ? "now" : "";
-                  return <li key={s} className={cls}><span className="s" />{failedHere ? LABEL.reverted : LABEL[s]}</li>;
+                  const failed = FAILED.includes(status);
+                  const idx = STEPS.indexOf(s);
+                  const at = failed ? STEPS.indexOf(failAt ?? "confirmed") : STEPS.indexOf(status);
+                  const failedHere = failed && idx === at;
+                  const cls = failedHere ? "fail" : idx < at || status === "confirmed" ? "done" : idx === at ? "now" : "";
+                  return <li key={s} className={cls}><span className="s" />{failedHere ? LABEL[status] : LABEL[s]}</li>;
                 })}
               </ul>
             )}
@@ -230,19 +278,26 @@ export default function AppScreen() {
             {!receipt ? <div className="empty">Appears after the transaction lands.</div> : (
               <>
                 <div className={`alert ${receipt.r.status === "confirmed" ? "alert-ok" : "alert-bad"}`} style={{ marginTop: 0 }}>
-                  {receipt.r.status === "confirmed" ? "Migration confirmed" : "Transaction reverted"} · ledger {receipt.r.ledger}
+                  {RESULT[receipt.r.status]}{receipt.r.ledger ? ` · ledger ${receipt.r.ledger}` : ""}
                 </div>
                 <p className="mono" style={{ margin: "12px 0 4px" }}>{receipt.r.hash}</p>
                 <a href={receipt.r.explorer} target="_blank" rel="noreferrer">View on Stellar Expert ↗</a>
-                <table className="ba num" style={{ marginTop: 14 }}>
-                  <thead><tr><th></th><th>Before</th><th>After</th></tr></thead>
-                  <tbody>
-                    <BA label="Pool A debt" before={receipt.before.a} after={receipt.after.a} kind="debt" />
-                    <BA label="Pool A collateral" before={receipt.before.a} after={receipt.after.a} kind="collateral" />
-                    <BA label="Pool B debt" before={receipt.before.b} after={receipt.after.b} kind="debt" />
-                    <BA label="Pool B collateral" before={receipt.before.b} after={receipt.after.b} kind="collateral" />
-                  </tbody>
-                </table>
+                {receipt.r.status !== "rejected" && receipt.r.status !== "expired" && (
+                  <table className="ba num" style={{ marginTop: 14 }}>
+                    <thead><tr><th></th><th>Before</th><th>After</th></tr></thead>
+                    <tbody>
+                      <BA label="Pool A debt" before={receipt.before?.a} after={receipt.after?.a} kind="debt" />
+                      <BA label="Pool A collateral" before={receipt.before?.a} after={receipt.after?.a} kind="collateral" />
+                      <BA label="Pool B debt" before={receipt.before?.b} after={receipt.after?.b} kind="debt" />
+                      <BA label="Pool B collateral" before={receipt.before?.b} after={receipt.after?.b} kind="collateral" />
+                    </tbody>
+                  </table>
+                )}
+                {receipt.after === null && (
+                  <div className="alert alert-warn">Could not read positions after the transaction.{" "}
+                    <button className="btn btn-ghost btn-sm" onClick={async () => { const a = await load(address); if (a) setReceipt({ ...receipt, after: a }); }}>Retry</button>
+                  </div>
+                )}
               </>
             )}
           </section>
@@ -275,6 +330,6 @@ function sum(p: Position, kind: "debt" | "collateral") {
   return ls.length === 0 ? "0" : ls.map((l) => `${fmt(l[kind], l.decimals)} ${name(l.asset)}`).join(", ");
 }
 
-function BA({ label, before, after, kind }: { label: string; before: Position; after: Position; kind: "debt" | "collateral" }) {
-  return <tr><td>{label}</td><td>{sum(before, kind)}</td><td>{sum(after, kind)}</td></tr>;
+function BA({ label, before, after, kind }: { label: string; before?: Position; after?: Position; kind: "debt" | "collateral" }) {
+  return <tr><td>{label}</td><td>{before ? sum(before, kind) : "not recorded"}</td><td>{after ? sum(after, kind) : "unavailable"}</td></tr>;
 }
