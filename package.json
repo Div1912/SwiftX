@@ -6,7 +6,8 @@
     "switch": "tsx apps/cli/switch.ts",
     "typecheck": "tsc --noEmit",
     "web": "next dev apps/web",
-    "web:build": "next build apps/web"
+    "web:build": "next build apps/web",
+    "sdk:build": "esbuild sdk/index.ts --bundle --format=esm --platform=neutral --target=es2022 --external:@stellar/stellar-sdk --outfile=sdk/dist/index.js && tsc -p sdk/tsconfig.build.json"
   },
   "dependencies": {
     "@stellar/freighter-api": "6.0.1",
@@ -19,6 +20,7 @@
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
     "tsx": "4.23.16",
     "typescript": "7.0.2"
   }

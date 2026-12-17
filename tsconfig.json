@@ -7,7 +7,15 @@
     "noEmit": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
-  "include": ["sdk/**/*.ts", "apps/cli/**/*.ts"]
+  "include": [
+    "sdk/**/*.ts",
+    "apps/cli/**/*.ts"
+  ],
+  "exclude": [
+    "sdk/dist"
+  ]
 }

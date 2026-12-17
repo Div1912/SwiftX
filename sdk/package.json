@@ -1,0 +1,16 @@
+{
+  "name": "@switch/sdk",
+  "version": "0.1.0",
+  "description": "Atomic Blend V2 loan migration on Stellar (Testnet): positions, route checks, pool comparison, migrate tx",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }
+  },
+  "files": ["dist", "README.md"],
+  "sideEffects": false,
+  "peerDependencies": {
+    "@stellar/stellar-sdk": "^17.5.0"
+  }
+}
