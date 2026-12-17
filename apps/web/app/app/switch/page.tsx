@@ -113,7 +113,7 @@ export default function SwitchScreen() {
     : maxDebt === -1n ? "Max debt must be a number" : q && maxDebt !== undefined && maxDebt < q.repay ? `Max debt must be at least R (${fmt(q.repay, q.debtDecimals)})` : null;
   const intent: MigrationIntent | null =
     address && q && !guardErr
-      ? withGuards({ borrower: address, source_pool: POOL_A, dest_pool: dest.pool, repay_cap: q.repay, withdraw_cap: q.withdraw, deposit: q.deposit }, snap!.a.ledger, { minHf: minHf!, maxDestDebt: maxDebt ?? q.repay + existingDest + 10n })
+      ? withGuards({ borrower: address, source_pool: POOL_A, dest_pool: dest.pool, repay_cap: q.repay, withdraw_cap: q.withdraw, deposit: q.deposit }, snap!.a.ledger, { minHf: minHf!, maxDestDebt: maxDebt ?? q.repay + existingDest + (q.repay + existingDest) / 1000n + 1000n })
       : null;
 
   async function runCompare() {
@@ -280,7 +280,7 @@ export default function SwitchScreen() {
                   <input className="num" value={minHfText} onChange={(e) => { setMinHfText(e.target.value); resetRoute(); }} />
                 </label>
                 <label>Max debt on B ({name(q.debtAsset)}), empty = R + what you owe there
-                  <input className="num" value={maxDebtText} placeholder={fmt(q.repay + existingDest + 10n, q.debtDecimals)} onChange={(e) => { setMaxDebtText(e.target.value); resetRoute(); }} />
+                  <input className="num" value={maxDebtText} placeholder={fmt(q.repay + existingDest + (q.repay + existingDest) / 1000n + 1000n, q.debtDecimals)} onChange={(e) => { setMaxDebtText(e.target.value); resetRoute(); }} />
                 </label>
               </div>
             )}

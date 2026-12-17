@@ -67,7 +67,7 @@ export default function Pay() {
     const ledger = (await server().getLatestLedger()).sequence;
     const intent: CreditPayIntent = {
       borrower: address, recipient: to, pool, debt_asset: USDC, payment_amount: payment, cash_amount: quote.split.cash, borrow_amount: quote.split.borrow,
-      max_final_debt: quote.finalDebt + 10n, shock_bps: DEFAULT_STRESS.shockBps, min_stress_hf: DEFAULT_STRESS.minHf, expiry_ledger: ledger + CREDIT_EXPIRY_LEDGERS,
+      max_final_debt: quote.finalDebt + quote.finalDebt / 1000n + 1000n, shock_bps: DEFAULT_STRESS.shockBps, min_stress_hf: DEFAULT_STRESS.minHf, expiry_ledger: ledger + CREDIT_EXPIRY_LEDGERS,
     };
     await tx.run(ROUTERS[letter(pool)], "borrow_and_pay", [creditPayToScVal(intent)], "pay", note, CREDIT_ERRORS);
   }
