@@ -6,3 +6,4 @@ dist/
 *.secret
 test_snapshots/
 next-env.d.ts
+.env*.local

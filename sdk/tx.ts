@@ -1,5 +1,5 @@
 // Build MigrationIntent -> simulate (auth tree) -> sign (Freighter or any signer) -> submit -> receipt.
-import { Address, BASE_FEE, Contract, TransactionBuilder, nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
+import { Address, BASE_FEE, Contract, FeeBumpTransaction, TransactionBuilder, nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
 import { NET, server } from "./positions";
 
 export interface MigrationIntent {
@@ -31,7 +31,11 @@ export type Final = "confirmed" | "reverted" | "expired" | "rejected";
 export type Signer = (txXdr: string, opts: { networkPassphrase: string }) => Promise<string>;
 /** confirmed/reverted: on chain. expired: never landed and can no longer land (past its time bound).
  *  rejected: the RPC refused it before it reached a ledger. */
-export interface Receipt { hash: string; status: Final; ledger: number; explorer: string; error?: string }
+/** Who actually paid the network fee, read from the confirmed transaction (not assumed). */
+export interface FeeInfo { payer: string; charged: bigint; sponsored: boolean }
+export interface Receipt { hash: string; status: Final; ledger: number; explorer: string; error?: string; fee?: FeeInfo }
+/** Sends a borrower-signed tx somewhere other than the RPC (e.g. a fee-bump sponsor). Throws if nothing was sent. */
+export type Submitter = (signedXdr: string) => Promise<{ hash: string }>;
 /** Enough to resume watching a submitted tx after a page reload. */
 export interface Pending { hash: string; validUntil: number /* unix seconds, tx max time */ }
 
@@ -124,11 +128,18 @@ export async function executeMigrate(
   sign: Signer,
   onStatus: (s: Status) => void = () => {},
   onSubmitted: (p: Pending) => void = () => {},
+  submit?: Submitter,
 ): Promise<Receipt> {
   onStatus("simulating");
   const { prepared, validUntil } = await prepareMigrate(router, intent);
   onStatus("signing");
   const signedXdr = await sign(prepared.toXDR(), { networkPassphrase: NET.passphrase });
+  if (submit) {
+    const { hash } = await submit(signedXdr); // throws before anything is sent: caller can fall back
+    onSubmitted({ hash, validUntil });
+    onStatus("submitted");
+    return waitForTx({ hash, validUntil }, onStatus);
+  }
   const signed = TransactionBuilder.fromXDR(signedXdr, NET.passphrase);
   const s = server();
   let sent: rpc.Api.SendTransactionResponse | undefined;
@@ -157,11 +168,11 @@ export async function waitForTx(p: Pending, onStatus: (s: Status) => void = () =
     try { r = await s.getTransaction(p.hash); } catch { /* RPC hiccup: keep polling */ }
     if (r?.status === rpc.Api.GetTransactionStatus.SUCCESS) {
       onStatus("confirmed");
-      return { hash: p.hash, status: "confirmed", ledger: r.ledger, explorer };
+      return { hash: p.hash, status: "confirmed", ledger: r.ledger, explorer, fee: feeFrom(r) };
     }
     if (r?.status === rpc.Api.GetTransactionStatus.FAILED) {
       onStatus("reverted");
-      return { hash: p.hash, status: "reverted", ledger: r.ledger, explorer, error: errorFromDiagnostics(r) ?? "transaction failed on chain" };
+      return { hash: p.hash, status: "reverted", ledger: r.ledger, explorer, error: errorFromDiagnostics(r) ?? "transaction failed on chain", fee: feeFrom(r) };
     }
     // NOT_FOUND: give the network ~30s of grace after maxTime before calling it expired.
     if (p.validUntil > 0 && Date.now() / 1000 > p.validUntil + 30) {
@@ -170,4 +181,14 @@ export async function waitForTx(p: Pending, onStatus: (s: Status) => void = () =
     }
     await sleep(2500);
   }
+}
+
+/** Fee payer and fee charged, from the transaction envelope and result as recorded on chain. */
+function feeFrom(r: rpc.Api.GetSuccessfulTransactionResponse | rpc.Api.GetFailedTransactionResponse): FeeInfo | undefined {
+  try {
+    const env = TransactionBuilder.fromXDR(r.envelopeXdr.toXDR("base64"), NET.passphrase);
+    const sponsored = env instanceof FeeBumpTransaction;
+    const payer = sponsored ? env.feeSource : env.source;
+    return { payer, charged: BigInt(r.resultXdr.feeCharged as unknown as bigint), sponsored };
+  } catch { return undefined; }
 }

@@ -74,6 +74,9 @@ export default function AppScreen() {
   const [policyMsg, setPolicyMsg] = useState<string | null>(null);
   const [srcApy, setSrcApy] = useState<bigint | null>(null);
   const [hist, setHist] = useState<HistoryItem[] | null>(null);
+  const [sponsor, setSponsor] = useState<{ available: boolean; sponsor?: string; maxFeeStroops?: string } | null>(null);
+  const [sponsorOn, setSponsorOn] = useState(false);
+  const [sponsorErr, setSponsorErr] = useState<string | null>(null);
   const [histErr, setHistErr] = useState<string | null>(null);
   const [histUnverified, setHistUnverified] = useState<string[]>([]);
 
@@ -149,6 +152,11 @@ export default function AppScreen() {
   }, []);
   useEffect(() => { if (address) loadHistory(address); }, [address, loadHistory]);
 
+  // Fee sponsorship (Testnet relayer): only offered when the server has a sponsor configured.
+  useEffect(() => {
+    fetch("/api/sponsor").then((r) => r.json()).then((j) => { setSponsor(j); setSponsorOn(!!j.available); }).catch(() => setSponsor({ available: false }));
+  }, []);
+
   // Resume a tx that was submitted before a reload.
   useEffect(() => {
     if (!address) return;
@@ -202,21 +210,30 @@ export default function AppScreen() {
     }
   }
 
-  async function execute() {
+  // The sponsor route checks the signed tx and submits it inside a fee-bump. It throws before anything is sent.
+  const viaSponsor = async (signedXdr: string) => {
+    const res = await fetch("/api/sponsor", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ xdr: signedXdr }) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || !j.hash) throw new SponsorError(j.error ?? `sponsor unavailable (HTTP ${res.status})`);
+    return { hash: j.hash as string };
+  };
+
+  async function execute(sponsored = sponsorOn && !!sponsor?.available) {
     if (!intent || !snap || !address) return;
     const before = snap;
     let stage: Status = "simulating";
-    setRunErr(null); setReceipt(null); setFailAt(null);
+    setRunErr(null); setReceipt(null); setFailAt(null); setSponsorErr(null);
     try {
       const r = await executeMigrate(dest.router, intent, freighterSigner, (s) => { stage = s; setStatus(s); },
-        (p) => localStorage.setItem(pendingKey(address), JSON.stringify(p)));
+        (p) => localStorage.setItem(pendingKey(address), JSON.stringify(p)), sponsored ? viaSponsor : undefined);
       await finish(address, r, before);
       if (r.status === "confirmed") {
         localStorage.setItem(histKey(address), JSON.stringify([...new Set([...savedHashes(address), r.hash])]));
         loadHistory(address);
       }
     } catch (e) {
-      // Thrown before submission (simulation failed or signing cancelled): nothing was sent.
+      // Thrown before submission (simulation failed, signing cancelled, or sponsor refused): nothing was sent.
+      if (e instanceof SponsorError) setSponsorErr(e.message);
       setFailAt(stage); setStatus("rejected");
       setRunErr((e as Error).message.split("\n")[0]);
     }
@@ -440,9 +457,20 @@ export default function AppScreen() {
           {/* 4. Execute */}
           <section className="card">
             <div className="card-head"><h2><span className={`step ${ready && consent ? "" : "off"}`}>4</span>Execute</h2></div>
-            <button className="btn btn-accent" style={{ width: "100%" }} onClick={execute} disabled={!ready || !consent || running}>
-              {running ? "Migrating…" : "Migrate with Freighter"}
+            <label className="consent" style={{ margin: "0 0 12px" }}>
+              <input type="checkbox" checked={sponsorOn && !!sponsor?.available} disabled={!sponsor?.available || running} onChange={(e) => setSponsorOn(e.target.checked)} />
+              <span><b>Sponsor Gas (Testnet Relayer)</b>{" "}
+                {sponsor?.available ? <>· the network fee is paid by {short(sponsor.sponsor!)} (cap {fmt(BigInt(sponsor.maxFeeStroops!), 7).replace(/0+$/, "")} XLM). You still sign the migration.</>
+                  : <>· not available on this server. You pay the fee.</>}</span>
+            </label>
+            <button className="btn btn-accent" style={{ width: "100%" }} onClick={() => execute()} disabled={!ready || !consent || running}>
+              {running ? "Migrating…" : sponsorOn && sponsor?.available ? "Migrate with Freighter (fee-sponsored)" : "Migrate with Freighter"}
             </button>
+            {sponsorErr && (
+              <div className="alert alert-warn">Sponsorship failed: {sponsorErr}. Nothing was sent.{" "}
+                <button className="btn btn-ghost btn-sm" onClick={() => { setSponsorOn(false); execute(false); }} disabled={!ready || !consent || running}>Pay the fee myself instead</button>
+              </div>
+            )}
             {status && (
               <ul className="status" style={{ marginTop: 18 }}>
                 {STEPS.map((s) => {
@@ -467,6 +495,12 @@ export default function AppScreen() {
                   {RESULT[receipt.r.status]}{receipt.r.ledger ? ` · ledger ${receipt.r.ledger}` : ""}
                 </div>
                 <p className="mono" style={{ margin: "12px 0 4px" }}>{receipt.r.hash}</p>
+                {receipt.r.fee && (
+                  <p style={{ margin: "6px 0", fontSize: 13 }}>
+                    {receipt.r.fee.sponsored && <span className="badge ok" style={{ marginRight: 6 }}>Fee-Sponsored</span>}
+                    Fee payer <span className="mono">{short(receipt.r.fee.payer)}</span>{receipt.r.fee.payer === address ? " (you)" : ""} · charged {fmt(receipt.r.fee.charged, 7)} XLM
+                  </p>
+                )}
                 <a href={receipt.r.explorer} target="_blank" rel="noreferrer">View on Stellar Expert ↗</a>
                 {receipt.r.status !== "rejected" && receipt.r.status !== "expired" && (
                   <table className="ba num" style={{ marginTop: 14 }}>
@@ -518,6 +552,8 @@ export default function AppScreen() {
     </>
   );
 }
+
+class SponsorError extends Error {}
 
 const pct = (v: bigint) => `${fmt(v * 100n, 7).slice(0, -5)}%`;
 
