@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["contracts/switch-router", "contracts/flash-receiver"]
+members = ["contracts/switch-router", "contracts/flash-receiver", "contracts/mock-oracle"]
 
 [workspace.dependencies]
 soroban-sdk = "=25.3.2"

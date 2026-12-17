@@ -124,8 +124,8 @@ impl SwitchRouter {
         let coll = token::Client::new(&env, &c.coll_asset);
         let before = balances(&env, &c, &debt, &coll);
 
-        // B settles collateral with transfer_from(borrower): approve exactly S, expiring next ledger.
-        coll.approve(&i.borrower, &c.pool_b, &i.deposit, &(env.ledger().sequence() + 1));
+        // B pulls S via transfer_from (allowance ends at 0). Expiry is bucketed so the signed arg matches sim.
+        coll.approve(&i.borrower, &c.pool_b, &i.deposit, &((env.ledger().sequence() / 1000 + 2) * 1000));
         ReceiverClient::new(&env, &c.receiver).prepare(&FlashCtx {
             borrower: i.borrower.clone(),
             debt_asset: c.debt_asset.clone(),
