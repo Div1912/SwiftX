@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { StrKey, nativeToScVal } from "@stellar/stellar-sdk";
 import deploy from "../../../../cli/testnet.json";
-import { CREDIT_EXPIRY_LEDGERS, DEFAULT_STRESS, creditPayToScVal, quotePay, readMarket, type CreditPayIntent, type Market } from "../../../../../sdk/credit";
+import { CREDIT_EXPIRY_LEDGERS, DEFAULT_STRESS, creditPayToScVal, hasUsdcTrustline, quotePay, readMarket, type CreditPayIntent, type Market } from "../../../../../sdk/credit";
 import { addr, parseUnits, server } from "../../../../../sdk/positions";
 import { CREDIT_ERRORS } from "../../../../../sdk/tx";
 import { POOLS, POOL_B, USDC, XLM, poolLabel, useApp } from "../../../lib/app-context";
@@ -29,6 +29,17 @@ export default function Pay() {
     return () => { live = false; };
   }, [pool]);
 
+  // A G-address can only receive USDC with a trustline: check it before the user signs anything (contracts need none).
+  const [noTrust, setNoTrust] = useState(false);
+  useEffect(() => {
+    const to = recipient.trim();
+    setNoTrust(false);
+    if (!StrKey.isValidEd25519PublicKey(to)) return;
+    let live = true;
+    hasUsdcTrustline(to).then((ok) => live && setNoTrust(!ok)).catch(() => {});
+    return () => { live = false; };
+  }, [recipient]);
+
   const rk = pool === deploy.pools.A ? risk.a : risk.b;
   const payment = amountText.trim() === "" ? 0n : parseUnits(amountText, 7);
   const quote = useMemo(() => (market && rk && balances && payment !== null ? quotePay(payment, balances.usdc, rk.lines, market, DEFAULT_STRESS, useCash) : null), [market, rk, balances, payment, useCash]);
@@ -37,6 +48,7 @@ export default function Pay() {
   if (payment === null) problems.push("Amount must be a number like 40");
   if (recipient && !validAddr(recipient.trim())) problems.push("Recipient must be a Stellar address (G… or C…)");
   if (recipient.trim() === address) problems.push("You cannot pay yourself");
+  if (noTrust) problems.push("This recipient has no USDC trustline, so they cannot receive USDC yet. Ask them to add USDC in their wallet (Manage assets) first");
   if (quote && !quote.ok && (payment ?? 0n) > 0n) {
     if (quote.reasons.some((r) => r.startsWith("needs"))) problems.push(`You would borrow ${amt(quote.split.borrow, 7, 4)} USDC but the safe limit is ${amt(quote.eligible, 7, 4)} USDC`);
     problems.push(...quote.reasons.filter((r) => !r.startsWith("needs")));

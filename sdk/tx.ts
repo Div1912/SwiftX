@@ -56,7 +56,7 @@ const ROUTER_ERRORS: Record<number, string> = {
 
 // Blend V2 pool errors (from the pinned pool WASM) that a user action can hit.
 const BLEND_ERRORS: Record<number, string> = {
-  8: "Blend: negative amount", 10: "Blend: balance too low for this action", 1200: "Blend: bad request",
+  8: "Blend: negative amount", 13: "token transfer failed: the recipient has no trustline for this token (ask them to add USDC in their wallet first)", 10: "Blend: balance too low for this action", 1200: "Blend: bad request",
   1205: "Blend: InvalidHf, the health factor after this action would be below Blend's minimum",
   1206: "Blend: the pool status does not allow this action", 1207: "Blend: pool utilization would exceed its maximum",
   1210: "Blend: invalid or missing oracle price", 1220: "Blend: the reserve supply cap would be exceeded",
