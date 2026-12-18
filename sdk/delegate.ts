@@ -1,6 +1,6 @@
 // V3 Delegated Credit Lines: read a sponsor's vault, quote a delegate's spend, build the six vault calls. Pure bigint, no floats.
 // The math is sdk/credit.ts (stressedCapacity, quotePay, quoteRepay): nothing is re-derived here.
-import { Address, Operation, StrKey, hash, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { Address, Operation, StrKey, hash, nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk";
 import {
   DEFAULT_STRESS, quotePay, quoteRepay, readMarket, readRisk, tokenBalance,
   type Market, type PricedLine, type RepayInput, type RepayQuote, type Risk, type Stress,
@@ -200,3 +200,49 @@ export const deployVaultOp = (owner: string, wasmHash: string, template: VaultCo
   Operation.createCustomContract({ address: new Address(owner), wasmHash: Buffer.from(wasmHash, "hex"), salt: VAULT_SALT, constructorArgs: [vaultConfigScVal({ ...template, sponsor: owner })] });
 /** True when the owner's vault already exists on chain. */
 export const vaultExists = (vault: string): Promise<boolean> => read(vault, "get_config").then(() => true, () => false);
+
+// ---------- finding and reading lines from chain events ----------
+const EVENT_WINDOW = 9_000;
+export interface LineEvent { vault: string; kind: "granted" | "revoked" | "spent"; hash: string; ledger: number; at: string; amount?: bigint; recipient?: string }
+
+/** Vault events about one delegate (granted, revoked, spent), newest first. Topic-filtered, so the node does the searching. */
+export async function lineEvents(delegate: string, vaults?: string[], lookbackLedgers = 120_000): Promise<LineEvent[]> {
+  const s = server();
+  const latest = (await s.getLatestLedger()).sequence;
+  const topics = [["*", addr(delegate).toXDR("base64")]];
+  const filters = [{ type: "contract" as const, ...(vaults && vaults.length ? { contractIds: vaults.slice(0, 5) } : {}), topics }];
+  const starts: number[] = [];
+  for (let start = Math.max(1, latest - lookbackLedgers); start <= latest; start += EVENT_WINDOW) starts.push(start);
+  const pages = await Promise.all(starts.map((start) =>
+    s.getEvents({ startLedger: start, endLedger: Math.min(start + EVENT_WINDOW, latest + 1), filters, limit: 1000 }).catch(() => null)));
+  const out: LineEvent[] = [];
+  for (const page of pages) for (const e of page?.events ?? []) {
+    const name = String(scValToNative(e.topic[0]));
+    const kind = name === "line_granted" ? "granted" : name === "line_revoked" ? "revoked" : name === "delegated_spend" ? "spent" : null;
+    if (!kind) continue;
+    const d = (scValToNative(e.value) ?? {}) as Record<string, unknown>;
+    out.push({ vault: String(e.contractId), kind, hash: e.txHash, ledger: e.ledger, at: e.ledgerClosedAt, amount: d.amount !== undefined ? BigInt(d.amount as bigint) : d.limit !== undefined ? BigInt(d.limit as bigint) : undefined, recipient: d.recipient ? String(d.recipient) : undefined });
+  }
+  return out.sort((a, b) => b.ledger - a.ledger);
+}
+
+const hex = (h: any): string => Buffer.from(typeof h?.toXDR === "function" ? h.toXDR() : h).toString("hex"); // eslint-disable-line @typescript-eslint/no-explicit-any
+/** True when the contract is an instance of the pinned vault WASM (so a lookalike contract cannot show a fake card). */
+export async function vaultIsPinned(vault: string, wasmHash: string): Promise<boolean> {
+  try {
+    const key = xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract: new Address(vault).toScAddress(), key: xdr.ScVal.scvLedgerKeyContractInstance(), durability: xdr.ContractDataDurability.persistent }));
+    const r = await server().getLedgerEntries(key);
+    // The SDK exposes these either as getters or as properties depending on the XDR build, so accept both.
+    const get = (o: any, k: string): any => (typeof o?.[k] === "function" ? o[k]() : o?.[k]); // eslint-disable-line @typescript-eslint/no-explicit-any
+    const ex = get(get(get(get(r.entries[0]?.val, "contractData"), "val"), "instance"), "executable");
+    return !!ex && (get(ex, "type") === "contractExecutableWasm" || get(ex, "switch")?.name === "contractExecutableWasm") && hex(get(ex, "wasmHash")) === wasmHash;
+  } catch { return false; }
+}
+
+/** Vaults that issued a credit line to this wallet, newest first, found from on-chain LineGranted events. */
+export async function findVaultsFor(delegate: string, wasmHash: string): Promise<string[]> {
+  const seen: string[] = [];
+  for (const e of await lineEvents(delegate)) if (e.kind === "granted" && !seen.includes(e.vault)) seen.push(e.vault);
+  const ok = await Promise.all(seen.map((v) => vaultIsPinned(v, wasmHash)));
+  return seen.filter((_, i) => ok[i]);
+}

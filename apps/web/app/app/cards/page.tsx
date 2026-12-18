@@ -4,9 +4,9 @@ import { StrKey } from "@stellar/stellar-sdk";
 import deploy from "../../../../cli/testnet.json";
 import { DEFAULT_STRESS, hasUsdcTrustline, repayEffect, USDC_CLASSIC } from "../../../../../sdk/credit";
 import {
-  DELEGATE_ERRORS, LINE_DEFAULT_LEDGERS, deployVaultOp, vaultAddressFor, vaultExists, depositCall, effectiveLimit, grantCall, lineStatus, lineStress, parsePayLink, payLinkQuery, quoteDelegatedSpend,
+  DELEGATE_ERRORS, LINE_DEFAULT_LEDGERS, deployVaultOp, findVaultsFor, lineEvents, vaultAddressFor, vaultExists, depositCall, effectiveLimit, grantCall, lineStatus, lineStress, parsePayLink, payLinkQuery, quoteDelegatedSpend,
   quoteVaultRepay, readLine, readVaultState, remainingLimit, repayCall, revokeCall, spendCall, spendInput, vaultCapacity, withdrawCall,
-  type Call, type VaultLine, type VaultState,
+  type Call, type LineEvent, type VaultLine, type VaultState,
 } from "../../../../../sdk/delegate";
 import { fmt, parseUnits } from "../../../../../sdk/positions";
 import { loadActivity, loadRemoteActivity, poolLabel, useApp, type ActivityItem } from "../../../lib/app-context";
@@ -56,6 +56,15 @@ export default function Cards() {
     if (p.to || p.amount || p.label) { setLink({ to: p.to, amount: p.amount, label: p.label }); setView("delegate"); }
   }, []);
 
+  // Credit lines other people issued to this wallet, found from on-chain events: no manual linking needed.
+  const [found, setFound] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (!address) return;
+    let live = true;
+    findVaultsFor(address, deploy.delegate.wasmHash).then((v) => live && setFound(v.filter((x) => x !== mine))).catch(() => live && setFound([]));
+    return () => { live = false; };
+  }, [address, mine, tick]);
+
   // Every wallet gets its own vault; its address is fixed, so we only need to check whether it was deployed yet.
   useEffect(() => {
     if (!mine) return;
@@ -84,11 +93,11 @@ export default function Cards() {
   const [spendVault, setSpendVault] = useState<string | null>(null);
   const switchTab = (i: number) => {
     if (i === 0 && shown === 1) { setSpendVault(picked); setViewAs(null); setVaultId(null); }
-    if (i === 1 && shown === 0 && spendVault) setVaultId(spendVault);
+    if (i === 1 && shown === 0) { const target = spendVault ?? found?.[0] ?? null; if (target) setVaultId(target); }
     setTab(i);
   };
   useEffect(() => { if (view === "delegate") setTab(1); }, [view]);
-  useEffect(() => { if (vs && tab === null) setTab(view === "delegate" ? 1 : 0); }, [vs, tab, view]);
+  useEffect(() => { if (vs && tab === null && found !== null) { const spend = view === "delegate" || (mineState === "none" && found.length > 0); setTab(spend ? 1 : 0); if (spend && !picked && found[0]) setVaultId(found[0]); } }, [vs, tab, view, found, mineState, picked]);
 
   return (
     <>
@@ -109,7 +118,7 @@ export default function Cards() {
       {vs && mineState !== "checking" && shown === 1 && (
         <>
           <p className="role-note">Spend from the limit you were given. You do not need any collateral of your own.</p>
-          <Delegate vs={vs} address={address} me={me} setViewAs={setViewAs} onVault={(v) => { setViewAs(null); setVaultId(v); }} refresh={refresh} link={link} />
+          <Delegate found={found} vs={vs} address={address} me={me} setViewAs={setViewAs} onVault={(v) => { setViewAs(null); setVaultId(v); }} refresh={refresh} link={link} />
         </>
       )}
     </>
@@ -329,6 +338,21 @@ function useActivity(address: string, tick: number): ActivityItem[] {
   return items;
 }
 
+/** On-chain events for one line (issued, spent, cancelled), shown as history items. */
+function useLineHistory(vault: string, delegate: string, tick: number): ActivityItem[] {
+  const [items, setItems] = useState<ActivityItem[]>([]);
+  useEffect(() => {
+    let live = true;
+    lineEvents(delegate, [vault]).then((ev: LineEvent[]) => live && setItems(ev.map((e) => ({
+      hash: e.hash, at: Date.parse(e.at) || 0, kind: e.kind === "spent" ? "pay" : "open",
+      note: e.kind === "granted" ? `Credit line issued, limit ${amt(e.amount ?? 0n, 7)} USDC` : e.kind === "revoked" ? "Credit line cancelled" : `Spent ${amt(e.amount ?? 0n, 7, 4)} USDC to ${short(e.recipient ?? "")}`,
+    })))).catch(() => {});
+    return () => { live = false; };
+  }, [vault, delegate, tick]);
+  return items;
+}
+const mergeHist = (...lists: ActivityItem[][]): ActivityItem[] => { const m = new Map<string, ActivityItem>(); lists.flat().forEach((i) => { if (!m.has(i.hash)) m.set(i.hash, i); }); return [...m.values()].sort((a, b) => b.at - a.at); };
+
 function HistoryList({ items, empty }: { items: ActivityItem[]; empty: string }) {
   if (items.length === 0) return <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>{empty}</p>;
   return (
@@ -346,6 +370,7 @@ function HistoryList({ items, empty }: { items: ActivityItem[]; empty: string })
 function LineItem({ vs, delegate, address, balances, refresh, history, canRevoke, onRevoke }: { vs: VaultState; delegate: string; address: string; balances: { xlm: bigint; usdc: bigint } | null; refresh: () => Promise<void>; history: ActivityItem[]; canRevoke: boolean; onRevoke: () => void }) {
   const [line, setLine] = useState<VaultLine | null | undefined>(undefined);
   const [repay, setRepay] = useState(false), [copied, setCopied] = useState(false);
+  const chain = useLineHistory(vs.vault, delegate, vs.ledger);
   useEffect(() => { let live = true; readLine(vs.vault, delegate).then((l) => live && setLine(l)).catch(() => live && setLine(null)); return () => { live = false; }; }, [vs.vault, delegate, vs.ledger]);
   const st = line === undefined ? null : lineStatus(line, vs.ledger);
   if (line === undefined) return <div className="line-item"><Skel h={200} r={26} /><div className="skel-box"><Skel h={16} w="60%" /><Skel h={16} /><Skel h={16} w="80%" /></div></div>;
@@ -372,7 +397,7 @@ function LineItem({ vs, delegate, address, balances, refresh, history, canRevoke
       {repay && <div className="line-wide"><RepayPanel vs={vs} address={address} balances={balances} refresh={refresh} /></div>}
       <div className="line-wide">
         <div className="mini-l">History of this line</div>
-        <HistoryList items={history} empty="No transactions from this browser yet. Payments the spender makes show up here once you have seen them." />
+        <HistoryList items={mergeHist(chain, history)} empty="No transactions on this line yet." />
       </div>
     </div>
   );
@@ -383,9 +408,9 @@ const known = (a: string): string[] => { try { const v = JSON.parse(localStorage
 const remember = (a: string, vault: string) => { if (!known(a).includes(vault)) localStorage.setItem(spendKey(a), JSON.stringify([vault, ...known(a)].slice(0, 10))); };
 
 /** Shown when this wallet has no line in the vault on screen: find the vault of whoever gave you credit. */
-function FindLine({ me, vault, onVault, onDemo }: { me: string; vault: string; onVault: (v: string) => void; onDemo?: () => void }) {
+function FindLine({ me, vault, found, onVault, onDemo }: { me: string; vault: string; found: string[] | null; onVault: (v: string) => void; onDemo?: () => void }) {
   const [text, setText] = useState(""), [busy, setBusy] = useState(false), [msg, setMsg] = useState<string | null>(null);
-  const saved = known(me).filter((v) => v !== vault);
+  const saved = [...new Set([...(found ?? []), ...known(me)])].filter((v) => v !== vault);
   async function find() {
     const x = text.trim();
     const v = StrKey.isValidEd25519PublicKey(x) ? vaultAddressFor(x) : StrKey.isValidContract(x) ? x : "";
@@ -399,20 +424,20 @@ function FindLine({ me, vault, onVault, onDemo }: { me: string; vault: string; o
   }
   return (
     <div className="empty-box" style={{ width: "100%" }}>
-      <p><b>No credit line for {short(me)} in this vault.</b> A credit line lives in the vault of the person who issued it, so tell us who gave it to you.</p>
-      <TextField label="Issuer's wallet address (G…)" value={text} onChange={setText} placeholder="Wallet that issued your line" mono disabled={busy} />
+      <p><b>{found === null ? "Looking for credit lines issued to you…" : saved.length > 0 ? "We found credit lines issued to this wallet. Pick one:" : `No credit line has been issued to ${short(me)} yet.`}</b> {saved.length === 0 && "When someone issues you a line, it appears here by itself. You can also paste their wallet address below."}</p>
+      <TextField label="Issuer's wallet address (optional)" value={text} onChange={setText} placeholder="Wallet that issued your line" mono disabled={busy} />
       {msg && <div className="alert alert-bad" style={{ margin: 0 }}>{msg}</div>}
       <div className="actions" style={{ marginTop: 0 }}>
         <button className="btn btn-primary btn-sm" disabled={!text.trim() || busy} onClick={find}>{busy ? "Looking…" : "Find my credit line"}</button>
         {onDemo && <button className="btn btn-ghost btn-sm" onClick={onDemo}>Look at the demo card</button>}
       </div>
       {saved.length > 0 && <div className="chips">{saved.map((v) => <button key={v} className="chip" onClick={() => onVault(v)}>Vault {v.slice(0, 5)}…{v.slice(-4)}</button>)}</div>}
-      <p className="muted" style={{ fontSize: 12.5 }}>Tip: the issuer can also send you a link from their line card. Opening it brings you straight here.</p>
+      
     </div>
   );
 }
 
-function Delegate({ vs, address, me, setViewAs, onVault, refresh, link }: { vs: VaultState; address: string; me: string; setViewAs: (a: string | null) => void; onVault: (v: string) => void; refresh: () => Promise<void>; link: { to?: string; amount?: string; label?: string } }) {
+function Delegate({ found, vs, address, me, setViewAs, onVault, refresh, link }: { vs: VaultState; address: string; me: string; setViewAs: (a: string | null) => void; onVault: (v: string) => void; found: string[] | null; refresh: () => Promise<void>; link: { to?: string; amount?: string; label?: string } }) {
   const [line, setLine] = useState<VaultLine | null | undefined>(undefined);
   const [to, setTo] = useState(link.to ?? ""), [amountText, setAmountText] = useState(link.amount ?? ""), [label, setLabel] = useState(link.label ?? "");
   const [repayText, setRepayText] = useState("");
@@ -420,6 +445,7 @@ function Delegate({ vs, address, me, setViewAs, onVault, refresh, link }: { vs: 
   const [copied, setCopied] = useState(false);
   const [panel, setPanel] = useState(0);
   const activity = useActivity(address, vs.ledger);
+  const chain = useLineHistory(vs.vault, me, vs.ledger);
   const own = me === address; // only the connected wallet can sign
   const tx = useTx(address, async () => { await refresh(); setAmountText(""); });
   useEffect(() => { setTo((t) => t || link.to || ""); setAmountText((t) => t || link.amount || ""); setLabel((t) => t || link.label || ""); }, [link]);
@@ -471,9 +497,10 @@ function Delegate({ vs, address, me, setViewAs, onVault, refresh, link }: { vs: 
           <div className="card-head"><h2>Your credit line</h2><span className={`badge ${status === "active" ? "ok" : ""}`}>{STATUS_TEXT[status]}</span></div>
           {!own && <div className="alert alert-warn">Read-only view of {short(me)}. Connect that wallet to pay from it.</div>}
           {line === undefined ? <div className="skel-box"><Skel h={210} r={26} /><Skel h={14} w="60%" /></div> : !line ? (
-            <FindLine me={me} vault={vs.vault} onVault={onVault} onDemo={vs.vault === LIVE.vault ? () => setViewAs(LIVE.demoDelegate) : undefined} />
+            <FindLine me={me} vault={vs.vault} found={found} onVault={onVault} onDemo={vs.vault === LIVE.vault ? () => setViewAs(LIVE.demoDelegate) : undefined} />
           ) : (
             <div className="cards-col">
+              {found && found.length > 1 && <div className="chips">{found.map((v) => <button key={v} className={`chip ${v === vs.vault ? "on" : ""}`} onClick={() => onVault(v)}>Vault {v.slice(0, 5)}…{v.slice(-4)}</button>)}</div>}
               <CreditCard holder={short(me)} amount={status === "active" ? amt(spendable, 7) : "0.00"} limit={amt(line.limit, 7, 0)} usedPct={line.limit > 0n ? Number((line.spent * 100n) / line.limit) : 0} valid={status === "active" ? `${Math.max(0, Math.round((line.expiry_ledger - vs.ledger) / LEDGERS_PER_DAY))} DAYS LEFT` : STATUS_TEXT[status].toUpperCase()} status={status === "active" ? "active" : status === "revoked" ? "revoked" : "expired"} />
               <div className="stats two" style={{ width: "100%", margin: 0 }}>
                 <Stat label="Spent so far" value={amt(line.spent, 7)} unit="USDC" />
@@ -482,7 +509,7 @@ function Delegate({ vs, address, me, setViewAs, onVault, refresh, link }: { vs: 
               {status !== "active" && <div className="alert alert-bad" style={{ width: "100%" }}>{status === "revoked" ? "The owner cancelled this line. You cannot spend from it." : "This line has expired."}</div>}
 <div style={{ width: "100%" }}>
                 <div className="mini-l">History</div>
-                <HistoryList items={activity.filter((a) => a.kind === "pay" || a.note.includes("shared-vault"))} empty="No payments from this wallet yet." />
+                <HistoryList items={mergeHist(chain, activity.filter((a) => a.kind === "pay" || a.note.includes("shared-vault")))} empty="No transactions on this line yet." />
               </div>
               {!own && <button className="btn btn-ghost btn-sm" onClick={() => setViewAs(null)}>Back to my wallet</button>}
             </div>
