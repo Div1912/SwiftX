@@ -249,8 +249,8 @@
   .main { @apply flex min-w-0 flex-col; }
   .top { @apply sticky top-3 z-10 mx-8 mt-3 flex h-14 items-center justify-between rounded-full px-5 max-[760px]:mx-3 max-[760px]:px-4; border: 1px solid rgb(255 255 255 / 0.95); background: rgb(255 255 255 / 0.82); box-shadow: 0 14px 40px -16px rgb(60 48 140 / 0.25); }
   .content { @apply grid w-full max-w-[1200px] content-start gap-5 px-8 pt-9 pb-20 max-[760px]:px-4 max-[760px]:pb-28; }
-  .tabbar { @apply fixed inset-x-3 bottom-3 z-10 hidden grid-cols-6 rounded-full px-1 pt-1.5 pb-[calc(0.4rem+env(safe-area-inset-bottom))] max-[760px]:grid; border: 1px solid rgb(255 255 255 / 0.95); background: rgb(255 255 255 / 0.92); box-shadow: 0 14px 40px -12px rgb(60 48 140 / 0.35); }
-  .tabbar a { @apply grid justify-items-center gap-0.5 py-1.5 text-[10.5px] font-semibold text-mute no-underline; }
+  .tabbar { @apply fixed inset-x-3 bottom-3 z-10 hidden grid-cols-7 rounded-full px-1 pt-1.5 pb-[calc(0.4rem+env(safe-area-inset-bottom))] max-[760px]:grid; border: 1px solid rgb(255 255 255 / 0.95); background: rgb(255 255 255 / 0.92); box-shadow: 0 14px 40px -12px rgb(60 48 140 / 0.35); }
+  .tabbar a { @apply grid justify-items-center gap-0.5 py-1.5 text-[9.5px] font-semibold text-mute no-underline; }
   .tabbar a span { @apply text-[17px]; }
   .tabbar a.on { @apply text-iris-d; }
 }

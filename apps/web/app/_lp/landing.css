@@ -589,3 +589,16 @@ html.lp-on body { color: #14121c; }
 .l-hw-t > div { filter: none; transition: opacity 0.5s, transform 0.5s; }
 .l-pool { background: rgba(255, 255, 255, 0.9); }
 .l-pre-dev, .l-hwd { background: rgba(255, 255, 255, 0.9); }
+
+/* ---------- phone fixes ---------- */
+@media (max-width: 640px) {
+  .l-v3-copy { top: 96px; }
+  .l-v3-stage { top: 52%; bottom: auto; transform: translateY(-34%); }
+  .l-vban { margin-top: 14px; }
+  .l-merch { top: -22px; right: -6px; bottom: auto; }
+  .l-vc { padding: 18px 20px; border-radius: 20px; } .l-vc .sp b { font-size: 40px; } .l-vc .holo { bottom: 52px; right: 20px; } .l-vc .mid { margin-top: 12px; }
+  .l-pool { width: 40%; padding: 0 12px 12px; } .l-pool .ph .av, .l-pool .pf { display: none; } .l-pool .ph { padding: 14px 0 2px; } .l-pool .v { font-size: 20px; } .l-pool .lab { margin-top: 8px; font-size: 9px; }
+  .l-gate { width: 64px; height: 64px; margin: -32px 0 0 -32px; } .l-gate .gm em { display: none; } .l-gate .gm .l-mk { --s: 34px !important; }
+  .l-pool.a { left: 3%; } .l-pool.b { right: 3%; }
+}
+@media (max-width: 640px) { .l-hw-copy { top: 92px; } .l-pre-copy { top: 92px !important; } .l-hw-t { height: 150px; } }
