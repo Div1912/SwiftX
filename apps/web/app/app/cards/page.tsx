@@ -63,10 +63,11 @@ export default function Cards() {
     return () => { live = false; };
   }, [mine]);
 
+  // Changing vault clears the screen; refreshing after a transaction keeps what is shown so no step or message is lost.
+  useEffect(() => { setVs(null); setErr(null); }, [vaultId]);
   useEffect(() => {
     if (!vaultId) return;
     let live = true;
-    setVs(null); setErr(null);
     readVaultState(vaultId).then((s) => live && setVs(s)).catch((e) => live && setErr(`Could not read this vault: ${(e as Error).message.split("\n")[0]}`));
     return () => { live = false; };
   }, [vaultId, tick]);
@@ -78,6 +79,7 @@ export default function Cards() {
   const shown = tab ?? (view === "delegate" ? 2 : view === "sponsor" ? 1 : isSponsor ? 1 : 0);
   const me = viewAs ?? address;
   useEffect(() => { if (view === "delegate") setTab(2); }, [view]);
+  useEffect(() => { if (vs && tab === null) setTab(view === "delegate" ? 2 : isSponsor ? 1 : 0); }, [vs, tab, view, isSponsor]);
 
   return (
     <>
@@ -196,6 +198,7 @@ function Sponsor({ vs, isSponsor, address, refresh, balances }: { vs: VaultState
   const hasColl = vaultColl > 0n;
   const [step, setStep] = useState(hasColl ? 1 : 0);
   const tx = useTx(address, async () => { await refresh(); });
+  useEffect(() => { tx.reset(); }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setList([...new Set([...tracked(vs.vault), ...(vs.vault === LIVE.vault ? [LIVE.demoDelegate] : [])])]); }, [vs.vault, vs.ledger]);
 
   const run = (c: Call, kind: "open" | "repay", note: string) => tx.run(c.contract, c.fn, c.args, kind, note, DELEGATE_ERRORS);
@@ -203,6 +206,7 @@ function Sponsor({ vs, isSponsor, address, refresh, balances }: { vs: VaultState
   const lim = parseUnits(limText, 7), days = Number(daysText), shock = Number(shockText), floor = parseUnits(floorText, 7);
   const problems: string[] = [];
   if (!validAddr(dText.trim()) && dText.trim() !== "") problems.push("Spender must be a Stellar address (G… or C…)");
+  if (dText.trim() === address) problems.push("The spender must be a different wallet from yours. You cannot give a credit line to yourself.");
   if (lim === null || lim <= 0n) problems.push("Limit must be a USDC amount like 50");
   if (!Number.isInteger(days) || days < 1 || days > 90) problems.push("Valid for must be 1 to 90 days");
   if (!Number.isInteger(shock) || shock < 1 || shock > 90) problems.push("Price drop limit must be 1 to 90 percent");
@@ -261,8 +265,8 @@ function Sponsor({ vs, isSponsor, address, refresh, balances }: { vs: VaultState
           <button className="btn btn-accent wide" disabled={!canIssue} onClick={async () => {
             if (!lim || floor === null) return;
             const d = dText.trim();
-            await run(grantCall(vs.vault, { delegate: d, limit: lim, expiryLedger: vs.ledger + days * LEDGERS_PER_DAY, shockBps: BigInt(shock * 100), minStressHf: floor, resetSpent: reset }), "open", `Issued a ${amt(lim, 7, 2)} USDC credit line to ${short(d)}`);
-            track(vs.vault, d); setList(tracked(vs.vault));
+            const r = await run(grantCall(vs.vault, { delegate: d, limit: lim, expiryLedger: vs.ledger + days * LEDGERS_PER_DAY, shockBps: BigInt(shock * 100), minStressHf: floor, resetSpent: reset }), "open", `Issued a ${amt(lim, 7, 2)} USDC credit line to ${short(d)}`);
+            if (r?.status === "confirmed") { track(vs.vault, d); setList(tracked(vs.vault)); }
           }}>{tx.running ? "Working…" : "Create line with Freighter"}</button>
           <TxPanel tx={tx} done="Confirmed" />
         </section>
