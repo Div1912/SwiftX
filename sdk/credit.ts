@@ -173,7 +173,13 @@ export function repayRequests(debtAsset: string, amount: bigint): BlendRequest[]
 
 /** Live spendable balance of a token (SAC or Soroban token) for an account, raw units. */
 export async function tokenBalance(token: string, owner: string): Promise<bigint> {
-  return BigInt((await read<bigint>(token, "balance", addr(owner))).value);
+  try {
+    return BigInt((await read<bigint>(token, "balance", addr(owner))).value);
+  } catch (e) {
+    // A classic account with no trustline for this token (Stellar Asset Contract error #13) simply holds none of it.
+    if (/Error\(Contract, #13\)/.test((e as Error).message)) return 0n;
+    throw e;
+  }
 }
 
 // ---------- live market read for a (collateral, debt) pair on one pool ----------

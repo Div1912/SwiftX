@@ -52,7 +52,18 @@
       "B": {
         "sponsor": "GB3JWKPVZZAKCB2YUB5ET4TIONP32WGPEUXZZGBPILFBGSPM676K2UQ6",
         "vault": "CDN4J6JAIT4MYBMBGFAJNXRHDIBTMTXPQBFSAJY6DIEJNVL6MBU354KE",
-        "deployTx": "cf2ad540233bb68167973a66537d82d41ef8559779fa6d16fbd93958ec1f5431"
+        "deployTx": "cf2ad540233bb68167973a66537d82d41ef8559779fa6d16fbd93958ec1f5431",
+        "demoDelegate": "GD7N3HLESJ2CHVTBJHGNL6B2RZYCBII26QEA3DRFN5QTRFF4JF5A3SYJ",
+        "demoMerchant": "GDMEEQ45D5CDC3YRJNGDBKATTSPW2O54HDOZF6YVV44YAQNYNWEG64VA",
+        "proofs": {
+          "deposit": "63528fb1864d47c8bd1bb5e3720c4f5b152d6e3a44d01e6f159081cde571ca6a",
+          "grant": "0ac64669255800dd2b6a98d7bc1f9d80c6788496096c2421144ac6db3525a9bb",
+          "spend": "a2063adddc634cad64b3a6dfce499bdd509bf9869aa7be82b0aa9ead74638560",
+          "overLimit": "cbb136af5814bb9230311bbff975f80ae014443e75abf53c4de895797c52f27e",
+          "revoke": "9da92d848932fa0281ac5d34755e37bb3f2c36c7012bea8ad14b8da94c4b9b36",
+          "afterRevoke": "731ea1ded8a7de1cb6f5afd43dd0a971aa81aa2a896130bb56fdb50f7ada1fe1",
+          "repay": "8d48930a55eab390093b5ba4f7efea896d3db12bbee7fe26541a21538201836c"
+        }
       }
     }
   }

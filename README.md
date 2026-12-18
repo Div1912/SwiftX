@@ -405,6 +405,52 @@ One instance is pinned per pool (one pool, USDC debt, XLM collateral). It emits 
 
 Not yet done: a truly independent reference oracle (the pinned reference oracle is the same Reflector adapter the pools use, so the deviation check is weak on Testnet).
 
+## V3: Delegated Credit Lines (Shared Credit)
+
+A **sponsor** locks XLM collateral in a vault and gives a **delegate** a capped USDC credit line. The delegate pays anyone with **one signature** and owns no collateral, no USDC and no USDC trustline. Web: `/app/cards` (Sponsor console and Delegate card, Pay Links). SDK: `sdk/delegate.ts`.
+
+### DelegatedCreditVault: `contracts/delegated-credit-vault/src/lib.rs` (218 lines, 6 integration tests)
+
+One vault per sponsor. The **vault contract itself owns the Blend position**, so the delegate never needs collateral and the sponsor signs nothing when a delegate spends.
+
+| Call | Signed by | What it does |
+|---|---|---|
+| `deposit_collateral` / `withdraw_collateral` | sponsor | move XLM collateral in or out of the vault's Blend position |
+| `grant_line` / `revoke_line` | sponsor | cap (cumulative USDC), expiry ledger, stress test (price drop and HF floor); revoke is effective on the next ledger |
+| `spend(delegate, recipient, amount, max_final_debt, tx_expiry)` | **delegate only** | the vault borrows USDC on its own position and Blend pays it straight to the recipient |
+| `repay(payer, amount)` | payer (anyone) | pay down the vault debt; Blend refunds any over-payment to the payer |
+
+Every `spend` is checked on chain: line active and not expired, amount within the remaining limit, pool oracle fresh for both assets and within the configured deviation of the reference oracle, recipient got exactly the amount, vault idle USDC and collateral unchanged, total debt at most the signed `max_final_debt`, and the health factor after the line's price shock at least the higher of the line's floor and the vault's floor. Any failure reverts everything. Errors: 1 Unauthorized, 2 LineRevoked, 3 LineExpired, 4 LimitExceeded, 5 BadRecipient, 6 BadOracle, 7 OracleDeviation, 8 StressHf, 9 DebtTooHigh, 10 Reconcile (decoded by `DELEGATE_ERRORS`; a `#10` raised by the USDC token is reported as a token balance error, not as Reconcile).
+
+| Contract | Address |
+|---|---|
+| DelegatedCreditVault, Pool B2 (sponsor `GB3JWK…2UQ6`) | [`CDN4J6JAIT4MYBMBGFAJNXRHDIBTMTXPQBFSAJY6DIEJNVL6MBU354KE`](https://stellar.expert/explorer/testnet/contract/CDN4J6JAIT4MYBMBGFAJNXRHDIBTMTXPQBFSAJY6DIEJNVL6MBU354KE) |
+| WASM hash | `1ab39abb9bfa3d42fdeb16a8fb27b6dd7df411c8ffbb6475d0590c6ecaf92f4d` |
+
+### V3 Testnet proof (signed with stellar-cli test keys via `scripts/delegate-proof.ts`)
+
+| What | Transaction |
+|---|---|
+| Vault deployed on Pool B2 | [`cf2ad540…f5431`](https://stellar.expert/explorer/testnet/tx/cf2ad540233bb68167973a66537d82d41ef8559779fa6d16fbd93958ec1f5431) |
+| P1: sponsor deposits 2000 XLM into the vault | [`63528fb1…1ca6a`](https://stellar.expert/explorer/testnet/tx/63528fb1864d47c8bd1bb5e3720c4f5b152d6e3a44d01e6f159081cde571ca6a) |
+| P1: sponsor grants a 50 USDC line to a delegate wallet | [`0ac64669…5a9bb`](https://stellar.expert/explorer/testnet/tx/0ac64669255800dd2b6a98d7bc1f9d80c6788496096c2421144ac6db3525a9bb) |
+| **P2: the delegate pays a merchant 20 USDC with one signature.** The delegate had **0 collateral, 0 USDC and no USDC trustline**; its account is the transaction source, fee payer and only signer, the sponsor signed nothing. Merchant +20 exactly, vault idle USDC 0 | [`a2063add…38560`](https://stellar.expert/explorer/testnet/tx/a2063adddc634cad64b3a6dfce499bdd509bf9869aa7be82b0aa9ead74638560) |
+| P3: spend above the remaining limit reverted on chain, error #4 LimitExceeded. Collateral, merchant balance, vault USDC and the line's used amount unchanged (debt moved only by accrued interest) | [`cbb136af…2f27e`](https://stellar.expert/explorer/testnet/tx/cbb136af5814bb9230311bbff975f80ae014443e75abf53c4de895797c52f27e) |
+| P3: sponsor revokes the line | [`9da92d84…b9b36`](https://stellar.expert/explorer/testnet/tx/9da92d848932fa0281ac5d34755e37bb3f2c36c7012bea8ad14b8da94c4b9b36) |
+| P3: a spend that was valid before the revoke reverted on chain, error #2 LineRevoked, same checks | [`731ea1de…a1fe1`](https://stellar.expert/explorer/testnet/tx/731ea1ded8a7de1cb6f5afd43dd0a971aa81aa2a896130bb56fdb50f7ada1fe1) |
+| P4: sponsor repays 15 USDC of vault debt, vault HF 6.61 to 26.43 | [`8d48930a…1836c`](https://stellar.expert/explorer/testnet/tx/8d48930a55eab390093b5ba4f7efea896d3db12bbee7fe26541a21538201836c) |
+
+The live demo line is **revoked** after P3, with 20 of 50 USDC used; the Shared Credit screen opens on this vault so anyone can read its live state (collateral, debt, health, the line).
+
+### V3 honest limitations
+
+- **The vault is one shared position.** All lines draw on the sponsor's collateral and share one health factor; the sponsor carries the liquidation risk, and a delegate owes the vault nothing on chain. How a delegate repays the sponsor is out of scope. `spent` is a cumulative borrow cap: repaying does not restore it, the sponsor re-grants (optionally resetting it).
+- **Stress limits are guards, not guarantees.** Interest accrues between quote and signing, so the signed debt cap carries 0.1% + 0.0001 USDC of headroom. The web quote is an estimate; the contract is the check.
+- **The delegate pays the network fee in XLM** (a funded account is needed). `/api/sponsor` stays pinned to `SwitchRouter.migrate`, so vault calls are not fee-sponsored.
+- **Lines cannot be listed on chain** (no event scanner by design): the console tracks lines issued from this browser plus any wallet you add. Revoking does not recall funds already paid out.
+- **Weak oracle deviation check on Testnet:** the reference oracle is the same Reflector adapter the pool uses (as in V2).
+- One vault serves one pool, USDC debt and XLM collateral. Testnet only, unaudited. Saved history reuses the existing `open`, `pay` and `repay` kinds.
+
 ## SDK (`@switch/sdk`)
 
 One shared TypeScript implementation: quote, simulation, decoding and receipts. The web app and the CLI are thin clients on top of it. All amounts are raw `bigint` (i128); there are no floats near amounts.
@@ -418,7 +464,9 @@ One shared TypeScript implementation: quote, simulation, decoding and receipts. 
 | `guard.ts` | PoolGuard signals: stale oracle, deviation, utilization spike, HF drop |
 | `policy.ts` | Rescue policy evaluation (suggest-only) |
 | `history.ts` | On-chain migration history and verification of saved hashes |
-| `tx.ts` | Intent guards, simulate → sign → submit → receipt, error decoding, optional sponsored submitter |
+| `tx.ts` | Intent guards, simulate → sign → submit → receipt, error decoding (attributes a `#N` to the contract that raised it), optional sponsored submitter |
+| `credit.ts` | V2 credit math: health, stress-adjusted capacity, payment split, Cashflow Shield repay, Blend request builders, market read |
+| `delegate.ts` | V3 delegated lines: `readVaultState`, `effectiveLimit`, `quoteDelegatedSpend` (block reasons), vault repay quote, typed builders for the six vault calls, `DELEGATE_ERRORS`, pay links |
 
 ```ts
 import { getPosition, quoteFromPosition, checkRoute, withGuards, executeMigrate } from "@switch/sdk";
@@ -507,8 +555,8 @@ cp apps/web/.env.example apps/web/.env.local
 ### Tests
 
 ```bash
-cargo test --workspace         # 15 contract integration tests (real Blend V2 pools, no mocked lending)
-npm test                       # 18 SDK / sponsor-route / credit-math unit tests (node:test, no network)
+cargo test --workspace         # 27 contract integration tests: 15 SwitchRouter + 6 CreditPayRouter + 6 DelegatedCreditVault (real Blend V2 pools, no mocked lending)
+npm test                       # 22 SDK / sponsor-route / credit-math / delegate unit tests (node:test, no network)
 npx tsc --noEmit               # typecheck
 npm run sdk:build              # build @switch/sdk
 npm run web:build              # production build of the web app
@@ -563,6 +611,7 @@ SwiftX/
 │   ├── flash-receiver/       # FlashReceiver.{prepare, exec_op} (99 lines)
 │   ├── reflector-adapter/    # SEP-40 adapter over the real Reflector feed (67 lines)
 │   ├── credit-pay-router/    # V2: borrow + pay in one transaction (166 lines, 6 tests)
+│   ├── delegated-credit-vault/ # V3: sponsor vault with capped delegate credit lines (218 lines, 6 tests)
 │   ├── mock-oracle/          # Controllable oracle for tests and the first pools
 │   └── blend-wasm/           # Pinned Blend V2 pool WASM (contractimport!)
 ├── sdk/                      # @switch/sdk (shared by web app and CLI)

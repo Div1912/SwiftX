@@ -10,6 +10,7 @@ const NAV = [
   { href: "/app/borrow", label: "Borrow", icon: "↥" },
   { href: "/app/pay", label: "Pay", icon: "↗" },
   { href: "/app/repay", label: "Repay", icon: "↧" },
+  { href: "/app/cards", label: "Shared Credit", icon: "❖" },
   { href: "/app/switch", label: "Switch & Protect", icon: "⇄" },
   { href: "/app/activity", label: "Activity", icon: "≡" },
 ];

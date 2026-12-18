@@ -37,7 +37,7 @@ export interface Receipt { hash: string; status: Final; ledger: number; explorer
 /** Sends a borrower-signed tx somewhere other than the RPC (e.g. a fee-bump sponsor). Throws if nothing was sent. */
 export type Submitter = (signedXdr: string) => Promise<{ hash: string }>;
 /** Enough to resume watching a submitted tx after a page reload. */
-export interface Pending { hash: string; validUntil: number /* unix seconds, tx max time */ }
+export interface Pending { hash: string; validUntil: number /* unix seconds, tx max time */; contract?: string /* the contract the user called, to attribute errors */ }
 
 export const TX_TIMEOUT_SEC = 120;
 
@@ -80,12 +80,32 @@ export function explainError(raw: string, table: Record<number, string> = ROUTER
   return raw.split("\n")[0].slice(0, 200);
 }
 
+const bigintJson = (_: string, v: unknown) => (typeof v === "bigint" ? v.toString() : v);
+
+/** The contract that raised the FIRST contract error in a list of diagnostic events (a token, the pool or the called contract). The called
+ *  contract re-raises the same code on the way out, so only the first one tells whose error table the number belongs to. */
+export function errorOrigin(events: unknown): string | undefined {
+  for (const e of Array.isArray(events) ? events : []) {
+    const t = JSON.stringify(e, bigintJson);
+    if (t && /"error":\{"contract":\d+\}|"type":"contract","code":\d+|Error\(Contract, #\d+\)/.test(t)) return t.match(/"contract_?[iI]d":"(C[A-Z2-7]{55})"/)?.[1];
+  }
+  return undefined;
+}
+
+// A number raised by a token contract (USDC is a Stellar Asset Contract), not by the contract the user called.
+const FOREIGN_ERRORS: Record<number, string> = { 10: "token balance too low: the paying wallet does not hold enough of that token" };
+
+/** Like explainError, but when the error came from another contract than `owner` the owner's table is not used. */
+export function explainFrom(raw: string, origin: string | undefined, owner: string, table?: Record<number, string>): string {
+  return origin && origin !== owner ? explainError(raw, FOREIGN_ERRORS) : explainError(raw, table);
+}
+
 /** First contract error code found in a failed tx's diagnostic events, if the RPC returned any. */
-function errorFromDiagnostics(r: rpc.Api.GetTransactionResponse, table?: Record<number, string>): string | undefined {
+function errorFromDiagnostics(r: rpc.Api.GetTransactionResponse, table?: Record<number, string>, owner?: string): string | undefined {
   for (const e of rpc.inspectDiagnosticEvents(r)) {
-    const text = JSON.stringify([e.topics, e.data], (_, v) => (typeof v === "bigint" ? v.toString() : v));
+    const text = JSON.stringify([e.topics, e.data], bigintJson);
     const m = text.match(/Error\(Contract, #(\d+)\)/) ?? text.match(/"type":"contract","code":(\d+)/) ?? text.match(/"?contractCode"?\D{0,3}(\d+)/);
-    if (m) return explainError(`Error(Contract, #${m[1]})`, table);
+    if (m) return owner ? explainFrom(`Error(Contract, #${m[1]})`, errorOrigin([e]), owner, table) : explainError(`Error(Contract, #${m[1]})`, table);
   }
   return undefined;
 }
@@ -130,7 +150,7 @@ export async function prepareCall(contract: string, fn: string, args: xdr.ScVal[
     .setTimeout(TX_TIMEOUT_SEC)
     .build();
   const sim = await s.simulateTransaction(tx);
-  if (rpc.Api.isSimulationError(sim)) throw new Error(`simulation failed: ${explainError(sim.error, table)}`);
+  if (rpc.Api.isSimulationError(sim)) throw new Error(`simulation failed: ${explainFrom(sim.error, errorOrigin(sim.events), contract, table)}`);
   const prepared = rpc.assembleTransaction(tx, sim).build();
   const validUntil = Number(prepared.timeBounds?.maxTime ?? 0);
   return { prepared, auth: authTree(sim.result?.auth ?? []), minFee: sim.minResourceFee, validUntil };
@@ -171,9 +191,9 @@ export async function executeCall(
   const signedXdr = await sign(prepared.toXDR(), { networkPassphrase: NET.passphrase });
   if (submit) {
     const { hash } = await submit(signedXdr); // throws before anything is sent: caller can fall back
-    onSubmitted({ hash, validUntil });
+    onSubmitted({ hash, validUntil, contract });
     onStatus("submitted");
-    return waitForTx({ hash, validUntil }, onStatus, table);
+    return waitForTx({ hash, validUntil, contract }, onStatus, table);
   }
   const signed = TransactionBuilder.fromXDR(signedXdr, NET.passphrase);
   const s = server();
@@ -189,9 +209,9 @@ export async function executeCall(
     return { hash, status: "rejected", ledger: 0, explorer: NET.explorer + hash, error: `RPC refused the transaction (${sent!.status}); nothing changed on chain` };
   }
   // PENDING or DUPLICATE (already in the queue): both mean "wait for it".
-  onSubmitted({ hash, validUntil });
+  onSubmitted({ hash, validUntil, contract });
   onStatus("submitted");
-  return waitForTx({ hash, validUntil }, onStatus, table);
+  return waitForTx({ hash, validUntil, contract }, onStatus, table);
 }
 
 /** Poll until the tx lands, or until it is past its time bound (then it can never land: "expired"). */
@@ -207,7 +227,7 @@ export async function waitForTx(p: Pending, onStatus: (s: Status) => void = () =
     }
     if (r?.status === rpc.Api.GetTransactionStatus.FAILED) {
       onStatus("reverted");
-      return { hash: p.hash, status: "reverted", ledger: r.ledger, explorer, error: errorFromDiagnostics(r, table) ?? "transaction failed on chain", fee: feeFrom(r) };
+      return { hash: p.hash, status: "reverted", ledger: r.ledger, explorer, error: errorFromDiagnostics(r, table, p.contract) ?? "transaction failed on chain", fee: feeFrom(r) };
     }
     // NOT_FOUND: give the network ~30s of grace after maxTime before calling it expired.
     if (p.validUntil > 0 && Date.now() / 1000 > p.validUntil + 30) {

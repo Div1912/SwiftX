@@ -8,3 +8,4 @@ export * from "./discover";
 export * from "./policy";
 export * from "./history";
 export * from "./credit";
+export * from "./delegate";

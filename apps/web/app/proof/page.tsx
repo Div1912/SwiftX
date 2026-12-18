@@ -13,6 +13,7 @@ const SUCCESS: [string, string, string][] = [
   ["Passkey smart wallet (Testnet Experimental, Unaudited Passkey Kit)", "d825e7e804f8fc4bc66e8e36e210e2d607836da1308169a73920b620cd0354f0", "C-address with its own position"],
 ];
 // V2 credit flows. The first row was signed in the browser with Freighter; the others with a stellar-cli test key (scripts/credit-proof.ts).
+const DELEGATE_VAULT = "CDN4J6JAIT4MYBMBGFAJNXRHDIBTMTXPQBFSAJY6DIEJNVL6MBU354KE";
 const CREDIT_OK: [string, string, string][] = [
   ["Freighter in the browser: mixed payment on Pool A2 from the /app/pay screen, fee paid by the borrower", "585d7d583895e6691f942b8de69df095e6b42516edff7593964335e3caf05859", "5.0994472 USDC wallet cash + 1.9005528 borrowed = 7 to the recipient"],
   ["Mixed payment on Pool B2: wallet cash + borrow, one transaction", "ebebb71f2bc4fb26dcccc33c441402a7cb4f962113c28680fbf997bdd08eb7fd", "20 USDC cash + 20 borrowed = 40 to the recipient, router balance 0"],
@@ -23,6 +24,19 @@ const CREDIT_OK: [string, string, string][] = [
 const CREDIT_FAILED: [string, string, string][] = [
   ["Payment rejected after the borrow and transfer ran: debt cap", "12e097d2b9e0c7aa8a4f3a7051b9a09675d7b10f2bdc02bfbd1bd2f3e6ac2bfa", "Error #6 DebtTooHigh, balances and debt unchanged"],
   ["Payment rejected the same way: stress limit", "8f1e539c5aaf047dd90ed91bb1b2fee7c1aa4d8ec089980769a5028b4530027d", "Error #5 StressHf, balances and debt unchanged"],
+];
+// V3 delegated credit lines (DelegatedCreditVault on Pool B2, vault CDN4J6JAIT4MYBMBGFAJNXRHDIBTMTXPQBFSAJY6DIEJNVL6MBU354KE). Signed with a stellar-cli test key (scripts/delegate-proof.ts).
+const DELEGATE_OK: [string, string, string][] = [
+  ["Vault deployed on Pool B2 (sponsor owns the Blend position through the vault)", "cf2ad540233bb68167973a66537d82d41ef8559779fa6d16fbd93958ec1f5431", "218-line contract, no admin, no upgrade"],
+  ["P1: sponsor deposits XLM collateral into the vault", "63528fb1864d47c8bd1bb5e3720c4f5b152d6e3a44d01e6f159081cde571ca6a", "2000 XLM"],
+  ["P1: sponsor grants a capped USDC line", "0ac64669255800dd2b6a98d7bc1f9d80c6788496096c2421144ac6db3525a9bb", "50 USDC, 20% stress, HF floor 1.30"],
+  ["P2: delegate with 0 collateral, 0 USDC and no USDC trustline pays a merchant", "a2063adddc634cad64b3a6dfce499bdd509bf9869aa7be82b0aa9ead74638560", "20 USDC, one signature (the delegate's), sponsor signed nothing, merchant +20, vault idle USDC 0"],
+  ["P3: sponsor revokes the line", "9da92d848932fa0281ac5d34755e37bb3f2c36c7012bea8ad14b8da94c4b9b36", "effective on the next ledger"],
+  ["P4: sponsor repays vault debt (Cashflow Shield)", "8d48930a55eab390093b5ba4f7efea896d3db12bbee7fe26541a21538201836c", "15 USDC repaid, vault HF 6.61 to 26.43"],
+];
+const DELEGATE_FAILED: [string, string, string][] = [
+  ["Spend above the remaining limit of the line", "cbb136af5814bb9230311bbff975f80ae014443e75abf53c4de895797c52f27e", "Error #4 LimitExceeded, collateral, merchant, vault USDC and used amount unchanged"],
+  ["A spend that was valid until the sponsor revoked the line", "731ea1ded8a7de1cb6f5afd43dd0a971aa81aa2a896130bb56fdb50f7ada1fe1", "Error #2 LineRevoked, same checks"],
 ];
 const FAILED: [string, string, string][] = [
   ["Destination health factor below the user's minimum", "e095bd5a54d4e6a255ebae6e2ce6d47178fb3c1c02b7364a0059a89557a43e4a", "Error #7 HfTooLow"],
@@ -71,6 +85,11 @@ export default function Proof() {
         <Table title="Migrations that reverted on chain (as they should)" rows={FAILED} />
         <Table title="Pay, borrow and repay (CreditPayRouter) that succeeded" rows={CREDIT_OK} ok />
         <Table title="Payments that reverted on chain and rolled everything back" rows={CREDIT_FAILED} />
+        <Table title="Shared Credit (V3): delegated credit lines that succeeded" rows={DELEGATE_OK} ok />
+        <Table title="Shared Credit (V3): spends that reverted on chain" rows={DELEGATE_FAILED} />
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+          V3 vault <span className="mono">{DELEGATE_VAULT}</span>. The live demo line is revoked after the last revert and 20 of 50 USDC is used. The vault is one shared position: the sponsor carries the liquidation risk, the delegate pays the XLM network fee, and the Testnet reference oracle is the same Reflector adapter the pool uses.
+        </p>
         <section className="card">
           <div className="card-head"><h2>Controlled Testnet Simulation: oracle anomaly and rescue policy</h2></div>
           <p className="muted" style={{ margin: "0 0 10px" }}>
