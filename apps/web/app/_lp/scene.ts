@@ -162,11 +162,11 @@ export function initScene(root: HTMLElement, canvas: HTMLCanvasElement): Scene |
     updateEngrave(engraveProgress());
     const k = ease(travel), out = ease(leave), wide = innerWidth > 900;
     const vw = 2 * camera.position.z * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
-    const homeX = wide ? vw * 0.2 : 0, homeY = wide ? 0 : 1.9;
-    const x = homeX + Math.sin(k * Math.PI) * -0.6 + (wide ? k * vw * 0.035 : 0);
+    const homeX = wide ? vw * 0.215 : 0, homeY = wide ? 0 : 1.9;
+    const x = homeX + Math.sin(k * Math.PI) * -0.55 + (wide ? k * vw * 0.025 : 0);
     const y = homeY + Math.sin(t * 0.7) * 0.12 - Math.sin(k * Math.PI) * 0.5 + out * 7;
     coin.position.set(x, y, 0);
-    const s = (wide ? 2.3 : 1.6) * (1 + 0.025 * pulse); pulse *= 0.9; coin.scale.setScalar(s);
+    const s = (wide ? 3.05 : 1.75) * (1 + 0.025 * pulse); pulse *= 0.9; coin.scale.setScalar(s);
     const idleY = Math.sin(t * 0.35) * 0.35 + mx * 0.5;
     coin.rotation.set(-0.25 + my * 0.3 + Math.sin(t * 0.5) * 0.05 + Math.sin(k * Math.PI) * 0.6 + out * 2, idleY * (1 - k * 0.55) + k * Math.PI * 4 + flip.v + k * 0.42, Math.sin(k * Math.PI) * 0.25);
     shadow.position.set(x, y - s * 0.95, -1); (shadow.material as THREE.MeshBasicMaterial).opacity = (1 - out) * 0.9; shadow.scale.setScalar(1 - Math.sin(k * Math.PI) * 0.3);
