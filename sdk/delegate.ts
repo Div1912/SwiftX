@@ -1,11 +1,11 @@
 // V3 Delegated Credit Lines: read a sponsor's vault, quote a delegate's spend, build the six vault calls. Pure bigint, no floats.
 // The math is sdk/credit.ts (stressedCapacity, quotePay, quoteRepay): nothing is re-derived here.
-import { StrKey, nativeToScVal, type xdr } from "@stellar/stellar-sdk";
+import { Address, Operation, StrKey, hash, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import {
   DEFAULT_STRESS, quotePay, quoteRepay, readMarket, readRisk, tokenBalance,
   type Market, type PricedLine, type RepayInput, type RepayQuote, type Risk, type Stress,
 } from "./credit";
-import { addr, parseUnits, read, server } from "./positions";
+import { NET, addr, parseUnits, read, server } from "./positions";
 
 /** What the vault pins at deploy (get_config). */
 export interface VaultConfig {
@@ -169,3 +169,34 @@ export function parsePayLink(search: string): PayLink {
   if (label) out.label = label.replace(/[\u0000-\u001f<>]/g, "").slice(0, 40);
   return out;
 }
+
+// ---------- one vault per owner ----------
+/** Fixed salt: a wallet's vault address is always the same, so it can be found again on any device. */
+const VAULT_SALT = hash(Buffer.from("SWITCH credit vault v1"));
+/** The vault contract's constructor argument, a Soroban struct = ScMap with symbol keys in sorted order. */
+export function vaultConfigScVal(c: VaultConfig): xdr.ScVal {
+  const fields: [string, xdr.ScVal][] = [
+    ["coll_asset", new Address(c.coll_asset).toScVal()],
+    ["debt_asset", new Address(c.debt_asset).toScVal()],
+    ["max_deviation_bps", nativeToScVal(c.max_deviation_bps, { type: "i128" })],
+    ["max_oracle_age", nativeToScVal(c.max_oracle_age, { type: "u64" })],
+    ["pool", new Address(c.pool).toScVal()],
+    ["ref_oracle", new Address(c.ref_oracle).toScVal()],
+    ["sponsor", new Address(c.sponsor).toScVal()],
+    ["vault_min_stress_hf", nativeToScVal(c.vault_min_stress_hf, { type: "i128" })],
+  ];
+  return xdr.ScVal.scvMap(fields.map(([k, v]) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val: v })));
+}
+/** The address the owner's vault will have once deployed (computed, nothing is read from the network). */
+export function vaultAddressFor(owner: string): string {
+  const preimage = xdr.HashIdPreimage.envelopeTypeContractId(new xdr.HashIdPreimageContractId({
+    networkId: hash(Buffer.from(NET.passphrase)),
+    contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(new xdr.ContractIdPreimageFromAddress({ address: new Address(owner).toScAddress(), salt: VAULT_SALT })),
+  }));
+  return StrKey.encodeContract(hash(preimage.toXDR()));
+}
+/** Deploy a new instance of the pinned vault WASM for `owner`, with the same pool and limits as `template` but `owner` as sponsor. */
+export const deployVaultOp = (owner: string, wasmHash: string, template: VaultConfig): xdr.Operation =>
+  Operation.createCustomContract({ address: new Address(owner), wasmHash: Buffer.from(wasmHash, "hex"), salt: VAULT_SALT, constructorArgs: [vaultConfigScVal({ ...template, sponsor: owner })] });
+/** True when the owner's vault already exists on chain. */
+export const vaultExists = (vault: string): Promise<boolean> => read(vault, "get_config").then(() => true, () => false);

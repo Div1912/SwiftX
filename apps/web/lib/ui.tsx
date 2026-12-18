@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import type { xdr } from "@stellar/stellar-sdk";
 import { fmt } from "../../../sdk/positions";
-import { executeCall, type Receipt, type Status } from "../../../sdk/tx";
+import { executeCall, executeOp, type Receipt, type Status } from "../../../sdk/tx";
 import { freighterSigner } from "./wallet";
 import { addActivity, type ActivityItem } from "./app-context";
 
@@ -104,11 +104,11 @@ export interface TxState { status: Status | null; failAt: Status | null; err: st
 export function useTx(address: string, onConfirmed: () => void | Promise<void>) {
   const [s, setS] = useState<TxState>({ status: null, failAt: null, err: null, receipt: null });
   const running = s.status === "simulating" || s.status === "signing" || s.status === "submitted";
-  async function run(contract: string, fn: string, args: xdr.ScVal[], kind: ActivityItem["kind"], note: string, table?: Record<number, string>) {
+  async function go(exec: (onStatus: (st: Status) => void) => Promise<Receipt>, kind: ActivityItem["kind"], note: string) {
     let stage: Status = "simulating";
     setS({ status: "simulating", failAt: null, err: null, receipt: null });
     try {
-      const r = await executeCall(contract, fn, args, address, freighterSigner, (st) => { stage = st; setS((p) => ({ ...p, status: st })); }, undefined, undefined, table);
+      const r = await exec((st) => { stage = st; setS((p) => ({ ...p, status: st })); });
       if (r.status === "confirmed") {
         addActivity(address, { hash: r.hash, kind, at: Date.now(), note });
         setS({ status: "confirmed", failAt: null, err: null, receipt: r });
@@ -123,7 +123,10 @@ export function useTx(address: string, onConfirmed: () => void | Promise<void>) 
       return null;
     }
   }
-  return { ...s, running, run, reset: () => setS({ status: null, failAt: null, err: null, receipt: null }) };
+  const run = (contract: string, fn: string, args: xdr.ScVal[], kind: ActivityItem["kind"], note: string, table?: Record<number, string>) =>
+    go((on) => executeCall(contract, fn, args, address, freighterSigner, on, undefined, undefined, table), kind, note);
+  const runOp = (op: xdr.Operation, kind: ActivityItem["kind"], note: string) => go((on) => executeOp(op, address, freighterSigner, on), kind, note);
+  return { ...s, running, run, runOp, reset: () => setS({ status: null, failAt: null, err: null, receipt: null }) };
 }
 
 export function TxPanel({ tx, done }: { tx: TxState; done: string }) {

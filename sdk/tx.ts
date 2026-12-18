@@ -141,20 +141,24 @@ export function authTree(entries: xdr.SorobanAuthorizationEntry[]): string[] {
   return out;
 }
 
-/** Build + simulate any contract call. Returns the assembled tx (ready to sign) and the auth tree to show the user. */
-export async function prepareCall(contract: string, fn: string, args: xdr.ScVal[], sourceAccount: string, table?: Record<number, string>) {
+/** Build + simulate any operation (a contract call or a deploy). Returns the assembled tx (ready to sign) and the auth tree to show the user. */
+export async function prepareOp(op: xdr.Operation, sourceAccount: string, errorContract = "", table?: Record<number, string>) {
   const s = server();
   const source = await s.getAccount(sourceAccount);
   const tx = new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: NET.passphrase })
-    .addOperation(new Contract(contract).call(fn, ...args))
+    .addOperation(op)
     .setTimeout(TX_TIMEOUT_SEC)
     .build();
   const sim = await s.simulateTransaction(tx);
-  if (rpc.Api.isSimulationError(sim)) throw new Error(`simulation failed: ${explainFrom(sim.error, errorOrigin(sim.events), contract, table)}`);
+  if (rpc.Api.isSimulationError(sim)) throw new Error(`simulation failed: ${explainFrom(sim.error, errorOrigin(sim.events), errorContract, table)}`);
   const prepared = rpc.assembleTransaction(tx, sim).build();
   const validUntil = Number(prepared.timeBounds?.maxTime ?? 0);
   return { prepared, auth: authTree(sim.result?.auth ?? []), minFee: sim.minResourceFee, validUntil };
 }
+
+/** Build + simulate any contract call. */
+export const prepareCall = (contract: string, fn: string, args: xdr.ScVal[], sourceAccount: string, table?: Record<number, string>) =>
+  prepareOp(new Contract(contract).call(fn, ...args), sourceAccount, contract, table);
 
 /** Build + simulate a migration. */
 export const prepareMigrate = (router: string, intent: MigrationIntent) => prepareCall(router, "migrate", [intentToScVal(intent)], intent.borrower);
@@ -174,19 +178,24 @@ export async function executeMigrate(
 }
 
 /** Same flow for any call: simulate, sign, submit (RPC or a Submitter), wait for confirmation. */
-export async function executeCall(
-  contract: string,
-  fn: string,
-  args: xdr.ScVal[],
+export const executeCall = (
+  contract: string, fn: string, args: xdr.ScVal[], sourceAccount: string, sign: Signer,
+  onStatus: (s: Status) => void = () => {}, onSubmitted: (p: Pending) => void = () => {}, submit?: Submitter, table?: Record<number, string>,
+): Promise<Receipt> => executeOp(new Contract(contract).call(fn, ...args), sourceAccount, sign, onStatus, onSubmitted, submit, table, contract);
+
+/** The same flow for any single operation, such as deploying a contract. */
+export async function executeOp(
+  op: xdr.Operation,
   sourceAccount: string,
   sign: Signer,
   onStatus: (s: Status) => void = () => {},
   onSubmitted: (p: Pending) => void = () => {},
   submit?: Submitter,
   table?: Record<number, string>,
+  contract?: string,
 ): Promise<Receipt> {
   onStatus("simulating");
-  const { prepared, validUntil } = await prepareCall(contract, fn, args, sourceAccount, table);
+  const { prepared, validUntil } = await prepareOp(op, sourceAccount, contract ?? "", table);
   onStatus("signing");
   const signedXdr = await sign(prepared.toXDR(), { networkPassphrase: NET.passphrase });
   if (submit) {

@@ -4,7 +4,7 @@ import { StrKey } from "@stellar/stellar-sdk";
 import deploy from "../../../../cli/testnet.json";
 import { DEFAULT_STRESS, hasUsdcTrustline, repayEffect, USDC_CLASSIC } from "../../../../../sdk/credit";
 import {
-  DELEGATE_ERRORS, LINE_DEFAULT_LEDGERS, depositCall, effectiveLimit, grantCall, lineStatus, lineStress, parsePayLink, payLinkQuery, quoteDelegatedSpend,
+  DELEGATE_ERRORS, LINE_DEFAULT_LEDGERS, deployVaultOp, vaultAddressFor, vaultExists, depositCall, effectiveLimit, grantCall, lineStatus, lineStress, parsePayLink, payLinkQuery, quoteDelegatedSpend,
   quoteVaultRepay, readLine, readVaultState, remainingLimit, repayCall, revokeCall, spendCall, spendInput, vaultCapacity, withdrawCall,
   type Call, type VaultLine, type VaultState,
 } from "../../../../../sdk/delegate";
@@ -35,7 +35,10 @@ const STATUS_TEXT = { none: "No line", revoked: "Cancelled", expired: "Expired",
 
 export default function Cards() {
   const { address, balances, load } = useApp();
-  const [vaultId, setVaultId] = useState<string>(LIVE.vault);
+  const [picked, setVaultId] = useState<string | null>(null); // a vault chosen by hand or by a pay link
+  const mine = useMemo(() => (address ? vaultAddressFor(address) : ""), [address]);
+  const [mineState, setMineState] = useState<"checking" | "none" | "ready">("checking");
+  const vaultId = picked ?? (mineState === "ready" ? mine : mineState === "none" ? LIVE.vault : "");
   const [vaultInput, setVaultInput] = useState("");
   const [vs, setVs] = useState<VaultState | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -51,7 +54,17 @@ export default function Cards() {
     if (p.to || p.amount || p.label) { setLink({ to: p.to, amount: p.amount, label: p.label }); setView("delegate"); }
   }, []);
 
+  // Every wallet gets its own vault; its address is fixed, so we only need to check whether it was deployed yet.
   useEffect(() => {
+    if (!mine) return;
+    let live = true;
+    setMineState("checking");
+    vaultExists(mine).then((ok) => live && setMineState(ok ? "ready" : "none"));
+    return () => { live = false; };
+  }, [mine]);
+
+  useEffect(() => {
+    if (!vaultId) return;
     let live = true;
     setVs(null); setErr(null);
     readVaultState(vaultId).then((s) => live && setVs(s)).catch((e) => live && setErr(`Could not read this vault: ${(e as Error).message.split("\n")[0]}`));
@@ -60,6 +73,7 @@ export default function Cards() {
 
   const refresh = useCallback(async () => { setTick((t) => t + 1); await load(); }, [load]);
   const isSponsor = !!vs && vs.config.sponsor === address;
+  const noVault = mineState === "none" && (picked === null || picked === LIVE.vault);
   const [tab, setTab] = useState<number | null>(null);
   const shown = tab ?? (view === "delegate" ? 2 : view === "sponsor" ? 1 : isSponsor ? 1 : 0);
   const me = viewAs ?? address;
@@ -70,15 +84,16 @@ export default function Cards() {
       <PageHead title="Credit lines" sub="Share your borrowing power with a wallet you trust. They can spend up to a limit you set, and you stay in control." />
       <Pills tabs={["Overview", "Issue credit", "My credit line"]} tab={shown} onTab={setTab} />
       {err && <div className="alert alert-bad">{err}</div>}
-      {!vs && !err && (
+      {(!vs || mineState === "checking") && !err && (
         <section className="card"><div className="skel-box"><Skel h={18} w="35%" /><div className="stats"><Skel h={74} r={20} /><Skel h={74} r={20} /><Skel h={74} r={20} /></div><Skel h={14} w="70%" /></div></section>
       )}
-      {vs && shown === 0 && (
+      {vs && mineState !== "checking" && shown === 0 && (
         <>
+          <MyVault state={mineState} mine={mine} viewing={vaultId} vs={vs} address={address} onPick={(v) => { setViewAs(null); setVaultId(v); }} onCreated={() => { setVaultId(null); setMineState("ready"); setTick((x) => x + 1); }} />
           <div className="how3">
-            <div><b>1</b><span>Add collateral</span><p>The owner puts XLM into a shared vault. It backs a pool of USDC they can lend out.</p></div>
-            <div><b>2</b><span>Create a credit line</span><p>They pick a wallet, a USDC limit and an expiry. They can cancel the line at any time.</p></div>
-            <div><b>3</b><span>Spend within the limit</span><p>The spender pays someone in USDC with one signature. They hold no collateral and never risk the owner&apos;s funds above the limit.</p></div>
+            <div><b>1</b><span>Add collateral</span><p>You put XLM into your own vault. It backs the USDC you let others spend.</p></div>
+            <div><b>2</b><span>Create a credit line</span><p>Pick a wallet, a USDC limit and an end date. You can cancel the line at any time.</p></div>
+            <div><b>3</b><span>Spend within the limit</span><p>The spender pays someone in USDC with one signature. They hold no collateral and never go above the limit the vault owner set.</p></div>
           </div>
           <div className="actions" style={{ marginTop: 0 }}>
             <button className="btn btn-primary" onClick={() => setTab(1)}>I want to issue credit</button>
@@ -95,19 +110,53 @@ export default function Cards() {
           </section>
         </>
       )}
-      {vs && shown === 1 && (
+      {vs && mineState !== "checking" && shown === 1 && (
         <>
+          {noVault ? <MyVault state={mineState} mine={mine} viewing={vaultId} vs={vs} address={address} onPick={(v) => setVaultId(v)} onCreated={() => { setVaultId(null); setMineState("ready"); setTick((x) => x + 1); }} big /> : <>
+          {!isSponsor && mineState === "ready" && <div className="banner warn"><span className="banner-ico">!</span><div><b>You are looking at someone else&apos;s vault</b><p>You can only change your own vault.</p></div><button className="btn btn-primary btn-sm" onClick={() => setVaultId(null)}>Go to my vault</button></div>}
           <p className="role-note">You are the issuer. Add collateral, create credit lines and cancel them any time.</p>
           <Sponsor vs={vs} isSponsor={isSponsor} address={address} refresh={refresh} balances={balances} />
+          </>}
         </>
       )}
-      {vs && shown === 2 && (
+      {vs && mineState !== "checking" && shown === 2 && (
         <>
           <p className="role-note">Spend from the limit you were given. You do not need any collateral of your own.</p>
           <Delegate vs={vs} address={address} me={me} setViewAs={setViewAs} refresh={refresh} link={link} />
         </>
       )}
     </>
+  );
+}
+
+/** Every wallet owns one vault. This card shows it, lets you switch to the demo vault, or creates it. */
+function MyVault({ state, mine, viewing, vs, address, onPick, onCreated, big }: { state: "checking" | "none" | "ready"; mine: string; viewing: string; vs: VaultState; address: string; onPick: (v: string | null) => void; onCreated: () => void; big?: boolean }) {
+  const tx = useTx(address, async () => { onCreated(); });
+  if (state === "ready") {
+    const onMine = viewing === mine;
+    return (
+      <section className="card">
+        <div className="card-head"><h2>{onMine ? "Your vault" : "Demo vault"}</h2><span className="badge ok">{onMine ? "Yours" : "View only"}</span></div>
+        <p className="muted" style={{ margin: 0, fontSize: 14 }}>{onMine ? "This vault belongs to your wallet. Only you can add collateral and create lines in it." : "This is a demo vault owned by another wallet. You can look, but not change it."}</p>
+        <p className="mono" style={{ margin: "8px 0 0" }}>{viewing}</p>
+        <div className="actions"><button className="btn btn-sm" onClick={() => onPick(onMine ? LIVE.vault : null)}>{onMine ? "Look at the demo vault" : "Back to my vault"}</button></div>
+      </section>
+    );
+  }
+  return (
+    <section className={big ? "gate" : "card"} style={big ? { gap: 14 } : undefined}>
+      {big && <span className="lock-ico"><Icon name="credit" /></span>}
+      {big ? <h2>Create your own vault first</h2> : <div className="card-head"><h2>Create your vault</h2><span className="badge">Not created</span></div>}
+      <p className="muted" style={{ margin: 0, maxWidth: 560 }}>A vault is your own safe place on Testnet where your collateral sits and your credit lines live. You sign once to create it, it costs a small network fee, and only your wallet can control it. Then you add collateral and issue lines.</p>
+      <div className="actions" style={{ marginTop: 4 }}>
+        <button className="btn btn-primary" disabled={tx.running || state === "checking"} onClick={() => tx.runOp(deployVaultOp(address, deploy.delegate.wasmHash, vs.config), "open", "Created my credit vault")}>{tx.running ? "Working…" : "Create my vault"}</button>
+      </div>
+      <TxPanel tx={tx} done="Vault created" />
+      <Details title="Technical details">
+        <p className="mono">Your vault will be {mine}</p>
+        <p className="muted" style={{ fontSize: 13 }}>It is a new instance of the same (unaudited, Testnet only) vault contract the demo uses, with you as the only owner. The demo vault is untouched.</p>
+      </Details>
+    </section>
   );
 }
 
