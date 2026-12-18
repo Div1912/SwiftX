@@ -63,10 +63,10 @@ export default function Cards() {
 
   return (
     <>
-      <PageHead title="Shared Credit" sub="A sponsor locks collateral in a vault and gives a delegate a capped USDC line. The delegate pays with one signature and owns no collateral." />
+      <PageHead title="Credit lines" sub="The owner locks collateral in a vault and gives a spender a USDC credit line with a limit. The spender pays with one signature and holds no collateral." />
       <div className="seg" style={{ marginBottom: 16 }}>
-        <button className={shown === "sponsor" ? "on" : ""} onClick={() => setView("sponsor")}>Sponsor console</button>
-        <button className={shown === "delegate" ? "on" : ""} onClick={() => setView("delegate")}>Delegate card</button>
+        <button className={shown === "sponsor" ? "on" : ""} onClick={() => setView("sponsor")}>Owner view</button>
+        <button className={shown === "delegate" ? "on" : ""} onClick={() => setView("delegate")}>Spender view</button>
       </div>
       {err && <div className="alert alert-bad">{err}</div>}
       {!vs && !err && <div className="empty">Reading the vault on Testnet…</div>}
@@ -130,14 +130,14 @@ function Sponsor({ vs, isSponsor, address, refresh, balances }: { vs: VaultState
   const xlm = xlmText.trim() === "" ? 0n : parseUnits(xlmText, 7);
   const lim = parseUnits(limText, 7), days = Number(daysText), shock = Number(shockText), floor = parseUnits(floorText, 7);
   const problems: string[] = [];
-  if (!validAddr(dText.trim()) && dText.trim() !== "") problems.push("Delegate must be a Stellar address (G… or C…)");
+  if (!validAddr(dText.trim()) && dText.trim() !== "") problems.push("Spender must be a Stellar address (G… or C…)");
   if (lim === null || lim <= 0n) problems.push("Limit must be a USDC amount like 50");
   if (!Number.isInteger(days) || days < 1 || days > 90) problems.push("Valid for must be 1 to 90 days");
-  if (!Number.isInteger(shock) || shock < 1 || shock > 90) problems.push("Price drop must be 1 to 90 percent");
-  if (floor === null || floor < 1_1000000n) problems.push("Safety floor must be a number of at least 1.10");
+  if (!Number.isInteger(shock) || shock < 1 || shock > 90) problems.push("Price drop limit must be 1 to 90 percent");
+  if (floor === null || floor < 1_1000000n) problems.push("Minimum health factor must be a number of at least 1.10");
   const canIssue = isSponsor && dText.trim() !== "" && problems.length === 0 && !tx.running;
 
-  // Cashflow Shield on the vault's debt: bounded by the connected wallet's live USDC (the vault can be repaid by anyone).
+  // Smart repay on the vault's debt: bounded by the connected wallet's live USDC (the vault can be repaid by anyone).
   const target = parseUnits(targetText, 7);
   const spendable = balances?.usdc ?? 0n;
   const rq = target !== null && target > 1_0000100n ? quoteVaultRepay(vs, spendable, { targetHf: target }) : null;
@@ -163,12 +163,12 @@ function Sponsor({ vs, isSponsor, address, refresh, balances }: { vs: VaultState
           <div className="card-head"><h2>Issue a credit line</h2></div>
           <TextField label="Delegate wallet" value={dText} onChange={(v) => { setDText(v); tx.reset(); }} placeholder="G… or C… address that will spend" mono disabled={tx.running || !isSponsor} />
           <div className="grid2s">
-            <AmountField label="Spending limit" unit="USDC" value={limText} onChange={setLimText} disabled={tx.running || !isSponsor} hint="Total the delegate can borrow through this line." />
+            <AmountField label="Spending limit" unit="USDC" value={limText} onChange={setLimText} disabled={tx.running || !isSponsor} hint="Total the spender can borrow through this line." />
             <AmountField label="Valid for" unit="days" value={daysText} onChange={setDaysText} disabled={tx.running || !isSponsor} />
             <AmountField label="Stress price drop" unit="%" value={shockText} onChange={setShockText} disabled={tx.running || !isSponsor} />
             <AmountField label="Safety floor after drop" unit="HF" value={floorText} onChange={setFloorText} disabled={tx.running || !isSponsor} />
           </div>
-          <label className="consent"><input type="checkbox" checked={reset} onChange={(e) => setReset(e.target.checked)} /><span>Reset the used amount to zero (for an existing delegate)</span></label>
+          <label className="consent"><input type="checkbox" checked={reset} onChange={(e) => setReset(e.target.checked)} /><span>Reset the used amount to zero (for an existing spender)</span></label>
           {problems.map((p) => <div key={p} className="alert alert-bad">{p}</div>)}
           <button className="btn btn-accent wide" disabled={!canIssue} onClick={async () => {
             if (!lim || floor === null) return;
@@ -189,7 +189,7 @@ function Sponsor({ vs, isSponsor, address, refresh, balances }: { vs: VaultState
             </table>
           )}
           <div className="row" style={{ gap: 8, marginTop: 10 }}>
-            <input className="font-mono !text-[13px]" style={{ flex: 1 }} placeholder="Track a delegate wallet (G… or C…)" value={trackText} onChange={(e) => setTrackText(e.target.value)} />
+            <input className="font-mono !text-[13px]" style={{ flex: 1 }} placeholder="Track a spender wallet (G… or C…)" value={trackText} onChange={(e) => setTrackText(e.target.value)} />
             <button className="btn btn-sm" disabled={!validAddr(trackText.trim())} onClick={() => { track(vs.vault, trackText.trim()); setList(tracked(vs.vault)); setTrackText(""); }}>Track</button>
           </div>
         </section>
@@ -197,7 +197,7 @@ function Sponsor({ vs, isSponsor, address, refresh, balances }: { vs: VaultState
 
       <aside className="stack">
         <section className="card">
-          <div className="card-head"><h2>Cashflow Shield · repay the vault</h2></div>
+          <div className="card-head"><h2>Smart repay · repay the vault</h2></div>
           <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>Suggests how much of your wallet USDC to repay to reach a target health. Anyone can repay; you sign.</p>
           {!debtLine || debtLine.debt === 0n ? <div className="empty">The vault has no debt.</div> : (
             <>
@@ -294,15 +294,15 @@ function Delegate({ vs, address, me, setViewAs, refresh, link }: { vs: VaultStat
           {!own && <div className="alert alert-warn">Read-only view of {short(me)}. Connect that wallet to pay from it.</div>}
           {line === undefined ? <div className="empty">Reading your line…</div> : !line ? (
             <div className="empty-box">
-              <p>This wallet ({short(me)}) has no credit line on this vault. A sponsor issues one from the Sponsor console.</p>
-              {vs.vault === LIVE.vault && <button className="btn btn-sm" onClick={() => setViewAs(LIVE.demoDelegate)}>Look at the live demo delegate card</button>}
+              <p>This wallet ({short(me)}) has no credit line on this vault. A sponsor issues one from the Owner view.</p>
+              {vs.vault === LIVE.vault && <button className="btn btn-sm" onClick={() => setViewAs(LIVE.demoDelegate)}>Look at the live demo spender card</button>}
             </div>
           ) : (
             <>
               <div className="mini-l">You can spend now</div>
               <div className="stat" style={{ marginBottom: 10 }}><div className="v num" style={{ fontSize: 36 }}>{amt(spendable, 7, 2)} <span className="u">USDC</span></div>
                 <div className="sub">of {amt(line.limit, 7)} limit · {amt(line.spent, 7)} used · {amt(remainingLimit(line), 7)} left · expires ledger {line.expiry_ledger}</div></div>
-              {status !== "active" && <div className="alert alert-bad">{status === "revoked" ? "The sponsor revoked this line. You cannot spend from it." : "This line has expired."}</div>}
+              {status !== "active" && <div className="alert alert-bad">{status === "revoked" ? "The owner revoked this line. You cannot spend from it." : "This line has expired."}</div>}
               {!own && <button className="btn btn-ghost btn-sm" onClick={() => setViewAs(null)}>Back to my wallet</button>}
             </>
           )}
@@ -318,7 +318,7 @@ function Delegate({ vs, address, me, setViewAs, refresh, link }: { vs: VaultStat
             {blocks.map((b) => <div key={b.code} className="alert alert-bad">{b.text}</div>)}
             {problems.map((p) => <div key={p} className="alert alert-bad">{p}</div>)}
             <button className="btn btn-accent wide" disabled={!ready} onClick={pay}>{tx.running ? "Working…" : (amount ?? 0n) === 0n ? "Enter an amount" : "Pay with credit line"}</button>
-            <p className="muted" style={{ fontSize: 12.5 }}>One signature from you; the sponsor signs nothing. You pay the small network fee in XLM, so this wallet needs a funded account.</p>
+            <p className="muted" style={{ fontSize: 12.5 }}>One signature from you; the owner signs nothing. You pay the small network fee in XLM, so this wallet needs a funded account.</p>
             <TxPanel tx={tx} done="Payment confirmed" />
             <div className="mini-l" style={{ marginTop: 12 }}>Pay link</div>
             <div className="row" style={{ gap: 8 }}>

@@ -48,7 +48,7 @@ export default function Activity() {
           <div className="card-head"><h2>Switches</h2></div>
           {err && <div className="alert alert-warn">Could not read on-chain history: {err}</div>}
           {hist === null ? <div className="empty">{err ? "Nothing is listed until it can be confirmed on chain." : "Loading…"}</div>
-            : hist.length === 0 ? <div className="empty-box"><p>No switches for this wallet yet.</p><Link href="/app/switch" className="btn btn-primary btn-sm">Switch & Protect</Link></div> : (
+            : hist.length === 0 ? <div className="empty-box"><p>No pool moves for this wallet yet.</p><Link href="/app/switch" className="btn btn-primary btn-sm">Switch pool</Link></div> : (
             <ul className="hist">
               {hist.map((h) => (
                 <li key={h.hash}>
@@ -63,7 +63,7 @@ export default function Activity() {
             <div className="alert alert-warn">{unverified.length} transaction{unverified.length > 1 ? "s" : ""} sent from this browser could not be confirmed by the RPC (older than its window, or not a switch). Check on Explorer:{" "}
               {unverified.map((h) => <a key={h} className="mono" href={tx(h)} target="_blank" rel="noreferrer">{h.slice(0, 8)}… </a>)}</div>
           )}
-          <p className="muted" style={{ fontSize: 12, margin: "10px 0 0" }}>Only switches confirmed on chain: SWITCH router events, and transactions sent from here that the RPC reports as successful. The RPC keeps about 7 days.</p>
+          <p className="muted" style={{ fontSize: 12, margin: "10px 0 0" }}>Only pool moves confirmed on chain: SWITCH router events, and transactions sent from here that the RPC reports as successful. The RPC keeps about 7 days.</p>
         </section>
         <section className="card">
           <div className="card-head"><h2>Pay, borrow and repay</h2></div>

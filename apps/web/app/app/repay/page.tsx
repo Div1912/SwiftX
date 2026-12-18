@@ -68,7 +68,7 @@ export default function Repay() {
 
   return (
     <>
-      <PageHead title="Repay" sub="Cashflow Shield suggests how much USDC to repay to reach your target health, never touching cash you want to keep." />
+      <PageHead title="Repay" sub="Smart repay suggests how much USDC to repay to reach your target health, never touching cash you want to keep." />
       <div className="app-grid">
         <section className="card">
           <div className="card-head"><h2>Repay debt</h2></div>
@@ -79,7 +79,7 @@ export default function Repay() {
             <div className="empty-box"><p>No USDC debt on {poolLabel(pool)}. Nothing to repay.</p></div>
           ) : (
             <>
-              {stale && <div className="alert alert-warn">Oracle prices are missing or stale, so the suggestion is switched off. You can still repay a manual amount.</div>}
+              {stale && <div className="alert alert-warn">Price feed data is missing or outdated, so the suggestion is switched off. You can still repay a manual amount.</div>}
               <div className="grid2s">
                 <AmountField label="Target health factor" unit="HF" value={targetText} onChange={(v) => { setTargetText(v); setEdited(false); tx.reset(); }} />
                 <AmountField label="Keep this much USDC" unit="USDC" value={protectText} onChange={(v) => { setProtectText(v); setEdited(false); tx.reset(); }} />
@@ -123,7 +123,7 @@ export default function Repay() {
                 <Row k="Wallet USDC after" v={balances ? `${amt(balances.usdc - fx.repay, 7, 4)} USDC` : "–"} />
                 <Details title="Advanced details">
                   <p className="mono">Pool {pool}</p>
-                  <p className="muted" style={{ fontSize: 13 }}>A standard Blend Repay from your wallet. No new contract and no approval: you sign one transaction. Repay all adds a 0.1% buffer for interest; Blend refunds anything above what you owe. Estimates use the pool oracle; Blend enforces the final result on chain.</p>
+                  <p className="muted" style={{ fontSize: 13 }}>A standard Blend Repay from your wallet. No new contract and no approval: you sign one transaction. Repay all adds a 0.1% buffer for interest; Blend refunds anything above what you owe. Estimates use the pool price feed; Blend enforces the final result on chain.</p>
                 </Details>
               </>
             )}

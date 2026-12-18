@@ -6,7 +6,7 @@ import { checkRoute, quoteFromPosition, type Quote, type RouteCheck } from "../.
 import { DEFAULT_MIN_HF, executeMigrate, prepareMigrate, waitForTx, withGuards, type MigrationIntent, type Pending, type Receipt, type Status } from "../../../../../sdk/tx";
 import { freighterSigner, short } from "../../../lib/wallet";
 import { addActivity, useApp, type Snap } from "../../../lib/app-context";
-import { PageHead } from "../../../lib/ui";
+import { PageHead, Stepper } from "../../../lib/ui";
 import { worst } from "../../../../../sdk/guard";
 import { comparePools, discoverPools, type Candidate } from "../../../../../sdk/discover";
 import { pctText } from "../../../../../sdk/rates";
@@ -31,13 +31,13 @@ const labelAuth = (line: string) => {
 };
 const STEPS: Status[] = ["simulating", "signing", "submitted", "confirmed"];
 const LABEL: Record<Status, string> = {
-  simulating: "Simulating", signing: "Waiting for your signature", submitted: "Submitted to Testnet",
+  simulating: "Checking the transaction", signing: "Waiting for your wallet signature", submitted: "Sent to the network",
   confirmed: "Confirmed", reverted: "Reverted on chain", expired: "Expired: not included in time",
   rejected: "Not submitted",
 };
 const FAILED: Status[] = ["reverted", "expired", "rejected"];
 const RESULT: Record<string, string> = {
-  confirmed: "Migration confirmed", reverted: "Transaction reverted on chain: nothing moved",
+  confirmed: "Move confirmed", reverted: "Transaction reverted on chain: nothing moved",
   expired: "Transaction expired: it was never included, nothing moved", rejected: "Transaction was not accepted: nothing moved",
 };
 // A submitted tx survives a page reload: its hash is kept until it lands or expires.
@@ -58,6 +58,10 @@ export default function SwitchScreen() {
   const [runErr, setRunErr] = useState<string | null>(null);
   // before is null when resumed after a reload; after is null when the re-read failed (never faked from before).
   const [receipt, setReceipt] = useState<{ r: Receipt; before: Snap | null; after: Snap | null } | null>(null);
+  const [tab, setTab] = useState(0);
+  useEffect(() => { if (route && route.blockReasons.length === 0) setTab(2); }, [route]);
+  useEffect(() => { if (status) setTab(2); }, [status]);
+  useEffect(() => { if (receipt) setTab(3); }, [receipt]);
   const [minHfText, setMinHfText] = useState(fmt(DEFAULT_MIN_HF, 7).slice(0, -5));
   const [maxDebtText, setMaxDebtText] = useState("");
   const [dest, setDest] = useState<{ pool: string; router: string }>({ pool: POOL_B, router: deploy.router });
@@ -85,7 +89,7 @@ export default function SwitchScreen() {
     if (r.status !== "confirmed") { setFailAt(r.status === "rejected" ? "submitted" : "confirmed"); setRunErr(r.error ?? RESULT[r.status]); }
   }, [load]);
 
-  // Rescue policy: per-wallet, kept in this browser only.
+  // Auto-protect rules: per-wallet, kept in this browser only.
   useEffect(() => {
     if (!address) return;
     const p = loadPolicy(localStorage.getItem(`switch:policy:${address}`));
@@ -199,19 +203,21 @@ export default function SwitchScreen() {
 
   return (
     <>
-      <PageHead title="Switch & Protect" sub="Move your whole loan to a better pool in one transaction, or set a rescue policy that prepares it for you." />
-      <div className="app-grid">
-        <div className="stack">
+      <PageHead title="Switch pool" sub="Move your whole loan to a cheaper pool in one transaction. Compare pools, run a safety check, then sign once." />
+      <Stepper steps={["Choose pool", "Safety check", "Review and sign", "Receipt", "Auto-protect"]} tab={tab} onTab={setTab}
+        done={[!!q && !!route, !!route && route.blockReasons.length === 0, !!receipt && receipt.r.status === "confirmed", !!receipt, false]} />
           {radar && worst(radar.a) === "alert" && q && (
             <div className="alert alert-bad evac">
-              <span><b>PoolGuard: evacuation suggested.</b> Pool A shows risk ({radar.a.filter((x) => x.level === "alert").map((x) => x.label).join(", ")}). Check the route to move your loan to Pool B.</span>
-              <button className="btn btn-primary btn-sm" onClick={runChecks} disabled={!intent || checking || running}>Check route</button>
+              <span><b>Risk monitor:</b> Pool A shows risk ({radar.a.filter((x) => x.level === "alert").map((x) => x.label).join(", ")}). Run a safety check to move your loan to Pool B.</span>
+              <button className="btn btn-primary btn-sm" onClick={runChecks} disabled={!intent || checking || running}>Run safety check</button>
             </div>
           )}
+      <div className="wiz">
+        <div className={`pane ${tab === 0 ? "on" : ""}`}>
           {/* 1. Position */}
           <section className="card">
             <div className="card-head">
-              <h2><span className="step">1</span>Your position on Pool A</h2>
+              <h2>Your position on Pool A</h2>
               <button className="btn btn-ghost btn-sm" onClick={() => load(address)}>Refresh</button>
             </div>
             {loadErr && <div className="alert alert-bad">{loadErr}</div>}
@@ -234,11 +240,11 @@ export default function SwitchScreen() {
           {/* Compare destinations */}
           <section className="card">
             <div className="card-head">
-              <h2>Compare destination pools</h2>
+              <h2>Compare pools</h2>
               <button className="btn btn-ghost btn-sm" onClick={runCompare} disabled={!q || comparing || running}>{comparing ? "Comparing…" : cmp ? "Compare again" : "Find pools"}</button>
             </div>
             {cmpErr && <div className="alert alert-bad">{cmpErr}</div>}
-            {!cmp ? <div className="empty">Discovers Blend pools that list your pair and ranks them by net yearly savings after the migration cost.</div> : (
+            {!cmp ? <div className="empty">Finds Blend pools that list your assets and ranks them by yearly savings after fees.</div> : (
               <>
                 <p className="muted num" style={{ fontSize: 13, margin: "0 0 10px" }}>{cmp.found} pools found. You pay {pctText(cmp.sourceApy)} borrow APY on Pool A now.</p>
                 <table className="ba num cmp">
@@ -266,33 +272,35 @@ export default function SwitchScreen() {
             )}
           </section>
 
+        </div>
+        <div className={`pane ${tab === 1 ? "on" : ""}`}>
           {/* 2. Route check */}
           <section className="card">
             <div className="card-head">
-              <h2><span className={`step ${q ? "" : "off"}`}>2</span>Route check: Pool A → Pool B</h2>
+              <h2>Safety check: Pool A → Pool B</h2>
               <button className="btn btn-primary btn-sm" onClick={runChecks} disabled={!intent || checking || running}>
                 {checking ? "Checking…" : route ? "Check again" : "Run checks"}
               </button>
             </div>
             {q && (
               <div className="guards">
-                <label>Min health factor on B after
+                <label>Lowest health factor allowed on Pool B
                   <input className="num" value={minHfText} onChange={(e) => { setMinHfText(e.target.value); resetRoute(); }} />
                 </label>
-                <label>Max debt on B ({name(q.debtAsset)}), empty = R + what you owe there
+                <label>Highest debt allowed on Pool B ({name(q.debtAsset)}), empty = R + what you owe there
                   <input className="num" value={maxDebtText} placeholder={fmt(q.repay + existingDest + (q.repay + existingDest) / 1000n + 1000n, q.debtDecimals)} onChange={(e) => { setMaxDebtText(e.target.value); resetRoute(); }} />
                 </label>
               </div>
             )}
             {guardErr && <div className="alert alert-bad">{guardErr}</div>}
-            {!route && !checkErr && <div className="empty">Checks the destination pool before you sign: oracle prices, liquidity and your resulting health.</div>}
+            {!route && !checkErr && <div className="empty">Checks the new pool before you sign: price feed, available liquidity and your health factor afterwards.</div>}
             {checkErr && <div className="alert alert-bad">{checkErr}</div>}
             {route && q && (
               <>
                 <ul className="checks num">
                   {route.oracle.map((o) => (
                     <Check key={o.asset} ok={o.ageSec !== null && o.ageSec <= 1800n && o.price > 0n}
-                      label={`${name(o.asset)} price on Pool B oracle`} value={o.ageSec === null ? "missing" : `${fmt(o.price, 7)} · ${o.ageSec}s old`} />
+                      label={`${name(o.asset)} price feed on Pool B`} value={o.ageSec === null ? "missing" : `${fmt(o.price, 7)} · ${o.ageSec}s old`} />
                   ))}
                   <Check ok={route.available >= q.repay && route.utilAfter <= route.maxUtil} label="Pool B liquidity"
                     value={`${fmt(route.available, q.debtDecimals)} ${name(q.debtAsset)} free · util after ${pct(route.utilAfter)} (max ${pct(route.maxUtil)})`} />
@@ -305,10 +313,12 @@ export default function SwitchScreen() {
             )}
           </section>
 
+        </div>
+        <div className={`pane ${tab === 2 ? "on" : ""}`}>
           {/* 3. Review */}
           <section className="card">
-            <div className="card-head"><h2><span className={`step ${ready ? "" : "off"}`}>3</span>Review and consent</h2></div>
-            {!ready || !q || !intent ? <div className="empty">Run the route check first. Review appears when every check passes.</div> : (
+            <div className="card-head"><h2>Review and sign</h2></div>
+            {!ready || !q || !intent ? <div className="empty">Run the safety check first. Review appears when every check passes.</div> : (
               <>
                 <dl className="kv num">
                   <dt>From</dt><dd>Pool A <span className="mono">{POOL_A}</span></dd>
@@ -332,55 +342,17 @@ export default function SwitchScreen() {
               </>
             )}
           </section>
-        </div>
-
-        <aside className="stack">
-          {policy && (
-            <section className="card">
-              <div className="card-head"><h2>Rescue policy</h2>
-                <span className={`badge ${evalP?.triggered ? "" : "ok"}`}>{evalP?.triggered ? "Triggered" : "Watching"}</span></div>
-              <div className="guards one">
-                <label>Act when HF on Pool A is below<input className="num" value={policyText.triggerHf} onChange={(e) => setPolicyText({ ...policyText, triggerHf: e.target.value })} /></label>
-                <label>Require HF on destination of at least<input className="num" value={policyText.minHfAfter} onChange={(e) => setPolicyText({ ...policyText, minHfAfter: e.target.value })} /></label>
-                <label>Max borrow APY (%)<input className="num" value={policyText.maxApy} onChange={(e) => setPolicyText({ ...policyText, maxApy: e.target.value })} /></label>
-              </div>
-              <label className="consent" style={{ margin: "10px 0" }}><input type="checkbox" checked={policy.onRadarAlert} onChange={(e) => savePolicyForm({ onRadarAlert: e.target.checked })} /><span>Also act on PoolGuard alerts for Pool A</span></label>
-              {cmp && (
-                <div className="allowed">
-                  <div className="muted" style={{ fontSize: 12 }}>Allowed destinations (none ticked = any with a router)</div>
-                  {cmp.list.filter((c) => c.router).map((c) => (
-                    <label key={c.rates.pool} className="consent" style={{ margin: "4px 0" }}>
-                      <input type="checkbox" checked={policy.allowedPools.includes(c.rates.pool)}
-                        onChange={(e) => savePolicyForm({ allowedPools: e.target.checked ? [...policy.allowedPools, c.rates.pool] : policy.allowedPools.filter((x) => x !== c.rates.pool) })} />
-                      <span>{poolLabel(c.rates.pool)}</span>
-                    </label>
-                  ))}
-                </div>
-              )}
-              <button className="btn btn-ghost btn-sm" onClick={() => savePolicyForm()}>Save policy</button>
-              {evalP?.triggered && (
-                <div className="alert alert-warn">
-                  <b>Policy triggered:</b> {evalP.reasons.join(" · ")}.{" "}
-                  {!cmp ? <button className="btn btn-ghost btn-sm" onClick={runCompare} disabled={!q || comparing}>Find a destination</button>
-                    : evalP.pick ? <button className="btn btn-primary btn-sm" onClick={prepareRescue}>Prepare rescue to {poolLabel(evalP.pick.rates.pool)}</button>
-                    : <span>No destination meets your policy{evalP.rejected[0] ? ` (${poolLabel(evalP.rejected[0].pool)}: ${pretty(evalP.rejected[0].why)})` : ""}.</span>}
-                </div>
-              )}
-              {policyMsg && <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>{policyMsg}</p>}
-              <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>The policy only suggests and pre-fills. Nothing moves until you review and sign.</p>
-            </section>
-          )}
           {/* 4. Execute */}
           <section className="card">
-            <div className="card-head"><h2><span className={`step ${ready && consent ? "" : "off"}`}>4</span>Execute</h2></div>
+            <div className="card-head"><h2>Execute</h2></div>
             <label className="consent" style={{ margin: "0 0 12px" }}>
               <input type="checkbox" checked={sponsorOn && !!sponsor?.available} disabled={!sponsor?.available || running} onChange={(e) => setSponsorOn(e.target.checked)} />
-              <span><b>Sponsor Gas (Testnet Relayer)</b>{" "}
+              <span><b>Gas sponsored</b>{" "}
                 {sponsor?.available ? <>· the network fee is paid by {short(sponsor.sponsor!)} (cap {fmt(BigInt(sponsor.maxFeeStroops!), 7).replace(/0+$/, "")} XLM). You still sign the migration.</>
                   : <>· not available on this server. You pay the fee.</>}</span>
             </label>
             <button className="btn btn-accent" style={{ width: "100%" }} onClick={() => execute()} disabled={!ready || !consent || running}>
-              {running ? "Migrating…" : sponsorOn && sponsor?.available ? "Migrate with Freighter (fee-sponsored)" : "Migrate with Freighter"}
+              {running ? "Moving…" : sponsorOn && sponsor?.available ? "Move loan with Freighter (fee-sponsored)" : "Move loan with Freighter"}
             </button>
             {sponsorErr && (
               <div className="alert alert-warn">Sponsorship failed: {sponsorErr}. Nothing was sent.{" "}
@@ -402,9 +374,11 @@ export default function SwitchScreen() {
             {runErr && <div className="alert alert-bad">{runErr}</div>}
           </section>
 
+        </div>
+        <div className={`pane ${tab === 3 ? "on" : ""}`}>
           {/* 5. Receipt */}
           <section className="card">
-            <div className="card-head"><h2><span className={`step ${receipt ? "" : "off"}`}>5</span>Receipt</h2></div>
+            <div className="card-head"><h2>Receipt</h2></div>
             {!receipt ? <div className="empty">Appears after the transaction lands.</div> : (
               <>
                 <div className={`alert ${receipt.r.status === "confirmed" ? "alert-ok" : "alert-bad"}`} style={{ marginTop: 0 }}>
@@ -413,7 +387,7 @@ export default function SwitchScreen() {
                 <p className="mono" style={{ margin: "12px 0 4px" }}>{receipt.r.hash}</p>
                 {receipt.r.fee && (
                   <p style={{ margin: "6px 0", fontSize: 13 }}>
-                    {receipt.r.fee.sponsored && <span className="badge ok" style={{ marginRight: 6 }}>Fee-Sponsored</span>}
+                    {receipt.r.fee.sponsored && <span className="badge ok" style={{ marginRight: 6 }}>Fee covered</span>}
                     Fee payer <span className="mono">{short(receipt.r.fee.payer)}</span>{receipt.r.fee.payer === address ? " (you)" : ""} · charged {fmt(receipt.r.fee.charged, 7)} XLM
                   </p>
                 )}
@@ -437,8 +411,51 @@ export default function SwitchScreen() {
               </>
             )}
           </section>
+        </div>
+        <div className={`pane ${tab === 4 ? "on" : ""}`}>
+          {policy && (
+            <section className="card">
+              <div className="card-head"><h2>Auto-protect rules</h2>
+                <span className={`badge ${evalP?.triggered ? "" : "ok"}`}>{evalP?.triggered ? "Triggered" : "Watching"}</span></div>
+              <div className="guards one">
+                <label>Act when health factor on Pool A is below<input className="num" value={policyText.triggerHf} onChange={(e) => setPolicyText({ ...policyText, triggerHf: e.target.value })} /></label>
+                <label>Require health factor on the new pool of at least<input className="num" value={policyText.minHfAfter} onChange={(e) => setPolicyText({ ...policyText, minHfAfter: e.target.value })} /></label>
+                <label>Max borrow APY (%)<input className="num" value={policyText.maxApy} onChange={(e) => setPolicyText({ ...policyText, maxApy: e.target.value })} /></label>
+              </div>
+              <label className="consent" style={{ margin: "10px 0" }}><input type="checkbox" checked={policy.onRadarAlert} onChange={(e) => savePolicyForm({ onRadarAlert: e.target.checked })} /><span>Also act on risk monitor alerts for Pool A</span></label>
+              {cmp && (
+                <div className="allowed">
+                  <div className="muted" style={{ fontSize: 12 }}>Allowed pools (none ticked = any supported pool)</div>
+                  {cmp.list.filter((c) => c.router).map((c) => (
+                    <label key={c.rates.pool} className="consent" style={{ margin: "4px 0" }}>
+                      <input type="checkbox" checked={policy.allowedPools.includes(c.rates.pool)}
+                        onChange={(e) => savePolicyForm({ allowedPools: e.target.checked ? [...policy.allowedPools, c.rates.pool] : policy.allowedPools.filter((x) => x !== c.rates.pool) })} />
+                      <span>{poolLabel(c.rates.pool)}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+              <button className="btn btn-ghost btn-sm" onClick={() => savePolicyForm()}>Save rules</button>
+              {evalP?.triggered && (
+                <div className="alert alert-warn">
+                  <b>Rules triggered:</b> {evalP.reasons.join(" · ")}.{" "}
+                  {!cmp ? <button className="btn btn-ghost btn-sm" onClick={runCompare} disabled={!q || comparing}>Find a pool</button>
+                    : evalP.pick ? <button className="btn btn-primary btn-sm" onClick={prepareRescue}>Prepare move to {poolLabel(evalP.pick.rates.pool)}</button>
+                    : <span>No pool meets your rules{evalP.rejected[0] ? ` (${poolLabel(evalP.rejected[0].pool)}: ${pretty(evalP.rejected[0].why)})` : ""}.</span>}
+                </div>
+              )}
+              {policyMsg && <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>{policyMsg}</p>}
+              <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>These rules only suggest and pre-fill. Nothing moves until you review and sign.</p>
+            </section>
+          )}
+        </div>
           <p className="muted" style={{ fontSize: 12, margin: 0 }}>Network: Stellar Testnet · RPC {NET.rpcUrl.replace("https://", "")}</p>
-        </aside>
+        {tab < 4 && (
+          <div className="wiz-nav">
+            <button className="btn btn-ghost" onClick={() => setTab(Math.max(0, tab - 1))} disabled={tab === 0}>Back</button>
+            <button className="btn btn-primary" onClick={() => setTab(Math.min(3, tab + 1))} disabled={tab === 3}>{tab === 0 ? "Next: safety check" : tab === 1 ? "Next: review and sign" : "Next: receipt"}</button>
+          </div>
+        )}
       </div>
     </>
   );

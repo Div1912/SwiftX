@@ -116,7 +116,7 @@ export default function Pay() {
                 <Details title="Advanced details">
                   {credit && <p className="mono">Router {ROUTERS[letter(pool)]}</p>}
                   <p className="mono">Pool {pool}</p>
-                  <p className="muted text-[13px]">{credit ? "One transaction, one signature: Blend Borrow to your wallet, then your wallet pays the recipient. The router never holds funds and needs no approval. The contract re-checks fresh prices, your debt cap and the stress limit, and reverts everything if any fails." : "A plain USDC transfer from your wallet."}</p>
+                  <p className="muted text-[13px]">{credit ? "One transaction, one signature: Blend Borrow to your wallet, then your wallet pays the recipient. The router never holds funds and needs no approval. The contract re-checks fresh prices, your debt cap and the price-drop limit, and reverts everything if any fails." : "A plain USDC transfer from your wallet."}</p>
                 </Details>
               </>
             )}

@@ -18,13 +18,14 @@ export const hfText = (v: bigint | null, places = 2) => (v === null ? "No debt" 
 
 export type Tier = "none" | "bad" | "warn" | "ok";
 export const hfTier = (v: bigint | null): Tier => (v === null ? "none" : v < 1_1000000n ? "bad" : v < 1_3000000n ? "warn" : "ok");
-const TIER_LABEL: Record<Tier, string> = { none: "No debt", bad: "At risk", warn: "Watch", ok: "Healthy" };
+const TIER_LABEL: Record<Tier, string> = { none: "No debt", bad: "Liquidation risk", warn: "Watch", ok: "Healthy" };
 
 export function HfBadge({ hf, big }: { hf: bigint | null; big?: boolean }) {
   const t = hfTier(hf);
   const pos = hf === null ? 100 : Math.max(2, Math.min(100, Number(((hf - 1_0000000n) * 100n) / 1_0000000n)));
   return (
     <div className={`hf ${t} ${big ? "big" : ""}`}>
+      <div className="hf-cap">Health factor</div>
       <div className="hf-top"><span className="hf-num num">{hfText(hf)}</span><span className="hf-tag">{TIER_LABEL[t]}</span></div>
       <div className="hf-bar"><i style={{ width: `${pos}%` }} /></div>
     </div>
@@ -137,3 +138,19 @@ export function TxPanel({ tx, done }: { tx: TxState; done: string }) {
 
 /** Parses a user amount; "" and bad input give null. */
 export { parseUnits } from "../../../sdk/positions";
+
+
+export const Skel = ({ w = "100%", h = 18, r = 10 }: { w?: string | number; h?: number; r?: number }) => <span className="skel" style={{ width: w, height: h, borderRadius: r }} />;
+
+/** Step bar for multi-step screens. `done[i]` shows a tick; every step is clickable so nothing is locked. */
+export function Stepper({ steps, tab, onTab, done }: { steps: string[]; tab: number; onTab: (i: number) => void; done: boolean[] }) {
+  return (
+    <ol className="stepper">
+      {steps.map((s, i) => (
+        <li key={s} className={`${i === tab ? "on" : ""} ${done[i] ? "done" : ""}`}>
+          <button type="button" onClick={() => onTab(i)}><span className="n">{done[i] && i !== tab ? "✓" : i + 1}</span>{s}</button>
+        </li>
+      ))}
+    </ol>
+  );
+}

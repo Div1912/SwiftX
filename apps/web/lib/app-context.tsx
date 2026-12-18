@@ -91,7 +91,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     fetch("/api/sponsor").then((r) => r.json()).then(setSponsor).catch(() => setSponsor({ available: false }));
   }, []);
 
-  if (!address) return <main className="center"><p className="muted">Checking wallet…</p></main>;
+  if (!address) return <main className="splash"><span className="brand-mark pulse" /><div className="splash-bar"><i /></div><p>Connecting to your wallet…</p></main>;
   return <C.Provider value={{ address, snap, risk, balances, loadErr, load, radar, sponsor }}>{children}</C.Provider>;
 }
 
