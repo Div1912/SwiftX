@@ -461,3 +461,20 @@ html.lp-on body { color: #14121c; }
 .l-merch { bottom: auto; top: -26px; right: -14px; }
 .l-v3-stage { margin-top: 18px; }
 @media (max-width: 900px) { .l-merch { top: -26px; bottom: auto; } }
+
+/* ---------- realistic delegate card ---------- */
+.l-vc3d { perspective: 1400px; transform-style: preserve-3d; transition: transform 0.2s linear; transform: rotateY(-16deg) rotateX(8deg); }
+.l-vc { --sx: -60%; aspect-ratio: 1.586; padding: 26px 30px; border-radius: 26px; background: linear-gradient(135deg, #1f1a52 0%, #4a3fc0 34%, #7f72ee 52%, #3b3293 78%, #1b1748 100%); box-shadow: 0 50px 90px rgba(35, 28, 110, 0.45), 0 12px 24px rgba(35, 28, 110, 0.3), inset 0 0 0 1.5px rgba(255, 255, 255, 0.28), inset 0 2px 1px rgba(255, 255, 255, 0.35); }
+.l-vc::before { background: repeating-radial-gradient(circle at 20% 130%, rgba(255, 255, 255, 0.07) 0 1px, transparent 1px 7px), repeating-radial-gradient(circle at 90% -30%, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 9px); }
+.l-vc .sheen { position: absolute; inset: 0; background: linear-gradient(112deg, transparent 32%, rgba(255, 255, 255, 0.34) 46%, rgba(255, 255, 255, 0.05) 54%, transparent 66%); background-size: 260% 100%; background-position: var(--sx) 0; mix-blend-mode: soft-light; pointer-events: none; z-index: 2; }
+.l-vc .holo { position: absolute; right: 30px; bottom: 74px; width: 46px; height: 34px; border-radius: 9px; background: conic-gradient(from 200deg, #f9a8d4, #a5b4fc, #86efac, #fde68a, #f9a8d4); opacity: 0.75; filter: saturate(1.2); mix-blend-mode: screen; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4); }
+.l-vc .brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; letter-spacing: 0.14em; font-size: 14px; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35); }
+.l-vc .mid { display: flex; align-items: center; justify-content: space-between; margin: 22px 0 0; position: relative; }
+.l-vc .emv { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3)); }
+.l-vc .sp { margin-top: auto; }
+.l-vc .sp b { font-size: 56px; font-weight: 500; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35), 0 -1px 0 rgba(0, 0, 0, 0.45), 0 4px 10px rgba(0, 0, 0, 0.25); }
+.l-vc .bar { height: 5px; margin: 10px 0 12px; }
+.l-vc .ft { display: flex; justify-content: space-between; align-items: flex-end; font-size: 10.5px; line-height: 1.5; letter-spacing: 0.1em; opacity: 0.85; position: relative; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35); }
+.l-vc .ft span:last-child { text-align: right; }
+.l-vc.rev .holo { opacity: 0.25; }
+.l-merch { top: -48px; right: -8px; }

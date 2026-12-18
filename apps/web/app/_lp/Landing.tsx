@@ -19,10 +19,10 @@ const PROOFS: [string, string, string][] = [
 ];
 
 const V3: [string, string, string, boolean][] = [
-  ["Line granted · 50 USDC limit", "0ac64669255800dd2b6a98d7bc1f9d80c6788496096c2421144ac6db3525a9bb", "", false],
-  ["Delegate spent 20 USDC, one signature", "a2063adddc634cad64b3a6dfce499bdd509bf9869aa7be82b0aa9ead74638560", "", false],
-  ["Over the limit, rejected · LimitExceeded #4", "cbb136af5814bb9230311bbff975f80ae014443e75abf53c4de895797c52f27e", "", true],
-  ["After revoke, rejected · LineRevoked #2", "731ea1ded8a7de1cb6f5afd43dd0a971aa81aa2a896130bb56fdb50f7ada1fe1", "", true],
+  ["Granted · 50 USDC", "0ac64669255800dd2b6a98d7bc1f9d80c6788496096c2421144ac6db3525a9bb", "", false],
+  ["Spent 20 USDC", "a2063adddc634cad64b3a6dfce499bdd509bf9869aa7be82b0aa9ead74638560", "", false],
+  ["Over limit · rejected #4", "cbb136af5814bb9230311bbff975f80ae014443e75abf53c4de895797c52f27e", "", true],
+  ["Revoked · rejected #2", "731ea1ded8a7de1cb6f5afd43dd0a971aa81aa2a896130bb56fdb50f7ada1fe1", "", true],
 ];
 const Arrow = () => (<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M4 9h10M10 5l4 4-4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>);
 const Mark = () => (<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#14121C" /><path d="M6 9.2h9.2M13 6.6l2.8 2.6-2.8 2.6M18 14.8H8.8M11 12.2l-2.8 2.6 2.8 2.6" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" fill="none" /></svg>);
@@ -202,15 +202,16 @@ export default function Landing() {
         const w2 = (x: number, a: number, b: number) => Math.min(1, Math.max(0, (x - a) / (b - a)));
         const render = (p: number) => {
           const sg = w2(p, 0.27, 0.44), used = 20 * sg * sg * (3 - 2 * sg);
-          one("#l-vsp").textContent = (50 - used).toFixed(2); one("#l-vused").textContent = used.toFixed(2) + " used";
+          one("#l-vsp").textContent = (50 - used).toFixed(2); one("#l-vused").textContent = used.toFixed(2) + " USED";
           one<HTMLElement>("#l-vbar").style.width = (used / 50) * 100 + "%"; one("#l-vm").textContent = "+" + used.toFixed(2) + " USDC";
           const tp = w2(p, 0.27, 0.42); tok.style.opacity = tp > 0 && tp < 1 ? "1" : "0"; tok.style.left = 52 + tp * 40 + "%"; tok.style.top = 38 - tp * 40 + Math.sin(tp * Math.PI) * -10 + "%";
           const cin = w2(p, 0, 0.1), rej = p > 0.52 && p < 0.7, shake = rej ? Math.sin(p * 260) * 9 * (1 - w2(p, 0.54, 0.68)) : 0, rev = p > 0.8;
-          card.style.opacity = String(cin); card.style.transform = `translateX(${shake}px) translateY(${(1 - cin) * 40}px) rotate(${-3 + cin * 3 - (rej ? shake * 0.15 : 0)}deg)`;
+          card.style.opacity = String(cin); card.style.transform = `translateX(${shake}px) translateY(${(1 - cin) * 40}px)`;
+          const wrap3 = card.parentElement!; wrap3.style.transform = `rotateY(${-16 + p * 32}deg) rotateX(${8 - Math.sin(p * Math.PI) * 6}deg)`; card.style.setProperty("--sx", String(-60 + p * 220) + "%");
           card.classList.toggle("rev", rev); card.classList.toggle("bad", rej);
           one("#l-vpill").textContent = rev ? "Revoked" : rej ? "Rejected" : "Active";
           ban.className = "l-vban l-mono" + (rej || rev ? " bad on" : p > 0.42 && p < 0.52 ? " ok on" : "");
-          ban.textContent = rev ? "Rejected · LineRevoked (#2)" : rej ? "Rejected · 40 USDC is more than the 30 left · LimitExceeded (#4)" : p > 0.42 && p < 0.52 ? "Paid · 20 USDC, one signature" : "";
+          ban.textContent = rev ? "Rejected · LineRevoked (#2)" : rej ? "Rejected · over the limit (#4)" : p > 0.42 && p < 0.52 ? "Paid · 20 USDC" : "";
           [0.07, 0.45, 0.6, 0.87].forEach((s, i) => logs[i].classList.toggle("on", p > s));
           const idx = p < 0.25 ? 0 : p < 0.5 ? 1 : p < 0.75 ? 2 : 3; stp.forEach((x, i) => x.classList.toggle("on", i === idx));
           const a = w2(p, 0.18, 0.3), b = w2(p, 0.43, 0.55), c = w2(p, 0.68, 0.8);
@@ -389,35 +390,35 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="l-pre" id="l-vault">
-        <div className="l-pre-card l-grain">
-          <div className="l-lyr e3" /><div className="l-lyr s1" /><div className="l-lyr s2" />
-          <div className="l-pre-copy">
-            <div className="l-eyebrow l-mono">Know before you move</div>
-            <h2 className="l-h2 l-rv">See the move<br /><span className="l-soft">before you sign it.</span></h2>
-            <p>SWITCH reads your position on the source pool, checks the destination&apos;s oracle, liquidity and health factor, and shows the exact amounts you will sign. Estimates are labelled as estimates, and the contract re-checks everything when it runs.</p>
-            <div className="l-pre-steps l-mono"><span className="on"><i />Route check</span><span><i />Health</span><span><i />Signature</span></div>
+
+      <section className="l-v3" id="l-shared">
+        <div className="l-v3-card l-grain">
+          <div className="l-lyr e2" /><div className="l-lyr s0" /><div className="l-lyr s1" /><div className="l-lyr s3" />
+          <div className="l-v3-copy">
+            <div className="l-eyebrow l-mono">Shared credit</div>
+            <h2 className="l-h2 l-rv">Share your credit.<br /><span className="l-soft">Keep the limit.</span></h2>
+            <p>A capped, expiring credit line. One signature to spend. Revoke it any time.</p>
+            <ol className="l-v3-steps"><li className="on"><b>1</b>Grant</li><li><b>2</b>Spend</li><li><b>3</b>Limit holds</li><li><b>4</b>Revoke</li></ol>
           </div>
-          <div className="l-pre-dev" id="l-preDev">
-            <div className="l-pre-h l-mono"><span>Pre-flight</span><span id="l-preState">Checking…</span></div>
-            <div className="l-pre-rows">
-              <div className="l-pr"><i className="sp" /><b>Destination oracle</b><span>fresh · age under 30 min</span></div>
-              <div className="l-pr"><i className="sp" /><b>Liquidity for the new debt</b><span>enough</span></div>
-              <div className="l-pr"><i className="sp" /><b>Health after the move</b><span>≥ your minimum</span></div>
-              <div className="l-pr"><i className="sp" /><b>Source debt afterwards</b><span>0</span></div>
-            </div>
-            <div className="l-gauge">
-              <svg viewBox="0 0 200 118" aria-hidden="true">
-                <path d="M20 100 A80 80 0 0 1 180 100" className="bg" pathLength="1" />
-                <path d="M20 100 A80 80 0 0 1 180 100" className="fg" id="l-gArc" pathLength="1" />
-                <line x1="72.3" y1="37.9" x2="62.6" y2="15.9" className="tick" />
-                <text x="52" y="12" className="tl">min 1.10</text>
-              </svg>
-              <div className="gv"><b id="l-hf">1.62</b><span className="l-mono">health factor · estimate</span></div>
-            </div>
-            <div className="l-sign" id="l-sign">
-              <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" className="r0" /><circle cx="20" cy="20" r="16" className="r1" id="l-sRing" pathLength="1" /></svg>
-              <span id="l-sLabel">Sign with Freighter</span>
+          <div className="l-v3-stage">
+            <div className="l-vc3d"><div className="l-vc" id="l-vc">
+              <div className="sheen" aria-hidden="true" />
+              <div className="holo" aria-hidden="true" />
+              <div className="tp"><span className="brand"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 9h10M12.5 6l3 3-3 3M19 15H9M11.5 12l-3 3 3 3" /></svg>SWITCH</span><span className="l-vpill l-mono" id="l-vpill">Active</span></div>
+              <div className="mid"><svg className="emv" width="58" height="44" viewBox="0 0 58 44" aria-hidden="true"><defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f6e7b4" /><stop offset="0.5" stopColor="#d9b866" /><stop offset="1" stopColor="#a8873a" /></linearGradient></defs><rect x="1" y="1" width="56" height="42" rx="8" fill="url(#gold)" stroke="rgba(0,0,0,.25)" /><path d="M1 15h16M1 29h16M41 15h16M41 29h16M17 1v42M41 1v42M17 15h24M17 29h24" stroke="rgba(0,0,0,.28)" strokeWidth="1" fill="none" /></svg>
+                <svg className="nfc" width="26" height="30" viewBox="0 0 26 30" fill="none" stroke="rgba(255,255,255,.8)" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 8c3 4 3 10 0 14M10 5c5 6 5 14 0 20M16 2c7 8 7 18 0 26" /></svg></div>
+              <div className="sp"><b><i id="l-vsp">50.00</i><small>USDC</small></b></div>
+              <div className="bar"><i id="l-vbar" /></div>
+              <div className="ft l-mono"><span>DELEGATE<br />GD7N…3SYJ</span><span id="l-vused">0.00 USED</span><span>LIMIT 50<br />VALID 24H</span></div>
+              <div className="lock" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="9" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg></div>
+            </div></div>
+            <i className="l-vtok" id="l-vtok" />
+            <div className="l-merch"><span className="l-mono">Merchant</span><b id="l-vm">+0.00 USDC</b></div>
+            <div className="l-vban l-mono" id="l-vban" />
+            <div className="l-vlog" id="l-vlog">
+              {V3.map(([what, hash, , bad]) => (
+                <a className={bad ? "r bad" : "r"} key={hash} href={EXPLORER + hash} target="_blank" rel="noreferrer"><i />{what}<span>{hash.slice(0, 8)}… ↗</span></a>
+              ))}
             </div>
           </div>
         </div>
@@ -496,32 +497,36 @@ export default function Landing() {
         </div>
       </div></section>
 
-      <section className="l-v3" id="l-shared">
-        <div className="l-v3-card l-grain">
-          <div className="l-lyr e2" /><div className="l-lyr s0" /><div className="l-lyr s1" /><div className="l-lyr s3" />
-          <div className="l-v3-copy">
-            <div className="l-eyebrow l-mono">Shared credit · V3</div>
-            <h2 className="l-h2 l-rv">Share your credit.<br /><span className="l-soft">Keep the limit.</span></h2>
-            <p>Lock collateral in a vault once, then hand someone a capped, expiring credit line. They can spend up to the limit with one signature, with no collateral, no USDC and not even a trustline of their own. You can revoke it any time.</p>
-            <ol className="l-v3-steps"><li className="on"><b>1</b>Grant a line</li><li><b>2</b>Delegate spends</li><li><b>3</b>The limit holds</li><li><b>4</b>Revoke any time</li></ol>
+
+      <section className="l-pre" id="l-vault">
+        <div className="l-pre-card l-grain">
+          <div className="l-lyr e3" /><div className="l-lyr s1" /><div className="l-lyr s2" />
+          <div className="l-pre-copy">
+            <div className="l-eyebrow l-mono">Know before you move</div>
+            <h2 className="l-h2 l-rv">See the move<br /><span className="l-soft">before you sign it.</span></h2>
+            <p>SWITCH reads your position on the source pool, checks the destination&apos;s oracle, liquidity and health factor, and shows the exact amounts you will sign. Estimates are labelled as estimates, and the contract re-checks everything when it runs.</p>
+            <div className="l-pre-steps l-mono"><span className="on"><i />Route check</span><span><i />Health</span><span><i />Signature</span></div>
           </div>
-          <div className="l-v3-stage">
-            <div className="l-vc" id="l-vc">
-              <div className="tp"><span className="l-mono">SWITCH · credit line</span><span className="l-vpill l-mono" id="l-vpill">Active</span></div>
-              <div className="chip" aria-hidden="true" />
-              <div className="who l-mono">Delegate GD7N…3SYJ</div>
-              <div className="sp"><span className="l-mono">Spendable</span><b><i id="l-vsp">50.00</i><small>USDC</small></b></div>
-              <div className="bar"><i id="l-vbar" /></div>
-              <div className="lim l-mono"><span id="l-vused">0.00 used</span><span>limit 50.00 · expires in 24 h</span></div>
-              <div className="lock" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="9" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg></div>
+          <div className="l-pre-dev" id="l-preDev">
+            <div className="l-pre-h l-mono"><span>Pre-flight</span><span id="l-preState">Checking…</span></div>
+            <div className="l-pre-rows">
+              <div className="l-pr"><i className="sp" /><b>Destination oracle</b><span>fresh · age under 30 min</span></div>
+              <div className="l-pr"><i className="sp" /><b>Liquidity for the new debt</b><span>enough</span></div>
+              <div className="l-pr"><i className="sp" /><b>Health after the move</b><span>≥ your minimum</span></div>
+              <div className="l-pr"><i className="sp" /><b>Source debt afterwards</b><span>0</span></div>
             </div>
-            <i className="l-vtok" id="l-vtok" />
-            <div className="l-merch"><span className="l-mono">Merchant</span><b id="l-vm">+0.00 USDC</b></div>
-            <div className="l-vban l-mono" id="l-vban" />
-            <div className="l-vlog" id="l-vlog">
-              {V3.map(([what, hash, , bad]) => (
-                <a className={bad ? "r bad" : "r"} key={hash} href={EXPLORER + hash} target="_blank" rel="noreferrer"><i />{what}<span>{hash.slice(0, 8)}… ↗</span></a>
-              ))}
+            <div className="l-gauge">
+              <svg viewBox="0 0 200 118" aria-hidden="true">
+                <path d="M20 100 A80 80 0 0 1 180 100" className="bg" pathLength="1" />
+                <path d="M20 100 A80 80 0 0 1 180 100" className="fg" id="l-gArc" pathLength="1" />
+                <line x1="72.3" y1="37.9" x2="62.6" y2="15.9" className="tick" />
+                <text x="52" y="12" className="tl">min 1.10</text>
+              </svg>
+              <div className="gv"><b id="l-hf">1.62</b><span className="l-mono">health factor · estimate</span></div>
+            </div>
+            <div className="l-sign" id="l-sign">
+              <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" className="r0" /><circle cx="20" cy="20" r="16" className="r1" id="l-sRing" pathLength="1" /></svg>
+              <span id="l-sLabel">Sign with Freighter</span>
             </div>
           </div>
         </div>
