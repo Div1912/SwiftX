@@ -355,3 +355,13 @@ html.lp-on body { color: #14121c; }
 .l-cap { top: 13.5%; }
 .l-stage { top: 41%; bottom: 2%; }
 @media (max-width: 900px) { .l-vh { top: 11%; } .l-cap { top: 28%; } .l-stage { top: 46%; } }
+/* the pastel panel now runs under the stats too: no separate white band */
+.l-vpanel { height: 100%; }
+.l-strip { background: transparent; }
+.l-notch { display: none; }
+.l-shint { top: calc(-30 * var(--hu)); }
+.l-strip::before { content: ""; position: absolute; left: calc(84 * var(--hu)); right: calc(84 * var(--hu)); top: 0; height: 1px; background: rgba(13, 13, 12, 0.14); }
+.l-stat { opacity: 0.4; }
+.l-strip-t, .l-strip .l-st4 span.on { color: var(--ink); }
+.l-vh { top: 9.6%; } .l-cap { top: 10.4%; } .l-stage { top: 31.6%; bottom: 25%; }
+@media (max-width: 900px) { .l-vh { top: 8.5%; } .l-cap { top: 21.5%; } .l-stage { top: 35.5%; bottom: 22%; } }
