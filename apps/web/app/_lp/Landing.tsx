@@ -694,7 +694,6 @@ export default function Landing() {
           <div><h6>Network</h6><a href="https://stellar.expert/explorer/testnet" target="_blank" rel="noreferrer">Stellar Testnet</a><a href="https://freighter.app" target="_blank" rel="noreferrer">Freighter</a></div>
         </div>
         <div className="l-giant" id="l-giant">SWITCH</div>
-        <div className="l-fine"><span>© SWITCH · Testnet demo, not financial advice</span><span>Design language inspired by Constella</span></div>
       </div></footer>
     </div>
   );
