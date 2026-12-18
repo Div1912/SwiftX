@@ -506,6 +506,7 @@ function Delegate({ found, vs, address, me, setViewAs, onVault, refresh, link }:
                 <Stat label="Spent so far" value={amt(line.spent, 7)} unit="USDC" />
                 <Stat label="Still available" value={amt(remainingLimit(line), 7)} unit="USDC" />
               </div>
+              {status === "active" && own && <a className="btn btn-accent wide" href={`/app/pay?method=card&vault=${vs.vault}`}>Pay with this card →</a>}
               {status !== "active" && <div className="alert alert-bad" style={{ width: "100%" }}>{status === "revoked" ? "The owner cancelled this line. You cannot spend from it." : "This line has expired."}</div>}
 <div style={{ width: "100%" }}>
                 <div className="mini-l">History</div>
