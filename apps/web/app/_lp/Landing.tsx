@@ -61,10 +61,10 @@ function Candy({ k }: { k: number }) {
 }
 const STEP_WORDS = ["Borrow", "Repay", "Move", "Verify"];
 const STEP_COPY = [
-  "Pool B lends exactly the USDC you owe on Pool A, as a flash loan. You never need that cash in your wallet.",
-  "The flash-loaned USDC clears your debt on Pool A in the same transaction, and Blend releases your collateral.",
-  "Your XLM leaves Pool A and lands on Pool B, where the new debt is booked against it.",
-  "The source debt must be zero and the router must hold nothing. If a single check fails, the whole transaction reverts.",
+  "Pool B lends the USDC you owe, as a flash loan.",
+  "That USDC clears Pool A in full.",
+  "Your XLM moves from Pool A to Pool B.",
+  "Every check passes, or everything reverts.",
 ];
 
 export default function Landing() {
@@ -176,20 +176,26 @@ export default function Landing() {
 
       // ----- pre-flight: checks run, the health gauge fills, the sign button charges, all driven by scroll -----
       {
-        const rowsEl = q(".l-pr"), steps = q(".l-pre-steps span"), lyrs = q<HTMLElement>(".l-pre .l-lyr");
-        const arc = one<SVGPathElement>("#l-gArc"), ring = one<SVGCircleElement>("#l-sRing"), dev = one<HTMLElement>("#l-preDev");
+        const rowsEl = q<HTMLElement>(".l-pr"), steps = q(".l-pre-steps span"), lyrs = q<HTMLElement>(".l-pre .l-lyr");
+        const arc = one<SVGPathElement>("#l-gArc"), dev = one<HTMLElement>("#l-preDev"), dotk = one<SVGCircleElement>("#l-gDot"), bef = one<SVGCircleElement>("#l-gBef");
         const w2 = (x: number, a: number, b: number) => Math.min(1, Math.max(0, (x - a) / (b - a)));
+        const alen = arc.getTotalLength(), at = (f: number) => arc.getPointAtLength(f * alen);
+        const b0 = at(1.62 / 3); bef.setAttribute("cx", String(b0.x)); bef.setAttribute("cy", String(b0.y));
+        const spring = (x: number) => { const e = w2(x, 0, 1); return 1 - Math.pow(1 - e, 3) * Math.cos(e * 9) * (1 - e * 0.2); };
         const render = (p: number) => {
-          rowsEl.forEach((r, i) => { const ok = p > 0.08 + i * 0.1, spin = !ok && p > i * 0.1 + 0.01 - (i ? 0 : 0.01) && (i === 0 || p > 0.08 + (i - 1) * 0.1); r.classList.toggle("ok", ok); r.classList.toggle("spin", spin); });
-          const g = w2(p, 0.42, 0.7), e = g * g * (3 - 2 * g), hf = 1.62 + 0.38 * e;
-          one("#l-hf").textContent = hf.toFixed(2); arc.style.strokeDashoffset = String(1 - hf / 3);
-          const s = w2(p, 0.74, 0.92); ring.style.strokeDashoffset = String(1 - s);
-          const done = p > 0.94; one("#l-sign").classList.toggle("done", done); one("#l-sLabel").textContent = done ? "Signed · one transaction" : s > 0 ? "Waiting for your signature…" : "Sign with Freighter";
+          rowsEl.forEach((r, i) => { const sc = w2(p, 0.03 + i * 0.1, 0.1 + i * 0.1), ok = sc >= 1; r.style.setProperty("--sc", String(sc)); r.classList.toggle("ok", ok); r.classList.toggle("spin", sc > 0 && !ok); });
+          const g = w2(p, 0.42, 0.72), hf = 1.62 + 0.38 * Math.min(1.04, spring(g)), shown = Math.min(2.02, hf);
+          one("#l-hf").textContent = Math.min(2, shown).toFixed(2); arc.style.strokeDashoffset = String(1 - hf / 3);
+          const pt = at(Math.min(1, hf / 3)); dotk.setAttribute("cx", String(pt.x)); dotk.setAttribute("cy", String(pt.y));
+          one("#l-hfNote").textContent = g > 0.98 ? "after 2.00 · estimate" : "before 1.62 · estimate";
+          const s = w2(p, 0.76, 0.92), done = p > 0.94, ew = dev.querySelector<HTMLElement>(".l-sign")!.clientWidth - 58;
+          one<HTMLElement>("#l-sKn").style.transform = `translateX(${(done ? 1 : s) * ew}px)`; one<HTMLElement>("#l-sFill").style.width = ((done ? 1 : s) * (ew + 52)) + "px";
+          one("#l-sign").classList.toggle("done", done); one("#l-sLabel").textContent = done ? "Signed · one transaction" : s > 0 ? "Keep going…" : "Slide to sign";
           const idx = p < 0.4 ? 0 : p < 0.72 ? 1 : 2; steps.forEach((x, i) => x.classList.toggle("on", i === idx));
-          one("#l-preState").textContent = p < 0.4 ? "Checking…" : p < 0.72 ? "Estimating health" : done ? "Ready" : "Review and sign";
+          one("#l-preState").textContent = p < 0.4 ? "Checking…" : p < 0.74 ? "Estimating health" : done ? "Ready" : "Review and sign";
           const a1 = w2(p, 0.3, 0.45), a2 = w2(p, 0.62, 0.77);
           lyrs[0].style.opacity = String(1 - a1); lyrs[1].style.opacity = String(a1 - a2); lyrs[2].style.opacity = String(a2);
-          dev.style.transform = `perspective(1400px) rotateX(${(1 - w2(p, 0, 0.14)) * 9}deg) translateY(-50%)`;
+          dev.style.transform = `perspective(1400px) rotateX(${(1 - w2(p, 0, 0.14)) * 9}deg) rotateY(${-5 + p * 8}deg) translateY(-50%)`;
         };
         if (reduced) { one<HTMLElement>(".l-pre").style.height = "auto"; one<HTMLElement>(".l-pre-card").style.position = "relative"; render(1); }
         else { render(0); ScrollTrigger.create({ trigger: ".l-pre", start: "top top", end: "bottom bottom", onUpdate: (s) => render(s.progress) }); }
@@ -366,6 +372,39 @@ export default function Landing() {
         </div>
       </section>
 
+      <section className="l-v3" id="l-shared">
+        <div className="l-v3-card l-grain">
+          <div className="l-lyr e2" /><div className="l-lyr s0" /><div className="l-lyr s1" /><div className="l-lyr s3" />
+          <div className="l-v3-copy">
+            <div className="l-eyebrow l-mono">Shared credit</div>
+            <h2 className="l-h2 l-rv">Share your credit.<br /><span className="l-soft">Keep the limit.</span></h2>
+            <p>A capped, expiring credit line. One signature to spend. Revoke it any time.</p>
+            <ol className="l-v3-steps"><li className="on"><b>1</b>Grant</li><li><b>2</b>Spend</li><li><b>3</b>Limit holds</li><li><b>4</b>Revoke</li></ol>
+          </div>
+          <div className="l-v3-stage">
+            <div className="l-vc3d"><div className="l-vc" id="l-vc">
+              <div className="sheen" aria-hidden="true" />
+              <div className="holo" aria-hidden="true" />
+              <div className="tp"><span className="brand"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 9h10M12.5 6l3 3-3 3M19 15H9M11.5 12l-3 3 3 3" /></svg>SWITCH</span><span className="l-vpill l-mono" id="l-vpill">Active</span></div>
+              <div className="mid"><svg className="emv" width="58" height="44" viewBox="0 0 58 44" aria-hidden="true"><defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f6e7b4" /><stop offset="0.5" stopColor="#d9b866" /><stop offset="1" stopColor="#a8873a" /></linearGradient></defs><rect x="1" y="1" width="56" height="42" rx="8" fill="url(#gold)" stroke="rgba(0,0,0,.25)" /><path d="M1 15h16M1 29h16M41 15h16M41 29h16M17 1v42M41 1v42M17 15h24M17 29h24" stroke="rgba(0,0,0,.28)" strokeWidth="1" fill="none" /></svg>
+                <svg className="nfc" width="26" height="30" viewBox="0 0 26 30" fill="none" stroke="rgba(255,255,255,.8)" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 8c3 4 3 10 0 14M10 5c5 6 5 14 0 20M16 2c7 8 7 18 0 26" /></svg></div>
+              <div className="sp"><b><i id="l-vsp">50.00</i><small>USDC</small></b></div>
+              <div className="bar"><i id="l-vbar" /></div>
+              <div className="ft l-mono"><span>DELEGATE<br />GD7N…3SYJ</span><span id="l-vused">0.00 USED</span><span>LIMIT 50<br />VALID 24H</span></div>
+              <div className="lock" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="9" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg></div>
+            </div></div>
+            <i className="l-vtok" id="l-vtok" />
+            <div className="l-merch"><span className="l-mono">Merchant</span><b id="l-vm">+0.00 USDC</b></div>
+            <div className="l-vban l-mono" id="l-vban" />
+            <div className="l-vlog" id="l-vlog">
+              {V3.map(([what, hash, , bad]) => (
+                <a className={bad ? "r bad" : "r"} key={hash} href={EXPLORER + hash} target="_blank" rel="noreferrer"><i />{what}<span>{hash.slice(0, 8)}… ↗</span></a>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section className="l-mig" id="l-mig">
         <div id="l-migrate" style={{ position: "absolute", top: 0 }} />
         <div className="l-mig-card">
@@ -410,38 +449,6 @@ export default function Landing() {
       </section>
 
 
-      <section className="l-v3" id="l-shared">
-        <div className="l-v3-card l-grain">
-          <div className="l-lyr e2" /><div className="l-lyr s0" /><div className="l-lyr s1" /><div className="l-lyr s3" />
-          <div className="l-v3-copy">
-            <div className="l-eyebrow l-mono">Shared credit</div>
-            <h2 className="l-h2 l-rv">Share your credit.<br /><span className="l-soft">Keep the limit.</span></h2>
-            <p>A capped, expiring credit line. One signature to spend. Revoke it any time.</p>
-            <ol className="l-v3-steps"><li className="on"><b>1</b>Grant</li><li><b>2</b>Spend</li><li><b>3</b>Limit holds</li><li><b>4</b>Revoke</li></ol>
-          </div>
-          <div className="l-v3-stage">
-            <div className="l-vc3d"><div className="l-vc" id="l-vc">
-              <div className="sheen" aria-hidden="true" />
-              <div className="holo" aria-hidden="true" />
-              <div className="tp"><span className="brand"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 9h10M12.5 6l3 3-3 3M19 15H9M11.5 12l-3 3 3 3" /></svg>SWITCH</span><span className="l-vpill l-mono" id="l-vpill">Active</span></div>
-              <div className="mid"><svg className="emv" width="58" height="44" viewBox="0 0 58 44" aria-hidden="true"><defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f6e7b4" /><stop offset="0.5" stopColor="#d9b866" /><stop offset="1" stopColor="#a8873a" /></linearGradient></defs><rect x="1" y="1" width="56" height="42" rx="8" fill="url(#gold)" stroke="rgba(0,0,0,.25)" /><path d="M1 15h16M1 29h16M41 15h16M41 29h16M17 1v42M41 1v42M17 15h24M17 29h24" stroke="rgba(0,0,0,.28)" strokeWidth="1" fill="none" /></svg>
-                <svg className="nfc" width="26" height="30" viewBox="0 0 26 30" fill="none" stroke="rgba(255,255,255,.8)" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 8c3 4 3 10 0 14M10 5c5 6 5 14 0 20M16 2c7 8 7 18 0 26" /></svg></div>
-              <div className="sp"><b><i id="l-vsp">50.00</i><small>USDC</small></b></div>
-              <div className="bar"><i id="l-vbar" /></div>
-              <div className="ft l-mono"><span>DELEGATE<br />GD7N…3SYJ</span><span id="l-vused">0.00 USED</span><span>LIMIT 50<br />VALID 24H</span></div>
-              <div className="lock" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="9" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg></div>
-            </div></div>
-            <i className="l-vtok" id="l-vtok" />
-            <div className="l-merch"><span className="l-mono">Merchant</span><b id="l-vm">+0.00 USDC</b></div>
-            <div className="l-vban l-mono" id="l-vban" />
-            <div className="l-vlog" id="l-vlog">
-              {V3.map(([what, hash, , bad]) => (
-                <a className={bad ? "r bad" : "r"} key={hash} href={EXPLORER + hash} target="_blank" rel="noreferrer"><i />{what}<span>{hash.slice(0, 8)}… ↗</span></a>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
 
       <section className="l-hw" id="l-how">
         <div className="l-hw-card l-grain">
@@ -527,26 +534,27 @@ export default function Landing() {
             <div className="l-pre-steps l-mono"><span className="on"><i />Route check</span><span><i />Health</span><span><i />Signature</span></div>
           </div>
           <div className="l-pre-dev" id="l-preDev">
-            <div className="l-pre-h l-mono"><span>Pre-flight</span><span id="l-preState">Checking…</span></div>
+            <div className="l-pre-h l-mono"><span><b className="dot" />Pre-flight</span><span id="l-preState">Checking…</span></div>
             <div className="l-pre-rows">
-              <div className="l-pr"><i className="sp" /><b>Destination oracle</b><span>fresh · age under 30 min</span></div>
-              <div className="l-pr"><i className="sp" /><b>Liquidity for the new debt</b><span>enough</span></div>
-              <div className="l-pr"><i className="sp" /><b>Health after the move</b><span>≥ your minimum</span></div>
-              <div className="l-pr"><i className="sp" /><b>Source debt afterwards</b><span>0</span></div>
+              {[["Destination oracle", "fresh · under 30 min"], ["Liquidity for the new debt", "enough"], ["Health after the move", "≥ your minimum"], ["Source debt afterwards", "0"]].map(([n, v]) => (
+                <div className="l-pr" key={n}><i className="sp" /><b>{n}</b><span>{v}</span><u className="sc" /></div>
+              ))}
             </div>
             <div className="l-gauge">
               <svg viewBox="0 0 200 118" aria-hidden="true">
+                <defs><linearGradient id="l-gg" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="180" y2="0"><stop offset="0" stopColor="#6a5ce0" /><stop offset="1" stopColor="#3fbf85" /></linearGradient></defs>
+                <g className="ticks"><line key={0} x1="16.00" y1="100.00" x2="6.00" y2="100.00" /><line key={1} x1="16.46" y1="91.22" x2="10.49" y2="90.59" /><line key={2} x1="17.84" y1="82.54" x2="11.97" y2="81.29" /><line key={3} x1="20.11" y1="74.04" x2="14.40" y2="72.19" /><line key={4} x1="23.26" y1="65.83" x2="17.78" y2="63.39" /><line key={5} x1="27.25" y1="58.00" x2="18.59" y2="53.00" /><line key={6} x1="32.04" y1="50.63" x2="27.19" y2="47.10" /><line key={7} x1="37.58" y1="43.79" x2="33.12" y2="39.78" /><line key={8} x1="43.79" y1="37.58" x2="39.78" y2="33.12" /><line key={9} x1="50.63" y1="32.04" x2="47.10" y2="27.19" /><line key={10} x1="58.00" y1="27.25" x2="53.00" y2="18.59" /><line key={11} x1="65.83" y1="23.26" x2="63.39" y2="17.78" /><line key={12} x1="74.04" y1="20.11" x2="72.19" y2="14.40" /><line key={13} x1="82.54" y1="17.84" x2="81.29" y2="11.97" /><line key={14} x1="91.22" y1="16.46" x2="90.59" y2="10.49" /><line key={15} x1="100.00" y1="16.00" x2="100.00" y2="6.00" /><line key={16} x1="108.78" y1="16.46" x2="109.41" y2="10.49" /><line key={17} x1="117.46" y1="17.84" x2="118.71" y2="11.97" /><line key={18} x1="125.96" y1="20.11" x2="127.81" y2="14.40" /><line key={19} x1="134.17" y1="23.26" x2="136.61" y2="17.78" /><line key={20} x1="142.00" y1="27.25" x2="147.00" y2="18.59" /><line key={21} x1="149.37" y1="32.04" x2="152.90" y2="27.19" /><line key={22} x1="156.21" y1="37.58" x2="160.22" y2="33.12" /><line key={23} x1="162.42" y1="43.79" x2="166.88" y2="39.78" /><line key={24} x1="167.96" y1="50.63" x2="172.81" y2="47.10" /><line key={25} x1="172.75" y1="58.00" x2="181.41" y2="53.00" /><line key={26} x1="176.74" y1="65.83" x2="182.22" y2="63.39" /><line key={27} x1="179.89" y1="74.04" x2="185.60" y2="72.19" /><line key={28} x1="182.16" y1="82.54" x2="188.03" y2="81.29" /><line key={29} x1="183.54" y1="91.22" x2="189.51" y2="90.59" /><line key={30} x1="184.00" y1="100.00" x2="194.00" y2="100.00" /></g>
                 <path d="M20 100 A80 80 0 0 1 180 100" className="bg" pathLength="1" />
+                <path d="M20 100 A80 80 0 0 1 180 100" className="zone z1" pathLength="1" />
+                <path d="M20 100 A80 80 0 0 1 180 100" className="zone z2" pathLength="1" />
                 <path d="M20 100 A80 80 0 0 1 180 100" className="fg" id="l-gArc" pathLength="1" />
+                <circle id="l-gBef" r="4" className="bef" /><circle id="l-gDot" r="6.5" className="dotk" />
                 <line x1="72.3" y1="37.9" x2="62.6" y2="15.9" className="tick" />
-                <text x="52" y="12" className="tl">min 1.10</text>
+                <text x="46" y="11" className="tl">min 1.10</text>
               </svg>
-              <div className="gv"><b id="l-hf">1.62</b><span className="l-mono">health factor · estimate</span></div>
+              <div className="gv"><b id="l-hf">1.62</b><span className="l-mono" id="l-hfNote">before 1.62 · estimate</span></div>
             </div>
-            <div className="l-sign" id="l-sign">
-              <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" className="r0" /><circle cx="20" cy="20" r="16" className="r1" id="l-sRing" pathLength="1" /></svg>
-              <span id="l-sLabel">Sign with Freighter</span>
-            </div>
+            <div className="l-sign" id="l-sign"><i className="fill" id="l-sFill" /><i className="kn" id="l-sKn"><svg viewBox="0 0 24 24" fill="none" stroke="#14121c" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h13M13 6l6 6-6 6" /></svg></i><span id="l-sLabel">Slide to sign</span></div>
           </div>
         </div>
       </section>

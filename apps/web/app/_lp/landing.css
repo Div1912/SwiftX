@@ -521,3 +521,28 @@ html.lp-on body { color: #14121c; }
   .l-hw-copy { top: 6%; transform: none; left: 24px; right: 24px; width: auto; } .l-hw-t { height: 190px; } .l-hw-t p { display: none; } .l-hw-t h3 { font-size: 38px; }
   .l-hwd { left: 16px; right: 16px; width: auto; top: auto; bottom: 16px; transform: none !important; } .l-hwd .ws { height: 340px; } .l-hs { padding: 20px; } .l-hs h4 { font-size: 24px; }
 }
+
+/* ---------- pre-flight card, second pass ---------- */
+.l-pre-h .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #3fbf85; margin-right: 9px; box-shadow: 0 0 0 4px rgba(63, 191, 133, 0.18); animation: l-pulse 2s ease-in-out infinite; }
+.l-pr { position: relative; --sc: 0; overflow: hidden; }
+.l-pr .sc { position: absolute; left: 0; bottom: 0; height: 2px; width: calc(var(--sc) * 100%); background: linear-gradient(90deg, transparent, var(--iris)); opacity: 0.8; transition: opacity 0.4s; text-decoration: none; }
+.l-pr.ok .sc { opacity: 0; }
+.l-pr .sp { transform: scale(1); }
+.l-pr.ok .sp { animation: l-tickpop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes l-tickpop { 0% { transform: scale(0.4); } 100% { transform: scale(1); } }
+.l-pr span { opacity: 0; transform: translateX(10px); transition: opacity 0.4s, transform 0.4s; } .l-pr.ok span { opacity: 1; transform: none; }
+.l-gauge .ticks line { stroke: rgba(20, 18, 28, 0.22); stroke-width: 1.2; stroke-linecap: round; }
+.l-gauge .bg { stroke: rgba(20, 18, 28, 0.06); stroke-width: 13; }
+.l-gauge .zone { fill: none; stroke-width: 13; stroke-linecap: butt; opacity: 0.55; }
+.l-gauge .z1 { stroke: #f2b5a8; stroke-dasharray: 0.367 1; }
+.l-gauge .z2 { stroke: #f5dfa3; stroke-dasharray: 0.133 1; stroke-dashoffset: -0.367; }
+.l-gauge .fg { stroke: url(#l-gg); }
+.l-gauge .bef { fill: #fff; stroke: #14121c; stroke-width: 2; }
+.l-gauge .dotk { fill: #fff; stroke: var(--iris); stroke-width: 3.5; filter: drop-shadow(0 0 6px rgba(106, 92, 224, 0.7)); }
+.l-sign { position: relative; justify-content: center; padding: 0; height: 54px; overflow: hidden; }
+.l-sign .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #4b3fc0, #6a5ce0); border-radius: 999px; }
+.l-sign .kn { position: absolute; left: 4px; top: 4px; width: 46px; height: 46px; border-radius: 50%; background: #fff; display: grid; place-items: center; z-index: 2; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); }
+.l-sign .kn svg { width: 20px; height: 20px; }
+.l-sign span { position: relative; z-index: 1; padding-left: 28px; }
+.l-sign.done .fill { background: #1f9e6b; }
+.l-sign.done::after { content: ""; position: absolute; inset: 0; border-radius: 999px; border: 2px solid rgba(63, 191, 133, 0.8); animation: l-ping 1.2s ease-out infinite; }
