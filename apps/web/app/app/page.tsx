@@ -45,6 +45,8 @@ function PoolCard({ id, pos, risk, apy }: { id: string; pos: Position | null; ri
   const coll = pos?.lines.filter((l) => l.collateral > 0n) ?? [];
   const empty = pos && debt.length === 0 && coll.length === 0;
   const hf = risk?.health.hf ?? null;
+  const dpx = debt[0] ? risk?.lines.find((l) => l.asset === debt[0].asset)?.price ?? 0n : 0n;
+  const debtUsd = debt[0] && dpx > 0n && debt[0].decimals === 7 ? (debt[0].debt * dpx) / 10_000_000n : null;
   const stressed = risk ? stressedHfOf(risk.lines, DEFAULT_STRESS.shockBps) : null;
   return (
     <section className="card pos">
@@ -66,7 +68,7 @@ function PoolCard({ id, pos, risk, apy }: { id: string; pos: Position | null; ri
           <LoanSafety hf={hf} />
           <div className="stats two">
             <Stat label="Collateral" value={coll.length ? amt(coll[0].collateral, coll[0].decimals) : "0.00"} unit={coll[0] ? tokenName(coll[0].asset) : ""} />
-            <Stat label="Debt" value={debt.length ? amt(debt[0].debt, debt[0].decimals, 4) : "0.00"} unit={debt[0] ? tokenName(debt[0].asset) : ""} />
+            <Stat label="Debt" value={debtUsd !== null ? `$${amt(debtUsd, 7, 2)}` : debt.length ? amt(debt[0].debt, debt[0].decimals, 4) : "0.00"} unit={debtUsd !== null ? "" : debt[0] ? tokenName(debt[0].asset) : ""} sub={debt.length ? `${amt(debt[0].debt, debt[0].decimals, 4)} ${tokenName(debt[0].asset)}` : undefined} />
           </div>
           <div className="kvrow"><span>If XLM drops {Number(DEFAULT_STRESS.shockBps) / 100}%</span><b className="num">{stressed === null ? "–" : stressed >= 1_0000000n ? `Still safe (${hfText(stressed)})` : "At risk (< 1.0)"}</b></div>
           <div className="kvrow"><span>Borrow rate on this pool</span><b className="num">{apy === undefined ? <Skel w={70} h={14} /> : apy === null ? "–" : `${pctText(apy)} APY`}</b></div>
@@ -109,6 +111,7 @@ export default function Overview() {
   const collUnit = lines.find((l) => l.collateral > 0n) ? tokenName(lines.find((l) => l.collateral > 0n)!.asset) : "XLM";
   const collDec = lines.find((l) => l.collateral > 0n)?.decimals ?? 7;
   const debtDec = lines.find((l) => l.debt > 0n)?.decimals ?? 7;
+  const borrowedUsd = debtDec === 7 && unit === "USDC" ? usdOf(borrowed, usdcPx) : null;
   const alertA = radar && worst(radar.a) === "alert";
   const hfA = risk.a?.health.hf ?? null;
   const hfB = risk.b?.health.hf ?? null;
@@ -152,9 +155,11 @@ export default function Overview() {
           <div className="card-head"><h2>Loan summary</h2>{radar && <span className={`badge ${radarLevel === "ok" ? "ok" : ""}`}>{radarLevel === "ok" ? "All clear" : radarLevel === "warn" ? "Watch" : "Risk"}</span>}</div>
           <span className="muted" style={{ fontSize: 14 }}>Total borrowed</span>
           <div className="num" style={{ fontSize: 46, fontWeight: 300, letterSpacing: "-0.05em", lineHeight: 1.1, margin: "6px 0 4px" }}>
-            {snap ? <Odo text={`${amt(borrowed, debtDec)} ${unit}`} /> : <Skel w="60%" h={48} r={12} />}
+            {snap ? <Odo text={borrowedUsd !== null ? `$${usdText(borrowedUsd)}` : `${amt(borrowed, debtDec)} ${unit}`} /> : <Skel w="60%" h={48} r={12} />}
           </div>
-          <small className="muted" style={{ fontSize: 13 }}>{snap ? (locked > 0n ? `${amt(locked, collDec, 0)} ${collUnit} locked across ${lockedPools} ${lockedPools === 1 ? "pool" : "pools"}` : "No collateral locked yet") : "Reading the network…"}</small>
+          <small className="muted" style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}>
+            {snap ? <>{unit === "USDC" && <span style={{ display: "inline-flex", zoom: 0.42 }}><TokenLogo sym="USDC" fallback={<UsdcLogo />} /></span>}{amt(borrowed, debtDec)} {unit}{locked > 0n ? ` · ${amt(locked, collDec, 0)} ${collUnit} locked across ${lockedPools} ${lockedPools === 1 ? "pool" : "pools"}` : " · No collateral locked yet"}</> : "Reading the network…"}
+          </small>
           <div style={{ marginTop: 22 }}>
             <span className="muted" style={{ fontSize: 14 }}>Loan safety</span>
             <div className="num" style={{ fontSize: 34, fontWeight: 300, letterSpacing: "-0.04em", margin: "4px 0 8px" }}>
