@@ -1,5 +1,5 @@
 // Build MigrationIntent -> simulate (auth tree) -> sign (Freighter or any signer) -> submit -> receipt.
-import { Address, BASE_FEE, Contract, FeeBumpTransaction, TransactionBuilder, nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
+import { Address, BASE_FEE, Contract, FeeBumpTransaction, Operation, TransactionBuilder, nativeToScVal, rpc, xdr, type Asset } from "@stellar/stellar-sdk";
 import { NET, server } from "./positions";
 
 export interface MigrationIntent {
@@ -256,3 +256,19 @@ function feeFrom(r: rpc.Api.GetSuccessfulTransactionResponse | rpc.Api.GetFailed
     return { payer, charged: BigInt(r.resultXdr.feeCharged as unknown as bigint), sponsored };
   } catch { return undefined; }
 }
+
+/** A plain Stellar (classic) operation such as a trustline: no Soroban simulation, just build, sign, submit and wait. */
+export async function executeClassic(op: xdr.Operation, sourceAccount: string, sign: Signer, onStatus: (s: Status) => void = () => {}): Promise<Receipt> {
+  const s = server();
+  onStatus("simulating");
+  const source = await s.getAccount(sourceAccount);
+  const tx = new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: NET.passphrase }).addOperation(op).setTimeout(TX_TIMEOUT_SEC).build();
+  onStatus("signing");
+  const signedXdr = await sign(tx.toXDR(), { networkPassphrase: NET.passphrase });
+  const sent = await s.sendTransaction(TransactionBuilder.fromXDR(signedXdr, NET.passphrase));
+  if (sent.status === "ERROR") { onStatus("rejected"); return { hash: sent.hash, status: "rejected", ledger: 0, explorer: NET.explorer + sent.hash, error: "The network refused the transaction. Nothing changed." }; }
+  onStatus("submitted");
+  return waitForTx({ hash: sent.hash, validUntil: Number(tx.timeBounds?.maxTime ?? 0) }, onStatus);
+}
+/** Trustline so a wallet can hold an asset (no limit). */
+export const trustlineOp = (asset: Asset): xdr.Operation => Operation.changeTrust({ asset });

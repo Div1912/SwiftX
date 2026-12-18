@@ -1,6 +1,11 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Asset } from "@stellar/stellar-sdk";
+import { USDC_CLASSIC, hasUsdcTrustline } from "../../../../sdk/credit";
+import { executeClassic, trustlineOp } from "../../../../sdk/tx";
+import { freighterSigner } from "../../lib/wallet";
 import type { ReactNode } from "react";
 import { AppProvider, useApp } from "../../lib/app-context";
 import { Icon } from "../../lib/icons";
@@ -16,6 +21,29 @@ const NAV = [
   { href: "/app/activity", label: "Activity", icon: "activity" },
 ];
 const isOn = (path: string, href: string) => (href === "/app" ? path === "/app" : path.startsWith(href));
+
+/** One-click USDC trustline: without it a wallet cannot receive the pools' USDC (borrow, pay and credit lines all send USDC). */
+function UsdcBanner() {
+  const { address, load } = useApp();
+  const [has, setHas] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
+  useEffect(() => { let live = true; hasUsdcTrustline(address).then((ok) => live && setHas(ok)).catch(() => live && setHas(true)); return () => { live = false; }; }, [address]);
+  if (has !== false) return null;
+  async function add() {
+    setBusy(true); setErr(null);
+    try {
+      const r = await executeClassic(trustlineOp(new Asset(USDC_CLASSIC.code, USDC_CLASSIC.issuer)), address, freighterSigner);
+      if (r.status === "confirmed") { setHas(true); await load(); } else setErr(r.error ?? "It did not go through. Nothing changed.");
+    } catch (e) { setErr((e as Error).message.split("\n")[0]); } finally { setBusy(false); }
+  }
+  return (
+    <div className="banner warn" style={{ marginBottom: 20 }}>
+      <span className="banner-ico">!</span>
+      <div><b>Add USDC to your wallet</b><p>{err ?? "Your wallet needs to be set up once to hold this app's USDC. It takes one click and a small network fee."}</p></div>
+      <button className="btn btn-primary btn-sm" disabled={busy} onClick={add}>{busy ? "Waiting for Freighter…" : "Add USDC"}</button>
+    </div>
+  );
+}
 
 function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
@@ -53,7 +81,7 @@ function Shell({ children }: { children: ReactNode }) {
             <Link href="/" className="btn btn-ghost btn-sm">Log out</Link>
           </div>
         </header>
-        <div className="content page" key={path}>{children}</div>
+        <div className="content page" key={path}><UsdcBanner />{children}</div>
       </div>
       <nav className="tabbar" aria-label="Main">
         {NAV.map((n) => (

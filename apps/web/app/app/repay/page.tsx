@@ -114,7 +114,6 @@ export default function Repay() {
             <div className="card-head"><h2>After repayment · {poolLabel(pool)}</h2></div>
             {!line || !fx ? <div className="empty">{line ? "Enter an amount." : "No debt on this pool."}</div> : (
               <>
-                <div className="mini-l">Health factor</div>
                 <HfBadge hf={fx.newHf} big />
                 <Row k="Debt now" v={`${amt(line.debt, 7, 4)} USDC`} />
                 <Row k="Debt after" v={fx.cleared ? "None" : `${amt(line.debt - fx.repay, 7, 4)} USDC`} strong />

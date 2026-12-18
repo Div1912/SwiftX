@@ -91,7 +91,6 @@ export default function Borrow() {
             <div className="card-head"><h2>Preview · {poolLabel(pool)}</h2></div>
             {!calc ? <div className="empty">{mErr ? "Could not read the pool." : "Reading live prices…"}</div> : (
               <>
-                <div className="mini-l">Health factor</div>
                 <HfBadge hf={none ? calc.now : calc.hfAfter} big />
                 <Row k="Now" v={hfText(calc.now)} />
                 <Row k={`After a ${Number(DEFAULT_STRESS.shockBps) / 100}% price drop`} v={hfText(none ? calc.stressedNow : calc.stressedAfter)} strong />
