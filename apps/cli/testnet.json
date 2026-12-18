@@ -42,5 +42,18 @@
     },
     "maxOracleAge": 1800,
     "maxDeviationBps": 100
+  },
+  "delegate": {
+    "wasmHash": "1ab39abb9bfa3d42fdeb16a8fb27b6dd7df411c8ffbb6475d0590c6ecaf92f4d",
+    "maxOracleAge": 1800,
+    "maxDeviationBps": 100,
+    "vaultMinStressHf": "13000000",
+    "vaults": {
+      "B": {
+        "sponsor": "GB3JWKPVZZAKCB2YUB5ET4TIONP32WGPEUXZZGBPILFBGSPM676K2UQ6",
+        "vault": "CDN4J6JAIT4MYBMBGFAJNXRHDIBTMTXPQBFSAJY6DIEJNVL6MBU354KE",
+        "deployTx": "cf2ad540233bb68167973a66537d82d41ef8559779fa6d16fbd93958ec1f5431"
+      }
+    }
   }
 }

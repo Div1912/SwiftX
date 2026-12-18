@@ -56,14 +56,14 @@ fn fail(env: &Env, e: Error) -> ! {
 }
 
 fn cfg(env: &Env) -> Config {
-    env.storage().instance().extend_ttl(518_400, 3_000_000);
+    env.storage().instance().extend_ttl(100_000, 500_000);
     env.storage().instance().get(&DataKey::Config).unwrap()
 }
 
 fn save(env: &Env, delegate: &Address, line: &CreditLine) {
     let k = DataKey::Line(delegate.clone());
     env.storage().persistent().set(&k, line);
-    env.storage().persistent().extend_ttl(&k, 518_400, 3_000_000);
+    env.storage().persistent().extend_ttl(&k, 100_000, 500_000);
 }
 
 fn line(env: &Env, delegate: &Address) -> CreditLine {
