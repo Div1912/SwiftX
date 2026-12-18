@@ -1,6 +1,5 @@
-import "./fibres.css";
-import { EnergyFibresLanding } from "./_fibres/EnergyFibresLanding";
+import Landing from "./_lp/Landing";
 
-export default function Landing() {
-  return <EnergyFibresLanding />;
+export default function Page() {
+  return <Landing />;
 }
