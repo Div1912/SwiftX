@@ -282,8 +282,28 @@ export default function Landing() {
           (Object.keys(wires) as (keyof typeof wires)[]).forEach(place);
         };
         paint();
-        const caps = q(".l-cap"), gate = one("#l-gate"), A = one("#l-poolA"), B = one("#l-poolB"), brk = one("#l-bracket"), st = q("#l-st4 span");
-        const sw = q<HTMLElement>(".l-sw"), lyr = q<HTMLElement>(".l-lyr");
+        const caps = q("#l-mig .l-cap"), gate = one("#l-gate"), A = one("#l-poolA"), B = one("#l-poolB"), brk = one("#l-bracket"), st = q("#l-st4 span");
+        const sw = q<HTMLElement>("#l-mig .l-sw"), lyr = q<HTMLElement>("#l-mig .l-lyr"), slot = one<HTMLElement>("#l-slot");
+        let swWidths = sw.map((w) => w.offsetWidth);
+        const measureSlot = () => { swWidths = sw.map((w) => w.offsetWidth); };
+        const syncSlot = (t: number) => {
+          if (!swWidths.length) return;
+          let w = swWidths[0];
+          for (let i = 0; i < swWidths.length - 1; i++) {
+            const start = i + 0.78, end = i + 1.18;
+            if (t >= end) { w = swWidths[i + 1]; }
+            else if (t > start) {
+              const p = (t - start) / (end - start);
+              const ease = p * p * (3 - 2 * p);
+              w = swWidths[i] + (swWidths[i + 1] - swWidths[i]) * ease;
+              break;
+            } else {
+              break;
+            }
+          }
+          slot.style.width = `${w.toFixed(1)}px`;
+        };
+        measureSlot(); syncSlot(0);
         gsap.set(caps[0], { autoAlpha: 1 }); gsap.set(sw[0], { autoAlpha: 1 }); gsap.set(lyr[0], { opacity: 1 });
         const hot = (a: boolean, b: boolean, busy: boolean) => { A.classList.toggle("hot", a); B.classList.toggle("hot", b); gate.classList.toggle("busy", busy); };
         const tl = gsap.timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: "#l-mig", start: "top top", end: "bottom bottom", scrub: true } });
@@ -306,13 +326,14 @@ export default function Landing() {
         tl.to(S, { bDebt: 100.1006, duration: 0.45 }, 3.0);
         tl.to(".l-wires .w.hot", { opacity: 0, duration: 0.3 }, 3.5);
         tl.fromTo(".l-stat", { opacity: 0.3, y: 8 }, { opacity: 1, y: 0, duration: 0.22, stagger: 0.14 }, 3.15);
-        tl.fromTo("#l-flash", { opacity: 0 }, { opacity: 0.8, duration: 0.18 }, 3.85).to("#l-flash", { opacity: 0, duration: 0.3 }, 4.05);
+        tl.fromTo("#l-flash", { opacity: 0 }, { opacity: 0.32, duration: 0.14 }, 3.85).to("#l-flash", { opacity: 0, duration: 0.22 }, 4.0);
         tl.to({}, { duration: 0.3 }, 4.35);
         const total = 4.65;
         const phases: [number, boolean, boolean, boolean][] = [[0, false, true, true], [1, true, false, true], [2, true, true, true], [3, false, true, false]];
         tl.eventCallback("onUpdate", () => {
           paint();
           const t = tl.time(), idx = t >= 3 ? 3 : t >= 2 ? 2 : t >= 1 ? 1 : 0, ph = phases[idx];
+          syncSlot(t);
           hot(ph[1], ph[2], ph[3] && t < 3.3);
           st.forEach((s, i) => s.classList.toggle("on", i === idx));
           { const act = st[idx] as HTMLElement, fr = Math.min(1, Math.max(0, idx === 3 ? (t - 3) / 0.8 : t - idx)), px = act.offsetLeft + fr * act.offsetWidth;
@@ -325,8 +346,51 @@ export default function Landing() {
           const sealed = t > 3.8; gate.classList.toggle("ok", t > 3.2); brk.classList.toggle("sealed", sealed);
           txt("#l-brLabel", sealed ? "Sealed · all checks passed" : "One transaction");
         });
+        const onResizeSlot = () => { measureSlot(); syncSlot(tl.time()); };
+        window.addEventListener("resize", onResizeSlot);
+        cleanups.push(() => window.removeEventListener("resize", onResizeSlot));
+        document.fonts?.ready.then(() => { if (!gone) { measureSlot(); syncSlot(tl.time()); } });
       } else {
         one<HTMLElement>("#l-mig").style.display = "none"; // the scroll-scrubbed sequence is motion only: How it works says the same in text
+      }
+
+      // ----- iOS Notification Center deck sink: outgoing page sinks back into depth as the next page crosses over it -----
+      if (!reduced) {
+        [
+          [".l-hero", ".l-hero-card"],
+          [".l-engrave", ".l-engrave-card"],
+          [".l-v3", ".l-v3-card"],
+          [".l-mig", ".l-mig-card"],
+          [".l-hw", ".l-hw-card"],
+          [".l-pre", ".l-pre-card"],
+        ].forEach(([sec, card], idx) => {
+          if (idx > 0) {
+            gsap.fromTo(card,
+              { scale: 0.955, yPercent: 2.5 },
+              { scale: 1, yPercent: 0, ease: "none", scrollTrigger: { trigger: sec, start: "top bottom", end: "top top", scrub: true } }
+            );
+          }
+          gsap.fromTo(card,
+            { scale: 1, yPercent: 0, opacity: 1 },
+            { scale: 0.88, yPercent: 24, opacity: 0.14, ease: "none", immediateRender: false, scrollTrigger: { trigger: sec, start: "bottom bottom", end: "bottom top", scrub: true } }
+          );
+        });
+        [
+          ["#l-checks", "#l-checks > .l-wrap"],
+          [".l-statement", ".l-statement > .l-wrap"],
+          ["#l-savings", "#l-savings > .l-wrap"],
+          ["#l-more", "#l-more > .l-wrap"],
+          [".l-proof-sec", ".l-proof-sec > .l-wrap"],
+        ].forEach(([sec, inner]) => {
+          gsap.fromTo(inner,
+            { scale: 1, y: 0, opacity: 1 },
+            { scale: 0.93, y: 52, opacity: 0.22, ease: "none", immediateRender: false, scrollTrigger: { trigger: sec, start: "bottom 72%", end: "bottom top", scrub: true } }
+          );
+        });
+        gsap.fromTo(".l-cta",
+          { scale: 1, y: 0, opacity: 1 },
+          { scale: 0.92, y: 48, opacity: 0.25, ease: "none", immediateRender: false, scrollTrigger: { trigger: ".l-cta", start: "bottom 72%", end: "bottom top", scrub: true } }
+        );
       }
     }, el);
 
@@ -425,7 +489,7 @@ export default function Landing() {
         <div className="l-mig-card">
          <div className="l-vpanel l-grain">
           {[0, 1, 2, 3].map((i) => <div key={i} className={`l-lyr s${i}`} />)}
-          <h2 className="l-vh"><span className="l-slot">{STEP_WORDS.map((w, i) => <span key={w} className="l-sw"><span className="ic"><Candy k={i} /></span>{w}</span>)}</span><br /><span>in one transaction.</span></h2>
+          <h2 className="l-vh"><span className="l-slot" id="l-slot">{STEP_WORDS.map((w, i) => <span key={w} className="l-sw"><span className="ic"><Candy k={i} /></span>{w}</span>)}</span><span className="l-vh-rest">in one transaction.</span></h2>
           {STEP_COPY.map((p, i) => <div key={i} className="l-cap"><div className="l-eyebrow l-mono">Step {i + 1} of 4</div><p>{p}</p></div>)}
           <div className="l-stage">
             <div className="l-bracket" id="l-bracket"><i /><span className="l-mono" id="l-brLabel">One transaction</span></div>
@@ -508,7 +572,7 @@ export default function Landing() {
       </section>
 
       <section className="l-sec" id="l-checks"><div className="l-wrap">
-        <div style={{ marginBottom: 72 }}><div className="l-eyebrow l-mono">On-chain checks</div><h2 className="l-h2 l-rv">Three rules.<br /><span className="l-soft">Enforced in the contract.</span></h2></div>
+        <div className="l-hglass" style={{ marginBottom: 72 }}><div className="l-eyebrow l-mono">On-chain checks</div><h2 className="l-h2 l-rv">Three rules.<br /><span className="l-soft">Enforced in the contract.</span></h2></div>
         <div className="l-gcards">
           <div className="l-gcard"><div className="inner" /><div className="l-gvis"><div className="l-fp"><Finger /><i className="scan" /></div></div><div className="k l-mono">01 — Authorisation</div><h3>Only you can start it.</h3><p>The router needs the borrower&apos;s own signature, and the receiver only accepts a call from the destination pool with a matching single-use context.</p></div>
           <div className="l-gcard"><div className="inner" /><div className="l-gvis"><div className="l-wlist" id="l-wlist"><span>XLM price <i>12 S</i></span><span>USDC price <i>12 S</i></span><span>Reference oracle <i>40 S</i></span></div></div><div className="k l-mono">02 — Fresh prices</div><h3>No stale oracle, ever.</h3><p>Both prices on the destination must exist, be positive, not be from the future, and be recent, before the pool is even called.</p></div>
@@ -519,7 +583,7 @@ export default function Landing() {
       <section className="l-statement"><div className="l-wrap"><p id="l-statement">Your loan should move as easily as <em>your money</em> does: in one step, with the checks built in, and nothing left to trust but the contract.</p><span className="sig l-mono">SWITCH · Stellar Testnet · unaudited</span></div></section>
 
       <section className="l-sec" id="l-savings" style={{ paddingTop: 40 }}><div className="l-wrap">
-        <div className="l-split"><div><div className="l-eyebrow l-mono">Why move</div><h2 className="l-h2 l-rv">What could a move<br /><span className="l-soft">save you?</span></h2></div>
+        <div className="l-split"><div className="l-hglass"><div className="l-eyebrow l-mono">Why move</div><h2 className="l-h2 l-rv">What could a move<br /><span className="l-soft">save you?</span></h2></div>
           <p>Pools price borrowing differently. Slide the numbers to see what a lower rate is worth over a year. This is plain arithmetic, not a quote: the app shows live rates before you sign.</p></div>
         <div className="l-nums" id="l-nums">
           <div className="l-n"><div className="v" data-to="1"><small>tx</small></div><p>One signature moves debt and collateral together.</p></div>
@@ -579,7 +643,7 @@ export default function Landing() {
       </section>
 
       <section className="l-sec" id="l-more" style={{ paddingTop: 40 }}><div className="l-wrap">
-        <div style={{ marginBottom: 56 }}><div className="l-eyebrow l-mono">Beyond the switch</div><h2 className="l-h2 l-rv">One position.<br /><span className="l-soft">Four ways to use it.</span></h2></div>
+        <div className="l-hglass" style={{ marginBottom: 56 }}><div className="l-eyebrow l-mono">Beyond the switch</div><h2 className="l-h2 l-rv">One position.<br /><span className="l-soft">Four ways to use it.</span></h2></div>
         <div className="l-hub" id="l-hub">
           <svg className="flow" id="l-flow" aria-hidden="true" />
           <div><div className="colh l-mono">Ways in</div><div className="stk" id="l-hubIn">
@@ -604,8 +668,8 @@ export default function Landing() {
         <div className="l-hub-foot"><span><b>Testnet only</b> · unaudited</span><span><b>No custody</b> · the router never holds funds</span><span><b>Reverts</b> · with the reason, on chain</span></div>
       </div></section>
 
-      <section className="l-sec" style={{ paddingTop: 40 }}><div className="l-wrap">
-        <div style={{ marginBottom: 48 }}><div className="l-eyebrow l-mono">Proof</div><h2 className="l-h2 l-rv">Real transactions.<br /><span className="l-soft">Open any of them.</span></h2></div>
+      <section className="l-sec l-proof-sec" style={{ paddingTop: 40 }}><div className="l-wrap">
+        <div className="l-hglass" style={{ marginBottom: 48 }}><div className="l-eyebrow l-mono">Proof</div><h2 className="l-h2 l-rv">Real transactions.<br /><span className="l-soft">Open any of them.</span></h2></div>
         <div className="l-log" id="l-proof" style={{ maxWidth: 860 }}>
           {PROOFS.map(([what, hash, note]) => (
             <div className="r" key={hash}><b><i />{what}</b><a href={EXPLORER + hash} target="_blank" rel="noreferrer"><span>{note} · {hash.slice(0, 8)}… ↗</span></a></div>
@@ -615,9 +679,11 @@ export default function Landing() {
       </div></section>
 
       <section className="l-cta l-grain">
-        <h2 className="l-h2 l-rv">Ready to switch?</h2>
-        <p className="l-rv">Connect Freighter on Stellar Testnet and see your own position, the route check and the exact transaction before you sign anything.</p>
-        <div className="l-ctas l-rv"><Link className="l-btn l-dark l-big" href="/login">Launch app <span className="l-dot"><Arrow /></span></Link><Link className="l-link" href="/proof">See the proof</Link></div>
+        <div className="l-cta-glass">
+          <h2 className="l-h2 l-rv">Ready to switch?</h2>
+          <p className="l-rv">Connect Freighter on Stellar Testnet and see your own position, the route check and the exact transaction before you sign anything.</p>
+          <div className="l-ctas l-rv"><Link className="l-btn l-dark l-big" href="/login">Launch app <span className="l-dot"><Arrow /></span></Link><Link className="l-link" href="/proof">See the proof</Link></div>
+        </div>
       </section>
 
       <footer className="l-foot-wrap"><div className="l-wrap">
