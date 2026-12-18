@@ -370,3 +370,10 @@ html.lp-on body { color: #14121c; }
 .l-hero { height: 250vh; }
 .l-hero-card { position: sticky; top: 16px; }
 .l-hero-copy, .l-hint { z-index: 6; }
+
+/* engrave panel: starts where the hero ended (rose) then sky, aqua, iris */
+.l-engrave-card { background: #f0e4e6; border: 0; }
+.l-lyr.e0 { background: radial-gradient(ellipse 60% 70% at 86% 76%, rgba(222, 150, 200, 0.75), transparent 70%), radial-gradient(ellipse 45% 55% at 32% 105%, rgba(222, 150, 200, 0.42), transparent 70%), linear-gradient(180deg, #f0e4e6, #ecd6e2); }
+.l-lyr.e1 { background: radial-gradient(ellipse 60% 70% at 86% 76%, rgba(120, 170, 240, 0.75), transparent 70%), radial-gradient(ellipse 45% 55% at 32% 105%, rgba(120, 170, 240, 0.42), transparent 70%), linear-gradient(180deg, #e6ecf8, #d6e3f8); }
+.l-lyr.e2 { background: radial-gradient(ellipse 60% 70% at 86% 76%, rgba(80, 200, 190, 0.75), transparent 70%), radial-gradient(ellipse 45% 55% at 32% 105%, rgba(80, 200, 190, 0.42), transparent 70%), linear-gradient(180deg, #e4f1ef, #d3ebe8); }
+.l-lyr.e3 { background: radial-gradient(ellipse 60% 70% at 86% 76%, rgba(140, 120, 240, 0.75), transparent 70%), radial-gradient(ellipse 45% 55% at 32% 105%, rgba(140, 120, 240, 0.42), transparent 70%), linear-gradient(180deg, #ebe7fb, #ddd6f7); }

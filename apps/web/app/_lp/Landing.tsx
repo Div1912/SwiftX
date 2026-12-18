@@ -159,6 +159,16 @@ export default function Landing() {
         ht.to({}, { duration: 0.3 });
       }
 
+      // ----- engrave: the panel carries on from the hero's rose into sky, aqua and iris while the brief is written -----
+      if (!reduced) {
+        const el4 = q<HTMLElement>(".l-engrave .l-lyr");
+        gsap.set(el4[0], { opacity: 1 });
+        const et = gsap.timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: ".l-engrave", start: "top top", end: "bottom bottom", scrub: 0.6 } });
+        et.to({}, { duration: 0.2 });
+        for (let i = 1; i < el4.length; i++) { et.to(el4[i], { opacity: 1, duration: 0.8 }, 0.2 + (i - 1) * 1); et.to(el4[i - 1], { opacity: 0, duration: 0.8 }, 0.2 + (i - 1) * 1); }
+        et.to({}, { duration: 0.2 });
+      }
+
       // ----- one transaction, four steps, scrubbed by scroll -----
       if (!reduced) {
         const S = { aDebt: 100.1006, aColl: 3000, bDebt: 0, bColl: 0, borrow: 0, repay: 0, out: 0, inn: 0 };
@@ -270,7 +280,8 @@ export default function Landing() {
       </section>
 
       <section className="l-engrave" id="l-engrave">
-        <div className="l-engrave-card">
+        <div className="l-engrave-card l-grain">
+          {[0, 1, 2, 3].map((i) => <div key={i} className={`l-lyr e${i}`} />)}
           <div className="l-engrave-copy">
             <h2 className="l-h2 l-rv">Read the position.<br /><span className="l-soft">Seal the move.</span></h2>
             <p className="l-rv">SWITCH reads your debt and collateral, checks the destination pool, and builds one intent with exact amounts, a minimum health factor and a short expiry. You sign it once.</p>
