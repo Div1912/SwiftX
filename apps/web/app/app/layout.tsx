@@ -24,10 +24,27 @@ const isOn = (path: string, href: string) => (href === "/app" ? path === "/app" 
 
 /** One-click USDC trustline: without it a wallet cannot receive the pools' USDC (borrow, pay and credit lines all send USDC). */
 function UsdcBanner() {
-  const { address, load } = useApp();
+  const { address, load, balances } = useApp();
+  const [faucet, setFaucet] = useState<boolean>(false), [got, setGot] = useState<string | null>(null);
   const [has, setHas] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
   useEffect(() => { let live = true; hasUsdcTrustline(address).then((ok) => live && setHas(ok)).catch(() => live && setHas(true)); return () => { live = false; }; }, [address]);
+  useEffect(() => { fetch("/api/faucet").then((r) => r.json()).then((j) => setFaucet(!!j.available)).catch(() => {}); }, []);
+  async function drip() {
+    setBusy(true); setErr(null);
+    try {
+      const r = await fetch("/api/faucet", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ wallet: address }) });
+      const j = await r.json();
+      if (!r.ok) setErr(j.error ?? "Could not send test USDC."); else { setGot(`${j.amount} test USDC sent to your wallet.`); await load(); }
+    } catch { setErr("Could not reach the server."); } finally { setBusy(false); }
+  }
+  if (has === true && faucet && (got || (balances && balances.usdc < 500_000_000n))) return (
+    <div className="banner" style={{ marginBottom: 20 }}>
+      <span className="banner-ico">$</span>
+      <div><b>{got ? "Test USDC received" : "Need test USDC?"}</b><p>{err ?? got ?? "Get 500 free test USDC in your wallet to try borrowing, paying and credit lines."}</p></div>
+      {!got && <button className="btn btn-primary btn-sm" disabled={busy} onClick={drip}>{busy ? "Sending…" : "Get test USDC"}</button>}
+    </div>
+  );
   if (has !== false) return null;
   async function add() {
     setBusy(true); setErr(null);
