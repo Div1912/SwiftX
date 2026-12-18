@@ -13,6 +13,17 @@ import { Beads, Odo, Skel, Stat, amt, hfText, hfTier, type Tier } from "../../li
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
 
+/** Inline token marks (no external images). */
+const XlmLogo = () => (
+  <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true"><circle cx="19" cy="19" r="19" fill="#14121c" />
+    <ellipse cx="19" cy="19" rx="10" ry="4.2" transform="rotate(-28 19 19)" fill="none" stroke="#fff" strokeWidth="1.6" />
+    <circle cx="19" cy="19" r="2.2" fill="#fff" /><circle cx="27.6" cy="14.2" r="1.7" fill="#fff" /></svg>
+);
+const UsdcLogo = () => (
+  <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true"><circle cx="19" cy="19" r="19" fill="#2775ca" />
+    <path d="M23.6 22.1c0-2.4-1.5-3.2-4.5-3.6-2.1-.3-2.5-.8-2.5-1.7 0-.9.7-1.4 2-1.4 1.2 0 1.9.4 2.2 1.4.1.2.3.3.5.3h1.1c.3 0 .5-.2.5-.5v-.1c-.3-1.4-1.4-2.4-2.9-2.6v-1.5c0-.3-.2-.5-.5-.6h-1c-.3 0-.5.2-.6.6v1.4c-1.9.3-3.1 1.5-3.1 3.1 0 2.3 1.4 3.1 4.4 3.5 2 .4 2.7.9 2.7 1.8s-.9 1.6-2.1 1.6c-1.7 0-2.3-.7-2.5-1.7-.1-.3-.3-.4-.5-.4H15c-.3 0-.5.2-.5.5v.1c.3 1.6 1.3 2.7 3.4 3v1.5c0 .3.2.5.6.6h1c.3 0 .5-.2.6-.6v-1.5c1.9-.3 3.1-1.6 3.1-3.3z" fill="#fff" /></svg>
+);
+
 const SAFETY: Record<Tier, string> = { none: "No debt", ok: "Safe", warn: "Watch", bad: "At risk" };
 const safetyText = (hf: bigint | null) => (hf === null ? "No debt" : `${SAFETY[hfTier(hf)]} (${hfText(hf)})`);
 
@@ -81,6 +92,15 @@ export default function Overview() {
       poolRates(pool, USDC, XLM).then((r) => live && setApy((s) => ({ ...s, [k]: r.borrowApy }))).catch(() => live && setApy((s) => ({ ...s, [k]: null }))));
     return () => { live = false; };
   }, []);
+  const radarLevel = radar ? worst([...radar.a, ...radar.b]) : "ok";
+  const priceOf = (asset: string) => [risk.a, risk.b].flatMap((r) => r?.lines ?? []).find((l) => l.asset === asset && l.price > 0n)?.price ?? null;
+  const xlmPx = priceOf(XLM), usdcPx = priceOf(USDC);
+  const usdOf = (bal: bigint | undefined, px: bigint | null) => (bal === undefined || px === null ? null : (bal * px) / 10_000_000n); // 7-decimal balance x 7-decimal price
+  const usdA = usdOf(balances?.xlm, xlmPx), usdB = usdOf(balances?.usdc, usdcPx);
+  const totalUsd = usdA !== null && usdB !== null ? usdA + usdB : null;
+  const usdText = (v: bigint) => amt(v, 7, 2);
+  const [copied, setCopied] = useState(false);
+  const copyAddr = () => { navigator.clipboard?.writeText(address).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {}); };
   const lines = snap ? [snap.a, snap.b].flatMap((p) => p.lines) : [];
   const borrowed = lines.reduce((s, l) => s + l.debt, 0n);
   const locked = lines.reduce((s, l) => s + l.collateral, 0n);
@@ -109,26 +129,43 @@ export default function Overview() {
       </header>
       {loadErr && <div className="alert alert-bad">{loadErr}</div>}
 
-      <section className="stats3">
-        <div className="st">
-          <span>Total borrowed</span>
-          <b className="num">{snap ? <Odo text={`${amt(borrowed, debtDec)} ${unit}`} /> : <Skel w="60%" h={48} r={12} />}</b>
-          <Beads on={open ?? 0} cells={2} />
-          <small>{snap ? (locked > 0n ? `${amt(locked, collDec, 0)} ${collUnit} locked across ${lockedPools} ${lockedPools === 1 ? "pool" : "pools"}` : "No collateral locked yet") : "Reading the network…"}</small>
-        </div>
-        <div className="st">
-          <span>Loan safety</span>
-          <b className="num">{snap ? <Odo text={safetyText(lowest)} /> : <Skel w="60%" h={48} r={12} />}</b>
-          <Beads on={snap ? lowestPos : 0} cells={24} />
-          <small>{snap ? "Above 1.0 keeps your XLM safe. Below 1.0 risks liquidation." : ""}</small>
-        </div>
-        <div className="st">
-          <span>Wallet cash</span>
-          <b className="num">{balances ? <Odo text={`${amt(balances.usdc, 7)} USDC`} /> : <Skel w="70%" h={48} r={12} />}</b>
-          <Beads on={balances && balances.usdc > 0n ? 24 : 0} cells={24} />
-          <small>{balances ? `Available to pay or repay · ${amt(balances.xlm, 7, 0)} XLM in wallet` : ""}</small>
-        </div>
-      </section>
+      <div className="grid2" style={{ marginTop: 4 }}>
+        <section className="card">
+          <div className="card-head"><h2>Your wallet</h2><span className="badge ok">Connected</span></div>
+          <span className="muted" style={{ fontSize: 14 }}>Total wallet value</span>
+          <div className="num" style={{ fontSize: 46, fontWeight: 300, letterSpacing: "-0.05em", lineHeight: 1.1, margin: "6px 0 10px" }}>
+            {balances && totalUsd !== null ? <Odo text={`$${usdText(totalUsd)}`} /> : balances ? "–" : <Skel w="55%" h={48} r={12} />}
+          </div>
+          <button type="button" className="chip" onClick={copyAddr} title="Copy wallet address" style={{ marginBottom: 14 }}>
+            <span className="mono">{address.slice(0, 6)}…{address.slice(-6)}</span> · {copied ? "Copied" : "Copy"}
+          </button>
+          {[{ k: "XLM", name: "Stellar Lumens", logo: <XlmLogo />, bal: balances?.xlm, usd: usdOf(balances?.xlm, xlmPx) },
+            { k: "USDC", name: "USD Coin", logo: <UsdcLogo />, bal: balances?.usdc, usd: usdOf(balances?.usdc, usdcPx) }].map((r) => (
+            <div key={r.k} className="kvrow" style={{ alignItems: "center", gap: 12 }}>
+              <span style={{ display: "flex", alignItems: "center", gap: 12 }}>{r.logo}<span><b style={{ display: "block", fontWeight: 600 }}>{r.name}</b><span className="muted" style={{ fontSize: 13 }}>{r.k}</span></span></span>
+              <span style={{ textAlign: "right" }}><b className="num" style={{ display: "block" }}>{r.bal === undefined ? <Skel w={90} h={16} /> : amt(r.bal, 7, 2)}</b><span className="muted num" style={{ fontSize: 13 }}>{r.bal === undefined ? "" : r.usd === null ? "price loading…" : `$${usdText(r.usd)}`}</span></span>
+            </div>
+          ))}
+        </section>
+
+        <section className="card">
+          <div className="card-head"><h2>Loan summary</h2>{radar && <span className={`badge ${radarLevel === "ok" ? "ok" : ""}`}>{radarLevel === "ok" ? "All clear" : radarLevel === "warn" ? "Watch" : "Risk"}</span>}</div>
+          <span className="muted" style={{ fontSize: 14 }}>Total borrowed</span>
+          <div className="num" style={{ fontSize: 46, fontWeight: 300, letterSpacing: "-0.05em", lineHeight: 1.1, margin: "6px 0 4px" }}>
+            {snap ? <Odo text={`${amt(borrowed, debtDec)} ${unit}`} /> : <Skel w="60%" h={48} r={12} />}
+          </div>
+          <small className="muted" style={{ fontSize: 13 }}>{snap ? (locked > 0n ? `${amt(locked, collDec, 0)} ${collUnit} locked across ${lockedPools} ${lockedPools === 1 ? "pool" : "pools"}` : "No collateral locked yet") : "Reading the network…"}</small>
+          <div style={{ marginTop: 22 }}>
+            <span className="muted" style={{ fontSize: 14 }}>Loan safety</span>
+            <div className="num" style={{ fontSize: 34, fontWeight: 300, letterSpacing: "-0.04em", margin: "4px 0 8px" }}>
+              {snap ? <Odo text={lowest === null ? "No debt" : `${SAFETY[tier]} ${hfText(lowest)}`} /> : <Skel w="45%" h={38} r={12} />}
+            </div>
+            <Beads on={snap ? lowestPos : 0} cells={24} />
+            <small className="muted" style={{ display: "block", marginTop: 8, fontSize: 13 }}>Above 1.0 keeps your XLM safe. Below 1.0 risks liquidation.</small>
+          </div>
+          <div className="kvrow" style={{ marginTop: 14 }}><span>Risk monitor</span><b>{radar ? (radarLevel === "ok" ? "All clear" : radarLevel === "warn" ? "Watch" : "Risk detected") : "Scanning…"}</b></div>
+        </section>
+      </div>
 
       <div className="qrow">
         <Link href="/app/borrow"><Icon name="borrow" />Borrow</Link>
@@ -177,14 +214,6 @@ export default function Overview() {
               {sig.filter((x) => x.level !== "ok").map((x, i) => <div key={i} className={`radar-sig ${x.level}`}>{x.label}: {x.detail}</div>)}
             </div>
           )) : <div className="skel-box"><Skel h={16} /><Skel h={16} w="80%" /></div>}
-        </section>
-        <section className="card">
-          <div className="card-head"><h2>Wallet</h2><span className="badge ok">Connected</span></div>
-          <div className="stats two">
-            <Stat label="XLM" value={balances ? amt(balances.xlm, 7) : "…"} />
-            <Stat label="USDC" value={balances ? amt(balances.usdc, 7) : "…"} />
-          </div>
-          <p className="mono muted" style={{ margin: "12px 0 0" }}>{address}</p>
         </section>
       </div>
     </>
