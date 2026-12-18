@@ -1,12 +1,11 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Asset } from "@stellar/stellar-sdk";
 import { USDC_CLASSIC, hasUsdcTrustline } from "../../../../sdk/credit";
 import { executeClassic, trustlineOp } from "../../../../sdk/tx";
 import { freighterSigner } from "../../lib/wallet";
-import type { ReactNode } from "react";
 import { AppProvider, useApp } from "../../lib/app-context";
 import { Icon } from "../../lib/icons";
 import { short } from "../../lib/wallet";
@@ -62,32 +61,149 @@ function UsdcBanner() {
   );
 }
 
+/** Glossy 3D pop-out character inside the wallet avatar circle, waving "hi" above the rim. */
+function Avatar3D({ hue }: { hue: number }) {
+  const uid = useId().replace(/:/g, "");
+  const c1 = `hsl(${hue} 84% 74%)`, c2 = `hsl(${(hue + 48) % 360} 74% 52%)`;
+  return (
+    <svg viewBox="0 0 100 100" className="me-svg" aria-hidden="true">
+      <defs>
+        <linearGradient id={`${uid}bg`} x1="0.15" y1="0.1" x2="0.85" y2="0.9">
+          <stop offset="0" stopColor={c1} /><stop offset="1" stopColor={c2} />
+        </linearGradient>
+        <radialGradient id={`${uid}sk`} cx="0.36" cy="0.3" r="0.7">
+          <stop offset="0" stopColor="#fff2e6" /><stop offset="0.55" stopColor="#ffd3b4" /><stop offset="1" stopColor="#d9936a" />
+        </radialGradient>
+        <radialGradient id={`${uid}ch`} cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0" stopColor="#ff7b82" stopOpacity="0.55" /><stop offset="1" stopColor="#ff7b82" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id={`${uid}hr`} x1="0.2" y1="0" x2="0.8" y2="1">
+          <stop offset="0" stopColor="#584c82" /><stop offset="0.55" stopColor="#2b2344" /><stop offset="1" stopColor="#161126" />
+        </linearGradient>
+        <linearGradient id={`${uid}hd`} x1="0.2" y1="0" x2="0.85" y2="1">
+          <stop offset="0" stopColor="#9c90ff" /><stop offset="0.5" stopColor="#6a5ce0" /><stop offset="1" stopColor="#392e9e" />
+        </linearGradient>
+        {/* Bottom matches the circle perimeter so shoulders tuck in; top stays open for pop-out */}
+        <clipPath id={`${uid}pop`}>
+          <path d="M -22 -32 H 128 V 54 H 96 A 46 46 0 0 1 4 54 H -22 Z" />
+        </clipPath>
+      </defs>
+
+      {/* Colored circle backing + inner rim */}
+      <circle cx="50" cy="54" r="46" fill={`url(#${uid}bg)`} stroke="rgba(255,255,255,0.92)" strokeWidth="4" />
+      <ellipse cx="50" cy="90" rx="28" ry="8" fill="rgba(20,16,52,0.22)" />
+
+      {/* 3D character clipped cleanly to the lower circle */}
+      <g clipPath={`url(#${uid}pop)`}>
+        {/* Hoodie shoulders */}
+        <path d="M 14 104 C 14 75 28 65 46 65 C 64 65 78 75 78 104 Z" fill={`url(#${uid}hd)`} />
+        <path d="M 28 68 Q 46 77 64 68" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="2.4" strokeLinecap="round" />
+        <rect x="40" y="56" width="12" height="14" rx="6" fill="#e5a782" />
+
+        {/* Waving arm + 3D hand popping outside the top-right edge */}
+        <g className="me-hand">
+          <path d="M 67 74 C 76 62 82 50 86 38" fill="none" stroke={`url(#${uid}hd)`} strokeWidth="12" strokeLinecap="round" />
+          <path d="M 80 39 C 80 28 96 27 96 38 C 96 47 89 51 84 49 Z" fill={`url(#${uid}sk)`} />
+          <path d="M 81 33 C 77 25 82 22 85 30 M 85 30 C 84 21 90 20 90 29 M 90 31 C 92 22 97 24 94 33 M 78 39 C 73 35 76 31 81 35" fill="none" stroke="#ffd8bc" strokeWidth="3.8" strokeLinecap="round" />
+          <path d="M 99 24 Q 103 28 101 34" fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth="2" strokeLinecap="round" />
+        </g>
+
+        {/* Sculpted 3D head */}
+        <g>
+          <circle cx="23" cy="43" r="6.2" fill="#f3b692" />
+          <circle cx="69" cy="43" r="6.2" fill="#efc0a0" />
+          <ellipse cx="46" cy="41" rx="23.5" ry="25" fill={`url(#${uid}sk)`} />
+          {/* 3D hair cap */}
+          <path d="M 22 38 C 21 18 35 9 49 10 C 64 11 72 22 70 38 C 66 27 59 23 48 24 C 37 25 27 29 22 38 Z" fill={`url(#${uid}hr)`} />
+          <path d="M 33 16 Q 46 12 58 17" fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="2.5" strokeLinecap="round" />
+          {/* Cheeks, glossy eyes, happy smile */}
+          <circle cx="32" cy="46" r="5.5" fill={`url(#${uid}ch)`} />
+          <circle cx="60" cy="46" r="5.5" fill={`url(#${uid}ch)`} />
+          <ellipse cx="37.5" cy="40" rx="3" ry="3.8" fill="#1e192e" />
+          <ellipse cx="54.5" cy="40" rx="3" ry="3.8" fill="#1e192e" />
+          <circle cx="38.5" cy="38.6" r="1.15" fill="#fff" />
+          <circle cx="55.5" cy="38.6" r="1.15" fill="#fff" />
+          <path d="M 34 33.5 Q 37.5 31.5 41 33.5 M 51 33.5 Q 54.5 31.5 58 33.5" fill="none" stroke="#2d2346" strokeWidth="2.1" strokeLinecap="round" />
+          <path d="M 39 48.5 Q 46 56 53 48.5 Z" fill="#8f3833" />
+          <ellipse cx="46" cy="52.6" rx="3.4" ry="1.8" fill="#ff8d8d" />
+          <ellipse cx="35" cy="27" rx="6" ry="2.6" fill="#fff" opacity="0.24" transform="rotate(-24 35 27)" />
+        </g>
+      </g>
+
+      {/* Tiny floating "hi" speech badge popping out top-right */}
+      <g className="me-hi">
+        <rect x="68" y="-8" width="32" height="19" rx="9.5" fill="#ffffff" stroke="rgba(106,92,224,0.22)" strokeWidth="1.5" />
+        <path d="M 74 10 L 70 15 L 79 11 Z" fill="#ffffff" />
+        <text x="84" y="4.8" textAnchor="middle" fontSize="11.5" fontWeight="800" fill="#4b3fc0" fontFamily="system-ui, sans-serif" letterSpacing="-0.02em">hi</text>
+      </g>
+    </svg>
+  );
+}
+
 function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const { address, radar } = useApp();
+  const [railOpen, setRailOpen] = useState(false);
+  const railRef = useRef<HTMLElement>(null);
   const risky = radar && [...radar.a, ...radar.b].some((s) => s.level === "alert");
-  const here = NAV.find((n) => isOn(path, n.href));
+  const here = [...NAV, { href: "/app/proof", label: "Proof", icon: "proof" }].find((n) => isOn(path, n.href));
   const hue = address ? (address.charCodeAt(1) * 7 + address.charCodeAt(5) * 13) % 360 : 250;
+
+  useEffect(() => {
+    setRailOpen(false);
+  }, [path]);
+
+  useEffect(() => {
+    if (!railOpen) return;
+    const onOutside = (e: PointerEvent) => {
+      if (railRef.current && !railRef.current.contains(e.target as Node)) setRailOpen(false);
+    };
+    addEventListener("pointerdown", onOutside);
+    return () => removeEventListener("pointerdown", onOutside);
+  }, [railOpen]);
+
   return (
     <div className="shell">
       <div className="route-bar" key={path} aria-hidden="true"><i /></div>
-      <aside className="rail">
-        <Link href="/" aria-label="SWITCH home"><span className="brand-mark" /></Link>
+      <aside
+        ref={railRef}
+        className={`rail${railOpen ? " open" : ""}`}
+        onPointerDown={(e) => {
+          if (e.pointerType === "touch") setRailOpen(true);
+        }}
+      >
+        <Link href="/" className="rail-brand" aria-label="SWITCH home">
+          <span className="ri-ic"><span className="brand-mark" /></span>
+          <span className="ri-txt"><span>SWITCH</span></span>
+        </Link>
         <nav aria-label="Main">
           {NAV.slice(0, 4).map((n) => (
-            <Link key={n.href} href={n.href} className="ri" data-tip={n.label} aria-label={n.label} aria-current={isOn(path, n.href) ? "page" : undefined}><Icon name={n.icon} /></Link>
-          ))}
-          <hr />
-          {NAV.slice(4, 6).map((n) => (
-            <Link key={n.href} href={n.href} className="ri" data-tip={n.label} aria-label={n.label} aria-current={isOn(path, n.href) ? "page" : undefined}>
-              <Icon name={n.icon} />{n.href === "/app/switch" && risky && <span className="alert-dot" />}
+            <Link key={n.href} href={n.href} className="ri" aria-label={n.label} aria-current={isOn(path, n.href) ? "page" : undefined}>
+              <span className="ri-ic"><Icon name={n.icon} /></span>
+              <span className="ri-txt"><span>{n.label}</span></span>
             </Link>
           ))}
           <hr />
-          <Link href="/app/activity" className="ri" data-tip="Activity" aria-label="Activity" aria-current={isOn(path, "/app/activity") ? "page" : undefined}><Icon name="activity" /></Link>
-          <Link href="/proof" className="ri" data-tip="Proof on Testnet" aria-label="Proof"><Icon name="proof" /></Link>
+          {NAV.slice(4, 6).map((n) => (
+            <Link key={n.href} href={n.href} className="ri" aria-label={n.label} aria-current={isOn(path, n.href) ? "page" : undefined}>
+              <span className="ri-ic"><Icon name={n.icon} />{n.href === "/app/switch" && risky && <span className="alert-dot" />}</span>
+              <span className="ri-txt"><span>{n.label}</span></span>
+            </Link>
+          ))}
+          <hr />
+          <Link href="/app/activity" className="ri" aria-label="Activity" aria-current={isOn(path, "/app/activity") ? "page" : undefined}>
+            <span className="ri-ic"><Icon name="activity" /></span>
+            <span className="ri-txt"><span>Activity</span></span>
+          </Link>
+          <Link href="/app/proof" className="ri" aria-label="Proof on Testnet" aria-current={isOn(path, "/app/proof") ? "page" : undefined}>
+            <span className="ri-ic"><Icon name="proof" /></span>
+            <span className="ri-txt"><span>Proof</span></span>
+          </Link>
         </nav>
-        <span className="me" title={address} style={{ background: `linear-gradient(145deg, hsl(${hue} 80% 72%), hsl(${(hue + 50) % 360} 70% 52%))` }} />
+        <div className="rail-me" title={address}>
+          <span className="ri-ic"><span className="me"><Avatar3D hue={hue} /></span></span>
+          <span className="ri-txt"><span>{short(address)}</span></span>
+        </div>
       </aside>
       <div className="main">
         <header className="top">

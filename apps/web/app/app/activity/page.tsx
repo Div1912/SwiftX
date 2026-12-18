@@ -78,7 +78,7 @@ export default function Activity() {
               ))}
             </ul>
           )}
-          <p className="muted" style={{ fontSize: 12, margin: "10px 0 0" }}>Kept in this browser only. Each one was confirmed on Testnet before it was saved. Older proofs: <Link href="/proof">Proof page</Link>.</p>
+          <p className="muted" style={{ fontSize: 12, margin: "10px 0 0" }}>Kept in this browser only. Each one was confirmed on Testnet before it was saved. Older proofs: <Link href="/app/proof">Proof page</Link>.</p>
         </section>
       </div>
     </>
