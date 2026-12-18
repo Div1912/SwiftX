@@ -248,7 +248,7 @@ function Sponsor({ vs, isSponsor, address, refresh, balances }: { vs: VaultState
             const d = dText.trim();
             const r = await run(grantCall(vs.vault, { delegate: d, limit: lim, expiryLedger: vs.ledger + days * LEDGERS_PER_DAY, shockBps: BigInt(shock * 100), minStressHf: floor, resetSpent: reset }), "open", `Issued a ${amt(lim, 7, 2)} USDC credit line to ${short(d)}`);
             if (r?.status === "confirmed") { track(vs.vault, d); setList(tracked(vs.vault)); setPanel(null); }
-          }}>{tx.running ? "Working…" : "Create line with Freighter"}</button>
+          }}>{tx.running ? "Working…" : "Create line with Varial"}</button>
           <TxPanel tx={tx} done="Confirmed" />
           <button className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => setPanel(null)}>Close</button>
         </section>
@@ -273,7 +273,7 @@ function Sponsor({ vs, isSponsor, address, refresh, balances }: { vs: VaultState
         <div className="card-head"><h2>Track another spender</h2></div>
         <p className="muted" style={{ fontSize: 13.5, marginTop: 0 }}>The vault cannot list its lines, so this page shows lines you created in this browser. Paste a spender wallet to see its line too.</p>
         <div className="row" style={{ gap: 8 }}>
-          <input className="font-mono !text-[13px]" style={{ flex: 1, height: 44, borderRadius: 14, border: 0, padding: "0 14px", background: "#fff" }} placeholder="Spender wallet (G… or C…)" value={trackText} onChange={(e) => setTrackText(e.target.value)} />
+          <input className="font-mono !text-[13px] track-in" placeholder="Spender wallet (G… or C…)" value={trackText} onChange={(e) => setTrackText(e.target.value)} />
           <button className="btn btn-sm" disabled={!validAddr(trackText.trim())} onClick={() => { track(vs.vault, trackText.trim()); setList(tracked(vs.vault)); setTrackText(""); }}>Track</button>
         </div>
       </section>
@@ -311,7 +311,7 @@ function RepayPanel({ vs, address, balances, refresh }: { vs: VaultState; addres
             onMax={() => balances && setRepayText(trim(balances.usdc < debtLine.debt ? balances.usdc : debtLine.debt))} disabled={tx.running} />
           {fx && <Row k="Health after" v={fx.cleared ? "No debt" : hfText(fx.newHf)} strong />}
           {repayBad && <div className="alert alert-bad">{repayAmt === null ? "Amount must be a number like 10" : `You only have ${amt(balances?.usdc ?? 0n, 7)} USDC in your wallet`}</div>}
-          <button className="btn btn-accent wide" disabled={!repayAmt || repayAmt <= 0n || repayBad || tx.running} onClick={() => repayAmt && run(repayCall(vs.vault, address, repayAmt), "repay", `Repaid ${amt(repayAmt, 7, 4)} USDC of shared-vault debt`)}>Repay with Freighter</button>
+          <button className="btn btn-accent wide" disabled={!repayAmt || repayAmt <= 0n || repayBad || tx.running} onClick={() => repayAmt && run(repayCall(vs.vault, address, repayAmt), "repay", `Repaid ${amt(repayAmt, 7, 4)} USDC of shared-vault debt`)}>Repay with Varial</button>
           <p className="muted" style={{ fontSize: 12.5 }}>Blend refunds anything above what the vault owes straight to you.</p>
         </>
       )}
@@ -561,7 +561,7 @@ function Delegate({ found, vs, address, me, setViewAs, onVault, refresh, link }:
             <div className="card-head"><h2>Repay what you used</h2></div>
             <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>If you hold USDC you can pay down the vault debt your spending created.</p>
             <AmountField label="Amount" unit="USDC" value={repayText} onChange={setRepayText} disabled={tx.running} />
-            <button className="btn wide" disabled={!repayAmt || repayAmt <= 0n || tx.running} onClick={selfRepay}>Repay with Freighter</button>
+            <button className="btn wide" disabled={!repayAmt || repayAmt <= 0n || tx.running} onClick={selfRepay}>Repay with Varial</button>
           </section>
       )}
       <section className="card">

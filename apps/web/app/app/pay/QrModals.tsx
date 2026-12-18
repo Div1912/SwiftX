@@ -12,9 +12,9 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
     return () => window.removeEventListener("keydown", k);
   }, [onClose]);
   return (
-    <div role="dialog" aria-modal="true" aria-label={title} onClick={onClose}
+    <div role="dialog" aria-modal="true" aria-label={title} onClick={onClose} className="qr-modal-backdrop"
       style={{ position: "fixed", inset: 0, zIndex: 80, background: "rgba(24,18,44,.45)", backdropFilter: "blur(6px)", display: "grid", placeItems: "center", padding: 16 }}>
-      <div className="card" onClick={(e) => e.stopPropagation()} style={{ width: "min(440px, 100%)", maxHeight: "92vh", overflow: "auto" }}>
+      <div className="card qr-modal-card" onClick={(e) => e.stopPropagation()} style={{ width: "min(440px, 100%)", maxHeight: "92vh", overflow: "auto" }}>
         <div className="card-head"><h2>{title}</h2><button className="btn btn-ghost btn-sm" onClick={onClose}>Close</button></div>
         {children}
       </div>

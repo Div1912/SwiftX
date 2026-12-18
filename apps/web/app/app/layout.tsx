@@ -5,9 +5,10 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Asset } from "@stellar/stellar-sdk";
 import { USDC_CLASSIC, hasUsdcTrustline } from "../../../../sdk/credit";
 import { executeClassic, trustlineOp } from "../../../../sdk/tx";
-import { freighterSigner } from "../../lib/wallet";
+import { varialSigner } from "../../lib/wallet";
 import { AppProvider, useApp } from "../../lib/app-context";
 import { Icon } from "../../lib/icons";
+import { ThemeToggle } from "../../lib/ThemeToggle";
 import { short } from "../../lib/wallet";
 
 const NAV = [
@@ -48,7 +49,7 @@ function UsdcBanner() {
   async function add() {
     setBusy(true); setErr(null);
     try {
-      const r = await executeClassic(trustlineOp(new Asset(USDC_CLASSIC.code, USDC_CLASSIC.issuer)), address, freighterSigner);
+      const r = await executeClassic(trustlineOp(new Asset(USDC_CLASSIC.code, USDC_CLASSIC.issuer)), address, varialSigner);
       if (r.status === "confirmed") { setHas(true); await load(); } else setErr(r.error ?? "It did not go through. Nothing changed.");
     } catch (e) { setErr((e as Error).message.split("\n")[0]); } finally { setBusy(false); }
   }
@@ -56,7 +57,7 @@ function UsdcBanner() {
     <div className="banner warn" style={{ marginBottom: 20 }}>
       <span className="banner-ico">!</span>
       <div><b>Add USDC to your wallet</b><p>{err ?? "Your wallet needs to be set up once to hold this app's USDC. It takes one click and a small network fee."}</p></div>
-      <button className="btn btn-primary btn-sm" disabled={busy} onClick={add}>{busy ? "Waiting for Freighter…" : "Add USDC"}</button>
+      <button className="btn btn-primary btn-sm" disabled={busy} onClick={add}>{busy ? "Waiting for Varial…" : "Add USDC"}</button>
     </div>
   );
 }
@@ -211,6 +212,7 @@ function Shell({ children }: { children: ReactNode }) {
           <div className="row">
             <span className="net"><i />Stellar Testnet</span>
             <span className="addr" title={address}><span className="dot ok" />{short(address)}</span>
+            <ThemeToggle />
             <Link href="/" className="btn btn-ghost btn-sm">Log out</Link>
           </div>
         </header>

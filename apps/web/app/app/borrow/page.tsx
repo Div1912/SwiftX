@@ -81,7 +81,7 @@ export default function Borrow() {
             hint={<span className="chips">{[25n, 50n, 75n, 100n].map((p) => <button key={String(p)} type="button" className="chip" onClick={() => pctOf(p)} disabled={!calc || tx.running}>{String(p)}%</button>)}</span>} />
           {problems.map((p) => <div key={p} className="alert alert-bad">{p}</div>)}
           <button className="btn btn-accent wide" onClick={submit} disabled={!ready}>
-            {tx.running ? "Working…" : none ? "Enter an amount" : "Confirm with Freighter"}
+            {tx.running ? "Working…" : none ? "Enter an amount" : "Confirm with Varial"}
           </button>
           <TxPanel tx={tx} done="Position updated" />
         </section>

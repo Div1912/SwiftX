@@ -115,7 +115,7 @@ export default function Repay() {
                 <AmountField label="Spend at most (optional)" unit="USDC" value={limitText} onChange={(v) => { setLimitText(v); setEdited(false); tx.reset(); }} hint="For example the amount you just received." />
               </Details>
               {problems.map((p) => <div key={p} className="alert alert-bad">{p}</div>)}
-              <button className="btn btn-accent wide" onClick={submit} disabled={!ready}>{tx.running ? "Working…" : "Repay with Freighter"}</button>
+              <button className="btn btn-accent wide" onClick={submit} disabled={!ready}>{tx.running ? "Working…" : "Repay with Varial"}</button>
               <TxPanel tx={tx} done="Repayment confirmed" />
             </>
           )}

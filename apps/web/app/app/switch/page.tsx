@@ -4,7 +4,7 @@ import deploy from "../../../../cli/testnet.json";
 import { fmt, NET, parseUnits, type Position } from "../../../../../sdk/positions";
 import { checkRoute, quoteFromPosition, type Quote, type RouteCheck } from "../../../../../sdk/risk";
 import { DEFAULT_MIN_HF, executeMigrate, prepareMigrate, waitForTx, withGuards, type MigrationIntent, type Pending, type Receipt, type Status } from "../../../../../sdk/tx";
-import { freighterSigner, short } from "../../../lib/wallet";
+import { varialSigner, short } from "../../../lib/wallet";
 import { addActivity, useApp, type Snap } from "../../../lib/app-context";
 import { PageHead, Stepper } from "../../../lib/ui";
 import { worst } from "../../../../../sdk/guard";
@@ -166,7 +166,7 @@ export default function SwitchScreen() {
     let stage: Status = "simulating";
     setRunErr(null); setReceipt(null); setFailAt(null); setSponsorErr(null);
     try {
-      const r = await executeMigrate(dest.router, intent, freighterSigner, (s) => { stage = s; setStatus(s); },
+      const r = await executeMigrate(dest.router, intent, varialSigner, (s) => { stage = s; setStatus(s); },
         (p) => localStorage.setItem(pendingKey(address), JSON.stringify(p)), sponsored ? viaSponsor : undefined);
       await finish(address, r, before);
       if (r.status === "confirmed") {
@@ -352,7 +352,7 @@ export default function SwitchScreen() {
                   : <>· not available on this server. You pay the fee.</>}</span>
             </label>
             <button className="btn btn-accent" style={{ width: "100%" }} onClick={() => execute()} disabled={!ready || !consent || running}>
-              {running ? "Moving…" : sponsorOn && sponsor?.available ? "Move loan with Freighter (fee-sponsored)" : "Move loan with Freighter"}
+              {running ? "Moving…" : sponsorOn && sponsor?.available ? "Move loan with Varial (fee-sponsored)" : "Move loan with Varial"}
             </button>
             {sponsorErr && (
               <div className="alert alert-warn">Sponsorship failed: {sponsorErr}. Nothing was sent.{" "}

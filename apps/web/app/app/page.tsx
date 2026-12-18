@@ -15,7 +15,7 @@ const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good 
 
 /** Inline token marks (no external images). */
 const XlmLogo = () => (
-  <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true"><circle cx="19" cy="19" r="19" fill="#14121c" />
+  <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true"><circle cx="19" cy="19" r="18.25" fill="#171b26" stroke="rgba(255,255,255,0.16)" strokeWidth="1.5" />
     <ellipse cx="19" cy="19" rx="10" ry="4.2" transform="rotate(-28 19 19)" fill="none" stroke="#fff" strokeWidth="1.6" />
     <circle cx="19" cy="19" r="2.2" fill="#fff" /><circle cx="27.6" cy="14.2" r="1.7" fill="#fff" /></svg>
 );

@@ -5,6 +5,7 @@ import { Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
+import { ThemeToggle } from "../../lib/ThemeToggle";
 import "./landing.css";
 
 const sans = Plus_Jakarta_Sans({ subsets: ["latin"], weight: ["300", "400", "500", "600"], variable: "--lp-font", display: "swap" });
@@ -30,7 +31,7 @@ const Mark = ({ s = 26 }: { s?: number }) => (
     <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="2.8" y="6.6" width="18.4" height="10.8" rx="5.4" /><path d="M6.6 9.6 9.2 12l-2.6 2.4M10.6 9.6 13.2 12l-2.6 2.4" strokeWidth="1.7" /><circle cx="17" cy="12" r="2.6" fill="#fff" stroke="none" /></svg>
   </span>
 );
-const Finger = () => (<svg viewBox="0 0 24 24" fill="none" stroke="#6A5CE0" strokeWidth="1.3" strokeLinecap="round"><path d="M12 4a7 7 0 0 0-7 7v2" /><path d="M19 11a7 7 0 0 0-3-5.7" /><path d="M8.5 20c.8-1.8 1.5-4 1.5-7a2 2 0 1 1 4 0c0 1.5-.1 2.9-.4 4.2" /><path d="M12 13c0 3-.7 5.6-1.8 7.7M16.5 13.5c0 2-.3 4-.9 5.8M5 15c.2 1.2 0 2.4-.5 3.5" /></svg>);
+const Finger = () => (<svg viewBox="0 0 24 24" fill="none" stroke="var(--iris)" strokeWidth="1.3" strokeLinecap="round"><path d="M12 4a7 7 0 0 0-7 7v2" /><path d="M19 11a7 7 0 0 0-3-5.7" /><path d="M8.5 20c.8-1.8 1.5-4 1.5-7a2 2 0 1 1 4 0c0 1.5-.1 2.9-.4 4.2" /><path d="M12 13c0 3-.7 5.6-1.8 7.7M16.5 13.5c0 2-.3 4-.9 5.8M5 15c.2 1.2 0 2.4-.5 3.5" /></svg>);
 const Wallet = () => (<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="5" width="15" height="11" rx="2.5" /><path d="M13.5 10.5h.01M4.5 5l9-2.2v2.2" /></svg>);
 const Swap = () => (<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 7h11M12 4l3 3-3 3M16.5 13h-11M8 10l-3 3 3 3" /></svg>);
 const Coin = () => (<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><circle cx="10" cy="10" r="7" /><path d="M10 6.5v7M7.8 8.4c0-1 1-1.6 2.2-1.6s2.2.6 2.2 1.6-1 1.4-2.2 1.6-2.2.6-2.2 1.6 1 1.6 2.2 1.6 2.2-.6 2.2-1.6" /></svg>);
@@ -242,7 +243,7 @@ export default function Landing() {
           one("#l-hwBtn").classList.toggle("press", s === 0 && qq > 0.35); one("#l-hwRing").classList.toggle("ok", s === 0 && qq > 0.55); one("#l-hwOk").classList.toggle("in", s === 0 && qq > 0.6);
           rows2.forEach((r, i) => r.classList.toggle("in", s === 1 && qq > 0.08 + i * 0.13));
           const sg = s === 2 ? w2(qq, 0.05, 0.5) : 0, done = s === 2 && qq > 0.55;
-          one<SVGCircleElement>("#l-hwSr").style.strokeDashoffset = String(1 - sg); one("#l-hwSgn").classList.toggle("done", done); one("#l-hwSl").textContent = done ? "Signed" : sg > 0 ? "Waiting for signature…" : "Sign with Freighter"; one("#l-hwRc").classList.toggle("in", done);
+          one<SVGCircleElement>("#l-hwSr").style.strokeDashoffset = String(1 - sg); one("#l-hwSgn").classList.toggle("done", done); one("#l-hwSl").textContent = done ? "Signed" : sg > 0 ? "Waiting for signature…" : "Sign with Varial"; one("#l-hwRc").classList.toggle("in", done);
           const a1 = w2(p, 0.27, 0.4), a2 = w2(p, 0.6, 0.73); lg[0].style.opacity = String(1 - a1); lg[1].style.opacity = String(a1 - a2); lg[2].style.opacity = String(a2);
           dev.style.transform = `perspective(1400px) rotateX(${(1 - w2(p, 0, 0.1)) * 8}deg) rotateY(${-4 + p * 8}deg) translateY(-50%)`;
         };
@@ -273,7 +274,7 @@ export default function Landing() {
         const gx = (id: string) => { let n = ids.get(id); if (!n) { n = one<HTMLElement>(id); ids.set(id, n); } return n; };
         const txt = (id: string, v: string) => { if (cache.get("t" + id) !== v) { cache.set("t" + id, v); gx(id).textContent = v; } };
         const sty = (id: string, v: string) => { if (cache.get("s" + id) !== v) { cache.set("s" + id, v); gx(id).style.transform = v; } };
-        const pop = (id: string, v: number) => { const c = v > 0 && v < 1 ? "#6a5ce0" : ""; if (cache.get("c" + id) !== c) { cache.set("c" + id, c); gx(id).style.color = c; } };
+        const pop = (id: string, v: number) => { const c = v > 0 && v < 1 ? "var(--iris)" : ""; if (cache.get("c" + id) !== c) { cache.set("c" + id, c); gx(id).style.color = c; } };
         const paint = () => {
           txt("#l-aDebt", f(S.aDebt)); txt("#l-aColl", f(S.aColl, 0)); txt("#l-bDebt", f(S.bDebt)); txt("#l-bColl", f(S.bColl, 0));
           sty("#l-aDebtM", `scaleX(${(S.aDebt / 100.1006).toFixed(3)})`); sty("#l-aCollM", `scaleX(${(S.aColl / 3000).toFixed(3)})`);
@@ -416,7 +417,7 @@ export default function Landing() {
       <div className="l-nav" id="l-nav"><div className="l-wrap"><div className="l-nav-in">
         <Link className="l-logo" href="/"><Mark />SWITCH</Link>
         <nav className="l-links"><a href="#l-how">How it works</a><a href="#l-migrate">The move</a><a href="#l-checks">On-chain checks</a><a href="#l-savings">Savings</a><Link href="/proof">Proof</Link></nav>
-        <div className="l-actions"><Link className="l-btn l-line" href="/login">Connect wallet</Link><Link className="l-btn l-dark" href="/login">Launch app</Link></div>
+        <div className="l-actions"><ThemeToggle variant="lp" /><Link className="l-btn l-line" href="/login">Connect wallet</Link><Link className="l-btn l-dark" href="/login">Launch app</Link></div>
       </div></div></div>
 
       <section className="l-hero">
@@ -501,14 +502,14 @@ export default function Landing() {
             </svg>
             <div className="l-pool a" id="l-poolA"><i className="edge" aria-hidden="true" />
               <div className="ph"><span className="av">A</span><h4>Pool A</h4><span className="role l-mono">source</span></div>
-              <div className="l-mono lab">Debt</div><div className="v"><span id="l-aDebt">100.10</span><small>USDC</small></div><div className="m"><i id="l-aDebtM" style={{ width: "100%", background: "#14121c" }} /></div>
-              <div className="l-mono lab">Collateral</div><div className="v"><span id="l-aColl">3,000</span><small>XLM</small></div><div className="m"><i id="l-aCollM" style={{ width: "100%", background: "#8e83e0" }} /></div>
+              <div className="l-mono lab">Debt</div><div className="v"><span id="l-aDebt">100.10</span><small>USDC</small></div><div className="m"><i id="l-aDebtM" className="m-debt" style={{ width: "100%" }} /></div>
+              <div className="l-mono lab">Collateral</div><div className="v"><span id="l-aColl">3,000</span><small>XLM</small></div><div className="m"><i id="l-aCollM" className="m-coll" style={{ width: "100%" }} /></div>
               <div className="pf"><div className="hf"><span className="l-mono">Health</span><b id="l-aHf">1.62</b></div><div className="stt"><i className="d" /><span id="l-aSt">Position open</span></div></div></div>
             <div className="l-gate" id="l-gate"><i className="spin" /><span className="gm"><Mark s={68} /><em className="l-mono">Router</em></span></div>
             <div className="l-pool b" id="l-poolB"><i className="edge" aria-hidden="true" />
               <div className="ph"><span className="av">B</span><h4>Pool B</h4><span className="role l-mono">destination</span></div>
-              <div className="l-mono lab">Debt</div><div className="v"><span id="l-bDebt">0.00</span><small>USDC</small></div><div className="m"><i id="l-bDebtM" style={{ width: "100%", background: "#14121c", transform: "scaleX(0)" }} /></div>
-              <div className="l-mono lab">Collateral</div><div className="v"><span id="l-bColl">0</span><small>XLM</small></div><div className="m"><i id="l-bCollM" style={{ width: "100%", background: "#8e83e0", transform: "scaleX(0)" }} /></div>
+              <div className="l-mono lab">Debt</div><div className="v"><span id="l-bDebt">0.00</span><small>USDC</small></div><div className="m"><i id="l-bDebtM" className="m-debt" style={{ width: "100%", transform: "scaleX(0)" }} /></div>
+              <div className="l-mono lab">Collateral</div><div className="v"><span id="l-bColl">0</span><small>XLM</small></div><div className="m"><i id="l-bCollM" className="m-coll" style={{ width: "100%", transform: "scaleX(0)" }} /></div>
               <div className="pf"><div className="hf"><span className="l-mono">Health</span><b id="l-bHf">—</b></div><div className="stt"><i className="d" /><span id="l-bSt">Empty</span></div></div></div>
             {["borrow", "repay"].flatMap((f) => [0, 1, 2, 3, 4, 5].map((n) => <span key={f + n} className={`l-tok u t-${f}`} />))}
             {["out", "in"].flatMap((f) => [0, 1, 2, 3, 4, 5].map((n) => <span key={f + n} className={`l-tok x t-${f}`} />))}
@@ -539,7 +540,7 @@ export default function Landing() {
           <div className="l-hw-copy">
             <div className="l-eyebrow l-mono">How it works</div>
             <div className="l-hw-t">
-              <div className="on"><div className="k l-mono">01 · Connect</div><h3>Your wallet<br />is the login.</h3><p>Freighter on Testnet. No account, no password.</p></div>
+              <div className="on"><div className="k l-mono">01 · Connect</div><h3>Your wallet<br />is the login.</h3><p>Varial (formerly Freighter) on Testnet. No account, no password.</p></div>
               <div><div className="k l-mono">02 · Review</div><h3>See exactly<br />what moves.</h3><p>Every amount, pool and limit, before you sign.</p></div>
               <div><div className="k l-mono">03 · Sign once</div><h3>Then you are<br />on the new pool.</h3><p>One transaction, one receipt, one Explorer link.</p></div>
             </div>
@@ -551,7 +552,7 @@ export default function Landing() {
               <div className="l-hs s1 on">
                 <div className="ring" id="l-hwRing"><Finger /></div>
                 <h4>Connect your wallet</h4>
-                <div className="btn" id="l-hwBtn">Connect Freighter</div>
+                <div className="btn" id="l-hwBtn">Connect Varial</div>
                 <div className="chipok l-mono" id="l-hwOk">✓ Wallet connected · Testnet</div>
               </div>
               <div className="l-hs s2">
@@ -561,7 +562,7 @@ export default function Landing() {
               </div>
               <div className="l-hs s3">
                 <div className="l-mono tp2">Receipt</div>
-                <div className="sgn" id="l-hwSgn"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" className="r0" /><circle cx="20" cy="20" r="16" className="r1" id="l-hwSr" pathLength="1" /></svg><span id="l-hwSl">Sign with Freighter</span></div>
+                <div className="sgn" id="l-hwSgn"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" className="r0" /><circle cx="20" cy="20" r="16" className="r1" id="l-hwSr" pathLength="1" /></svg><span id="l-hwSl">Sign with Varial</span></div>
                 <div className="rc" id="l-hwRc"><div className="big">100.10<small> USDC</small></div><div className="sub">Debt now on Pool B · health 2.00</div>
                   <div className="rw2"><span>Source debt</span><b className="l-mono">0</b></div><div className="rw2"><span>Router balance</span><b className="l-mono">0</b></div>
                   <div className="ex l-mono">View on Explorer ↗</div></div>
@@ -599,7 +600,7 @@ export default function Landing() {
           </div>
           <div className="l-fee-out">
             <div><div className="l-mono" style={{ color: "var(--ink-2)" }}>You would save a year</div><div className="big" id="l-saved" style={{ marginTop: 14 }}>$35</div><div id="l-permonth" style={{ color: "var(--ink-2)", marginTop: 8 }} /></div>
-            <div><div className="l-feebar"><i id="l-barKeep" style={{ background: "#14121c" }} /><i id="l-barSave" style={{ background: "#8e83e0" }} /></div>
+            <div><div className="l-feebar"><i id="l-barKeep" className="m-debt" /><i id="l-barSave" className="m-coll" /></div>
               <div className="l-rows"><div className="r"><span>Interest a year on Pool A</span><span id="l-costA" /></div><div className="r"><span>Interest a year on Pool B</span><span id="l-costB" /></div></div>
               <p className="l-note">Illustrative. Rates move every block, and a move also costs a small Testnet network fee. Not financial advice.</p></div>
           </div>
@@ -625,7 +626,7 @@ export default function Landing() {
             </div>
             <div className="l-gauge">
               <svg viewBox="0 0 200 118" aria-hidden="true">
-                <defs><linearGradient id="l-gg" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="180" y2="0"><stop offset="0" stopColor="#6a5ce0" /><stop offset="1" stopColor="#3fbf85" /></linearGradient></defs>
+                <defs><linearGradient id="l-gg" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="180" y2="0"><stop offset="0" stopColor="var(--iris)" /><stop offset="1" stopColor="var(--emerald, #38d9a9)" /></linearGradient></defs>
                 <g className="ticks"><line key={0} x1="16.00" y1="100.00" x2="6.00" y2="100.00" /><line key={1} x1="16.46" y1="91.22" x2="10.49" y2="90.59" /><line key={2} x1="17.84" y1="82.54" x2="11.97" y2="81.29" /><line key={3} x1="20.11" y1="74.04" x2="14.40" y2="72.19" /><line key={4} x1="23.26" y1="65.83" x2="17.78" y2="63.39" /><line key={5} x1="27.25" y1="58.00" x2="18.59" y2="53.00" /><line key={6} x1="32.04" y1="50.63" x2="27.19" y2="47.10" /><line key={7} x1="37.58" y1="43.79" x2="33.12" y2="39.78" /><line key={8} x1="43.79" y1="37.58" x2="39.78" y2="33.12" /><line key={9} x1="50.63" y1="32.04" x2="47.10" y2="27.19" /><line key={10} x1="58.00" y1="27.25" x2="53.00" y2="18.59" /><line key={11} x1="65.83" y1="23.26" x2="63.39" y2="17.78" /><line key={12} x1="74.04" y1="20.11" x2="72.19" y2="14.40" /><line key={13} x1="82.54" y1="17.84" x2="81.29" y2="11.97" /><line key={14} x1="91.22" y1="16.46" x2="90.59" y2="10.49" /><line key={15} x1="100.00" y1="16.00" x2="100.00" y2="6.00" /><line key={16} x1="108.78" y1="16.46" x2="109.41" y2="10.49" /><line key={17} x1="117.46" y1="17.84" x2="118.71" y2="11.97" /><line key={18} x1="125.96" y1="20.11" x2="127.81" y2="14.40" /><line key={19} x1="134.17" y1="23.26" x2="136.61" y2="17.78" /><line key={20} x1="142.00" y1="27.25" x2="147.00" y2="18.59" /><line key={21} x1="149.37" y1="32.04" x2="152.90" y2="27.19" /><line key={22} x1="156.21" y1="37.58" x2="160.22" y2="33.12" /><line key={23} x1="162.42" y1="43.79" x2="166.88" y2="39.78" /><line key={24} x1="167.96" y1="50.63" x2="172.81" y2="47.10" /><line key={25} x1="172.75" y1="58.00" x2="181.41" y2="53.00" /><line key={26} x1="176.74" y1="65.83" x2="182.22" y2="63.39" /><line key={27} x1="179.89" y1="74.04" x2="185.60" y2="72.19" /><line key={28} x1="182.16" y1="82.54" x2="188.03" y2="81.29" /><line key={29} x1="183.54" y1="91.22" x2="189.51" y2="90.59" /><line key={30} x1="184.00" y1="100.00" x2="194.00" y2="100.00" /></g>
                 <path d="M20 100 A80 80 0 0 1 180 100" className="bg" pathLength="1" />
                 <path d="M20 100 A80 80 0 0 1 180 100" className="zone z1" pathLength="1" />
@@ -647,14 +648,14 @@ export default function Landing() {
         <div className="l-hub" id="l-hub">
           <svg className="flow" id="l-flow" aria-hidden="true" />
           <div><div className="colh l-mono">Ways in</div><div className="stk" id="l-hubIn">
-            <div className="l-ht"><div className="ic"><Wallet /></div><div><b>Freighter wallet</b><small>The login, on Testnet</small></div><span className="st">Live</span></div>
+            <div className="l-ht"><div className="ic"><Wallet /></div><div><b>Varial wallet</b><small>Formerly Freighter · Testnet</small></div><span className="st">Live</span></div>
             <div className="l-ht"><div className="ic"><Finger /></div><div><b>Passkey wallet</b><small>Experimental, unaudited</small></div><span className="st">Beta</span></div>
             <div className="l-ht"><div className="ic"><Shield /></div><div><b>Sponsor vault</b><small>Collateral others can spend against</small></div><span className="st">Live</span></div>
           </div></div>
           <div className="l-share" id="l-hubShare">
             <div className="tp"><span className="l-mono">Blend V2 position</span><div className="coin" /></div>
             <h4>Health factor</h4><div className="v">2.00</div>
-            <div className="bar"><i style={{ width: "40%", background: "#14121c" }} /><i style={{ width: "60%", background: "#8e83e0" }} /></div>
+            <div className="bar"><i className="m-debt" style={{ width: "40%" }} /><i className="m-coll" style={{ width: "60%" }} /></div>
             <div className="lg l-mono"><span>Debt</span><span>Collateral</span></div>
             <div className="sealed"><Shield /> Checked on chain</div>
           </div>
@@ -675,13 +676,13 @@ export default function Landing() {
             <div className="r" key={hash}><b><i />{what}</b><a href={EXPLORER + hash} target="_blank" rel="noreferrer"><span>{note} · {hash.slice(0, 8)}… ↗</span></a></div>
           ))}
         </div>
-        <p style={{ marginTop: 20, color: "var(--muted)" }}>More on the <Link href="/proof" style={{ borderBottom: "1px solid rgba(20,18,28,.25)" }}>proof page</Link>, including transactions that failed a check and rolled back on purpose.</p>
+        <p style={{ marginTop: 20, color: "var(--muted)" }}>More on the <Link href="/proof" className="l-proof-link">proof page</Link>, including transactions that failed a check and rolled back on purpose.</p>
       </div></section>
 
       <section className="l-cta l-grain">
         <div className="l-cta-glass">
           <h2 className="l-h2 l-rv">Ready to switch?</h2>
-          <p className="l-rv">Connect Freighter on Stellar Testnet and see your own position, the route check and the exact transaction before you sign anything.</p>
+          <p className="l-rv">Connect Varial (formerly Freighter) on Stellar Testnet and see your own position, the route check and the exact transaction before you sign anything.</p>
           <div className="l-ctas l-rv"><Link className="l-btn l-dark l-big" href="/login">Launch app <span className="l-dot"><Arrow /></span></Link><Link className="l-link" href="/proof">See the proof</Link></div>
         </div>
       </section>
@@ -691,7 +692,7 @@ export default function Landing() {
           <div><Link className="l-logo" href="/"><Mark />SWITCH</Link><p className="tagl">Atomic Blend V2 loan migration on Stellar Testnet. Unaudited.</p></div>
           <div><h6>Product</h6><Link href="/login">Launch app</Link><a href="#l-how">How it works</a><a href="#l-checks">On-chain checks</a></div>
           <div><h6>Trust</h6><Link href="/proof">Proof</Link><a href="https://github.com/Div1912/SwiftX" target="_blank" rel="noreferrer">Source code</a></div>
-          <div><h6>Network</h6><a href="https://stellar.expert/explorer/testnet" target="_blank" rel="noreferrer">Stellar Testnet</a><a href="https://freighter.app" target="_blank" rel="noreferrer">Freighter</a></div>
+          <div><h6>Network</h6><a href="https://stellar.expert/explorer/testnet" target="_blank" rel="noreferrer">Stellar Testnet</a><a href="https://varialwallet.com" target="_blank" rel="noreferrer">Varial (Freighter)</a></div>
         </div>
         <div className="l-giant" id="l-giant">SWITCH</div>
       </div></footer>

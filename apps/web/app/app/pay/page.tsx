@@ -123,7 +123,7 @@ export default function Pay() {
   if (payment === null) problems.push("Amount must be a number like 40");
   if (recipient && !validAddr(recipient.trim())) problems.push("Recipient must be a Stellar address (G… or C…)");
   if (recipient.trim() === address) problems.push("You cannot pay yourself");
-  if (noTrust) problems.push(`This recipient cannot receive the USDC used by these pools yet. It needs a trustline to the Testnet USDC issued by ${USDC_CLASSIC.issuer.slice(0, 6)}…${USDC_CLASSIC.issuer.slice(-4)}. A USDC from another issuer is a different token. In Freighter: Add token, then paste USDC:${USDC_CLASSIC.issuer}`);
+  if (noTrust) problems.push(`This recipient cannot receive the USDC used by these pools yet. It needs a trustline to the Testnet USDC issued by ${USDC_CLASSIC.issuer.slice(0, 6)}…${USDC_CLASSIC.issuer.slice(-4)}. A USDC from another issuer is a different token. In Varial: Add token, then paste USDC:${USDC_CLASSIC.issuer}`);
   if (!onCard && quote && !quote.ok && (payment ?? 0n) > 0n) {
     if (quote.reasons.some((r) => r.startsWith("needs"))) problems.push(`You would borrow ${amt(quote.split.borrow, 7, 4)} USDC but the safe limit is ${amt(quote.eligible, 7, 4)} USDC`);
     problems.push(...quote.reasons.filter((r) => !r.startsWith("needs")));
@@ -170,10 +170,7 @@ export default function Pay() {
   const trustText: Record<Trust, string> = { none: "", checking: "Checking USDC readiness…", ok: "Ready to receive USDC", missing: "Needs a USDC trustline", contract: "Contract wallet, ready for USDC" };
   const trustTone = trust === "ok" || trust === "contract" ? "ok" : trust === "missing" ? "bad" : "";
 
-  const tile = (on: boolean): React.CSSProperties => ({
-    display: "flex", alignItems: "center", gap: 12, width: "100%", textAlign: "left", padding: "12px 14px", borderRadius: 18, cursor: "pointer", font: "inherit", color: "inherit",
-    background: on ? "rgba(109,90,230,.10)" : "rgba(255,255,255,.55)", border: on ? "2px solid #6d5ae6" : "2px solid transparent", boxShadow: "0 1px 0 rgba(255,255,255,.7) inset",
-  });
+  const tileClass = (on: boolean) => `pay-tile${on ? " on" : ""}`;
   const badge: React.CSSProperties = { background: "linear-gradient(135deg,#7a67f0,#5a46d6)", color: "#fff", borderRadius: 10, padding: "6px 9px", fontSize: 11.5, fontWeight: 600, whiteSpace: "nowrap" };
 
   return (
@@ -184,8 +181,8 @@ export default function Pay() {
         <section className="card">
           <div className="card-head"><h2>Paying to</h2></div>
           {toValid ? (
-            <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", borderRadius: 18, background: "rgba(255,255,255,.6)", marginBottom: 10 }}>
-              <span aria-hidden style={{ width: 40, height: 40, borderRadius: 14, display: "grid", placeItems: "center", background: "#14121c", color: "#fff", fontWeight: 700 }}>{(label || "R").slice(0, 1).toUpperCase()}</span>
+            <div className="pay-recip">
+              <span aria-hidden className="pay-av">{(label || "R").slice(0, 1).toUpperCase()}</span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 600 }}>{label || "Recipient"}</div>
                 <div className="mono" style={{ fontSize: 12.5 }}>{short(to)}</div>
@@ -208,8 +205,8 @@ export default function Pay() {
 
           <div className="card-head" style={{ marginTop: 14 }}><h2>Pay using</h2></div>
           <div style={{ display: "grid", gap: 8, marginBottom: 12 }}>
-            <button type="button" style={tile(!onCard)} onClick={() => pick("wallet")} disabled={tx.running}>
-              <span style={{ ...badge, background: "#14121c" }}>Wallet</span>
+            <button type="button" className={tileClass(!onCard)} onClick={() => pick("wallet")} disabled={tx.running}>
+              <span className="pay-wallet-badge" style={badge}>Wallet</span>
               <span style={{ flex: 1 }}>
                 <b>My wallet &amp; credit</b>
                 <span className="muted" style={{ display: "block", fontSize: 12.5 }}>
@@ -218,7 +215,7 @@ export default function Pay() {
               </span>
             </button>
             {cards.map((c) => (
-              <button key={c.vault} type="button" style={tile(method === c.vault)} onClick={() => pick(c.vault)} disabled={tx.running}>
+              <button key={c.vault} type="button" className={tileClass(method === c.vault)} onClick={() => pick(c.vault)} disabled={tx.running}>
                 <span style={badge}>Shared card</span>
                 <span style={{ flex: 1 }}>
                   <b>From {short(c.sponsor)}</b>
@@ -242,7 +239,7 @@ export default function Pay() {
           {scanNote && <div className="alert alert-warn">{scanNote}</div>}
           {problems.map((p) => <div key={p} className="alert alert-bad">{p}</div>)}
           <button className="btn btn-accent wide" onClick={submit} disabled={!ready}>
-            {tx.running ? "Working…" : (payment ?? 0n) === 0n ? "Enter an amount" : onCard ? "Pay with shared card" : credit ? "Pay with cash + credit" : "Pay with Freighter"}
+            {tx.running ? "Working…" : (payment ?? 0n) === 0n ? "Enter an amount" : onCard ? "Pay with shared card" : credit ? "Pay with cash + credit" : "Pay with Varial"}
           </button>
           <TxPanel tx={tx} done="Payment confirmed" />
         </section>

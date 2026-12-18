@@ -47,7 +47,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [radar, setRadar] = useState<Ctx["radar"]>(null);
   const [sponsor, setSponsor] = useState<Sponsor | null>(null);
 
-  // Auth guard: the app needs a connected Freighter wallet on Testnet.
+  // Auth guard: the app needs a connected Varial (formerly Freighter) wallet on Testnet.
   useEffect(() => {
     currentAddress().then((a) => (a ? setAddress(a) : router.replace("/login"))).catch(() => router.replace("/login"));
   }, [router]);

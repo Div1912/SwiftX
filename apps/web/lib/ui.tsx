@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { xdr } from "@stellar/stellar-sdk";
 import { fmt } from "../../../sdk/positions";
 import { executeCall, executeOp, type Receipt, type Status } from "../../../sdk/tx";
-import { freighterSigner } from "./wallet";
+import { varialSigner } from "./wallet";
 import { addActivity, type ActivityItem } from "./app-context";
 
 /** 1234567890123n, 7 -> "123,456.79" (truncated, never rounded up). */
@@ -100,7 +100,7 @@ const FAILED: Status[] = ["reverted", "expired", "rejected"];
 
 export interface TxState { status: Status | null; failAt: Status | null; err: string | null; receipt: Receipt | null }
 
-/** Runs one contract call through simulate -> Freighter -> submit -> confirm and records confirmed ones as activity. */
+/** Runs one contract call through simulate -> Varial -> submit -> confirm and records confirmed ones as activity. */
 export function useTx(address: string, onConfirmed: () => void | Promise<void>) {
   const [s, setS] = useState<TxState>({ status: null, failAt: null, err: null, receipt: null });
   const running = s.status === "simulating" || s.status === "signing" || s.status === "submitted";
@@ -124,8 +124,8 @@ export function useTx(address: string, onConfirmed: () => void | Promise<void>) 
     }
   }
   const run = (contract: string, fn: string, args: xdr.ScVal[], kind: ActivityItem["kind"], note: string, table?: Record<number, string>) =>
-    go((on) => executeCall(contract, fn, args, address, freighterSigner, on, undefined, undefined, table), kind, note);
-  const runOp = (op: xdr.Operation, kind: ActivityItem["kind"], note: string) => go((on) => executeOp(op, address, freighterSigner, on), kind, note);
+    go((on) => executeCall(contract, fn, args, address, varialSigner, on, undefined, undefined, table), kind, note);
+  const runOp = (op: xdr.Operation, kind: ActivityItem["kind"], note: string) => go((on) => executeOp(op, address, varialSigner, on), kind, note);
   return { ...s, running, run, runOp, reset: () => setS({ status: null, failAt: null, err: null, receipt: null }) };
 }
 

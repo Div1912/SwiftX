@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ThemeToggle } from "../../lib/ThemeToggle";
 import { ProofContent } from "./ProofContent";
 
 export default function Proof() {
@@ -8,6 +9,7 @@ export default function Proof() {
         <Link href="/" className="brand"><span className="brand-mark" />SWITCH</Link>
         <div className="row">
           <span className="badge">Testnet · unaudited</span>
+          <ThemeToggle />
           <Link href="/login" className="btn btn-primary btn-sm">Launch app</Link>
         </div>
       </header>

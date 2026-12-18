@@ -76,9 +76,9 @@ export function initScene(root: HTMLElement, canvas: HTMLCanvasElement): Scene |
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100); camera.position.set(0, 0, 16);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xb9aef0, 0.55));
-  const key = new THREE.DirectionalLight(0xffffff, 2.3); key.position.set(-9, 7, 3.5); scene.add(key);
-  const rim = new THREE.DirectionalLight(0xd2c8ff, 1.4); rim.position.set(6, -2, -4); scene.add(rim);
+  scene.add(new THREE.HemisphereLight(0xf5f5f7, 0xb8bac6, 0.56));
+  const key = new THREE.DirectionalLight(0xffffff, 2.35); key.position.set(-9, 7, 3.5); scene.add(key);
+  const rim = new THREE.DirectionalLight(0xe4e6f0, 1.45); rim.position.set(6, -2, -4); scene.add(rim);
 
   const S = 1024, C = S / 2;
   const face = (drawCenter: (g: CanvasRenderingContext2D, arg: never) => void) => {
@@ -115,7 +115,7 @@ export function initScene(root: HTMLElement, canvas: HTMLCanvasElement): Scene |
   const edgeC = document.createElement("canvas"); edgeC.width = 1024; edgeC.height = 32;
   { const g = edgeC.getContext("2d")!; for (let x = 0; x < 1024; x += 8) { g.fillStyle = "#fff"; g.fillRect(x, 0, 4, 32); g.fillStyle = "#666"; g.fillRect(x + 4, 0, 4, 32); } }
   const edgeT = new THREE.CanvasTexture(edgeC); edgeT.wrapS = THREE.RepeatWrapping; edgeT.repeat.set(3, 1);
-  const TINT = new THREE.Color("#BBB0EF");
+  const TINT = new THREE.Color("#D8DAE3");
   const faceMat = (map: THREE.Texture) => new THREE.MeshPhysicalMaterial({ color: TINT, map, bumpMap: map, bumpScale: 2.6, metalness: 1, roughness: 0.3, envMapIntensity: 0.5, clearcoat: 0.6, clearcoatRoughness: 0.2, iridescence: 0.3, iridescenceIOR: 1.4 });
   const edgeMat = new THREE.MeshPhysicalMaterial({ color: TINT, metalness: 1, roughness: 0.3, bumpMap: edgeT, bumpScale: 1.5 });
   const coin = new THREE.Group();
