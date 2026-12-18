@@ -1,16 +1,22 @@
 <div align="center">
 
-<img width="140" alt="SWITCH logo" src="./assets/brand/logo.svg" />
+<img width="120" alt="SWITCH logo" src="./assets/brand/logo.svg" />
 
-# SWITCH — Atomic Blend Loan Migration
+# SWITCH
 
-**Move a whole Blend V2 loan (debt + collateral) to a better pool in ONE Stellar transaction — with zero upfront repayment capital.**
+### Move your Blend loan, borrow, pay and share credit on Stellar, each in one signature.
 
-SWITCH repays your old Blend pool with a flash loan from the new pool, releases your collateral, and re-deposits it on the new pool, all inside a single atomic Soroban call. If any on-chain check fails, nothing moves. It ships a risk engine (oracle and utilization checks), a pool comparison with savings and break-even, a fee-sponsored execution path, an SDK, a CLI and a web app.
+SWITCH is a credit layer on top of **Blend V2**. It moves a whole loan (debt and collateral) to a better pool in **one atomic transaction with no upfront repayment capital**, lets you **pay anyone in USDC by borrowing the shortfall in the same transaction**, and lets you **give a wallet you trust a capped credit line** that it can spend with one signature and no collateral of its own. Every guarantee is enforced by Soroban contracts, not by the app.
 
-[![CI](https://github.com/Div1912/SwiftX/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/SwiftX/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Tests](https://img.shields.io/badge/tests-15_contract_+_12_unit-brightgreen)
+[![CI](https://github.com/Div1912/SwiftX/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/SwiftX/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Contract tests](https://img.shields.io/badge/contract_tests-27-brightgreen) &nbsp;•&nbsp; ![Unit tests](https://img.shields.io/badge/unit_tests-22-brightgreen)
 
-> **Testnet only, unaudited.** Do not use real funds. Everything below was executed on Stellar Testnet and every claim links to a real transaction or a test you can run.
+### 🔗 [Live demo: https://swift-six-peach.vercel.app/](https://swift-six-peach.vercel.app/)
+
+<a href="https://swift-six-peach.vercel.app/"><img width="900" alt="SWITCH landing page" src="./assets/screenshots/01-landing.jpg" /></a>
+
+> **Testnet only, unaudited.** Do not use real funds. Everything below was executed on Stellar Testnet, and every claim links to a real transaction or to a test you can run.
+
+[**Live demo**](https://swift-six-peach.vercel.app/) · [The problem](#the-problem) · [The solution](#the-solution) · [Features](#features) · [Product tour](#product-tour) · [Architecture](#architecture) · [Contracts](#smart-contracts-soroban) · [Proof](#testnet-proof-real-transactions) · [Run it](#getting-started)
 
 </div>
 
@@ -18,39 +24,50 @@ SWITCH repays your old Blend pool with a flash loan from the new pool, releases 
 
 1. [The problem](#the-problem)
 2. [The solution](#the-solution)
-3. [Highlights](#highlights)
-4. [Feature tour with screenshots](#feature-tour)
+3. [Features](#features)
+4. [Product tour (screenshots of every page)](#product-tour)
 5. [Architecture](#architecture)
 6. [Smart contracts (Soroban)](#smart-contracts-soroban)
 7. [Deployed contracts (Stellar Testnet)](#deployed-contracts-stellar-testnet)
 8. [Testnet proof: real transactions](#testnet-proof-real-transactions)
-9. [SDK (`@switch/sdk`)](#sdk-switchsdk)
-10. [CLI](#cli)
-11. [API reference](#api-reference)
-12. [Getting started](#getting-started)
-13. [Project structure](#project-structure)
-14. [Security notes](#security-notes)
-15. [Honest limitations](#honest-limitations)
-16. [Roadmap](#roadmap)
+9. [V2: Borrow, Pay and Repay](#v2-borrow-pay-and-repay)
+10. [V3: Credit lines (shared credit)](#v3-credit-lines-shared-credit)
+11. [SDK (`@switch/sdk`)](#sdk-switchsdk)
+12. [CLI](#cli)
+13. [API reference](#api-reference)
+14. [Getting started](#getting-started)
+15. [Project structure](#project-structure)
+16. [Security notes](#security-notes)
+17. [Honest limitations](#honest-limitations)
+18. [Roadmap](#roadmap)
 
 ---
 
 ## The problem
 
-Blend V2 lending pools on Stellar are **isolated**: each pool has its own assets, risk parameters, oracle and interest rates. That creates two real situations for a borrower with an open loan:
+Blend V2 lending pools on Stellar are **isolated**: every pool has its own assets, risk settings, oracle and interest rate. Once you have a loan, three real problems show up.
 
-| Situation | What it costs today |
-|---|---|
-| **A better rate exists on another pool** | To move, you must repay the old debt, withdraw collateral, open a new position and repeat every authorization — which needs spare capital (the full debt amount) and several transactions. Most borrowers just stay. |
-| **Your pool's risk is rising** (stale or manipulated oracle, utilization spike, falling health factor) | You need to exit *fast*, but an exit also needs repayment capital and multi-step transactions at the worst moment. |
+| # | Problem | What it costs today |
+|---|---|---|
+| 1 | **A better rate exists on another pool, but moving is painful.** | To move you must repay the old debt, withdraw the collateral, open a new position and re-approve everything. That needs spare cash equal to the whole debt and several transactions. Most borrowers just stay and overpay. |
+| 2 | **Your pool becomes risky and you need out fast.** (stale or manipulated oracle, utilization spike, falling health factor) | An exit also needs repayment cash and many steps, at the worst possible moment. In February 2026 the YieldBlox DAO Blend V2 pool lost more than $10 million to an oracle-related drain: a shallow-market price feed was manipulated. A fresh price is not always a trustworthy price. |
+| 3 | **Your borrowing power is stuck in your own wallet.** | To pay someone you must borrow, wait, then send, in separate steps. To let a teammate, a family member or an agent spend against your collateral you would have to hand over keys or move assets, and you could not cap or cancel it. On top of that, new users hit friction before they can do anything: trustlines, the right test USDC, a funded wallet. |
 
-The failure mode is real. In February 2026 the YieldBlox DAO Blend V2 pool lost more than $10 million to an oracle-related drain: a shallow-market price feed was manipulated. Fresh prices are not necessarily reliable prices — an exit route needs independent checks, not only a recent timestamp.
-
-Blend V2 held about $103M TVL and $12M of active loans when the design spec was written (DeFiLlama, 16 Dec 2026). Total value locked is not the addressable market, and no demand numbers are claimed here.
+Blend V2 held about $103M TVL and $12M of active loans when the design spec was written (DeFiLlama, 16 Dec 2026). TVL is not the addressable market, and no demand numbers are claimed here.
 
 ## The solution
 
-SWITCH makes the move **atomic and capital-free** by borrowing the repayment from the *destination* pool itself:
+SWITCH turns each of those problems into **one signature**, and puts the safety rules **inside the contracts** so a bug or a bad quote in the app cannot move your money the wrong way.
+
+| Problem | SWITCH answer | How it stays safe |
+|---|---|---|
+| 1 and 2: move a loan, or evacuate | **Switch pool.** The *destination* pool lends the repayment (a Blend flash loan), the old debt is repaid, the collateral is released and re-deposited on the new pool, all in a single atomic Soroban call. No spare cash needed. | All or nothing. The router reverts unless the destination oracle is fresh, valid and near an independent reference, the source debt is exactly 0, nothing is left in the router, and your health factor and debt caps hold. |
+| 3a: spend what you could borrow | **Pay.** Pays any address in USDC. Wallet cash is used first; any shortfall is borrowed in the **same transaction** by `CreditPayRouter`. | The router has no custody. It reverts unless the recipient got exactly the amount, your collateral is unchanged, debt is under your signed cap and health survives a price shock. |
+| 3b: let someone else spend | **Credit lines.** You lock XLM in your own vault and issue a capped, expiring USDC line to a wallet. That wallet pays with one signature and owns no collateral, no USDC and no trustline. | Every spend is checked on chain against the limit, expiry, oracle and a stressed health factor. You can cancel any time. Cancelling takes effect on the next ledger. |
+| Onboarding friction | **One-click Add USDC** (trustline) and **Get test USDC** (faucet), shown only when needed. | Faucet is Testnet-only, rate limited, capped by balance, and the issuer key never leaves the server. |
+| Trust | **Testnet proof page** and on-chain history. | Nothing is listed as done unless the chain confirms it. Failed guards are shown as real reverted transactions. |
+
+The switch flow, in one picture:
 
 ```
 Borrower signs ONE transaction
@@ -63,55 +80,125 @@ Borrower signs ONE transaction
        Router final checks: source debt == 0, per-token balance delta == 0, HF ≥ your minimum
 ```
 
-- **No upfront capital:** the borrower's wallet holds 0 free USDC at the start of the real Testnet runs.
-- **All or nothing:** one reverted check reverts the whole transaction. Positions on both pools are left untouched.
-- **Destination-first:** the new pool funds the repayment, so a failing source oracle does not block an evacuation.
-- **Verified, never "safe":** a route is shown only if it passes independent checks. SWITCH never labels a pool "safe" or "risk-free". If a migration cannot be verified, the app shows *why* it is blocked.
+- **No upfront capital:** in the real Testnet runs the borrower's wallet held 0 free USDC at the start.
+- **Destination-first:** the new pool funds the repayment, so a failing *source* oracle does not block an evacuation.
+- **Verified, never "safe":** a route is shown only if it passes independent checks. SWITCH never labels a pool "safe" or "risk-free". If a move cannot be verified, the app shows *why* it is blocked.
 
-## Highlights
+## Features
 
-- **One-signature migration** of a full Blend V2 position (1 debt asset + 1 collateral asset) between two pinned pools.
-- **Three on-chain invariants** enforced in the contract: explicit borrower auth, fresh and valid destination oracle (also within a deviation bound of an independent reference oracle), and `source_debt == 0` with zero router/receiver token balance delta.
-- **User guardrails signed into the intent:** expiry ledger, minimum health factor on the destination, maximum new destination debt.
-- **Real Reflector oracle** (Testnet CEX/USD feed) through a SEP-40 adapter contract.
-- **PoolGuard radar:** polls both pools every 30 s for stale or aging oracles, price deviation, utilization spikes and health-factor drops, and raises an evacuation alert.
-- **Pool discovery + comparison:** finds Blend pools from factory `deploy` events, computes borrow APY after your debt moves, yearly savings, cost and break-even days.
-- **Rescue policy (suggest-only):** your own rules (trigger HF, required HF after, max APY, allowed pools). It pre-fills a route; you still review and sign every migration.
-- **Fee sponsorship:** a single strict server route wraps the borrower-signed transaction in a Stellar fee-bump. Automatic fallback to paying the fee yourself.
-- **On-chain-only history and receipts:** nothing is listed as a migration unless the chain confirms it; the receipt shows the real fee payer and fee charged.
-- **Passkey smart wallet proof (experimental):** a C-address wallet opened its own position and migrated it through the same router.
-- **SDK + CLI + web app** all share one implementation.
+**Move a loan (V1)**
+- One-signature migration of a full Blend V2 position (1 debt asset + 1 collateral asset) between two pinned pools.
+- Three on-chain invariants: explicit borrower auth, fresh and valid destination oracle (also within a deviation bound of an independent reference), and `source_debt == 0` with zero router and receiver balance change.
+- Guardrails you sign into the intent: expiry ledger, minimum health factor on the destination, maximum new destination debt.
+- **Pool discovery and comparison:** finds Blend pools from factory events, ranks them by yearly savings after your debt moves, shows cost and break-even days, and shows the reason a pool is blocked (for example "oracle price is 87150 s old (max 1800 s)").
+- **PoolGuard radar:** while the app is open it checks both pools every 30 s for stale or aging oracles, price deviation, utilization spikes and health-factor drops, and raises an evacuation alert.
+- **Rescue policy (suggest-only):** your own rules (trigger HF, required HF after, max APY, allowed pools) pre-fill a route. You still review and sign every move.
+- **Fee sponsorship:** one strict server route wraps the borrower-signed transaction in a Stellar fee-bump, with an automatic "pay the fee myself" fallback.
+- Real **Reflector** oracle (Testnet CEX/USD feed) through a SEP-40 adapter contract.
+- **Receipts:** transaction hash, Explorer link, before and after positions, the real fee payer and the XLM charged. If the "after" state cannot be read it says so, it never invents it.
+
+**Borrow, pay and repay (V2)**
+- **Borrow:** supply XLM and borrow USDC in one standard Blend `submit`, with a *stress-adjusted* safe limit (health must stay at least 1.30 after a 20% collateral drop; configurable, not a guarantee).
+- **Pay:** wallet cash first, shortfall borrowed in the same transaction, one signature (`CreditPayRouter.borrow_and_pay`). If your cash covers it, it is a plain transfer.
+- **Repay (Cashflow Shield):** give a target health factor, an optional amount to keep and an optional cap. It suggests the exact repayment (rounded up) from your live wallet balance and sends a standard Blend `Repay`.
+
+**Credit lines (V3)**
+- **Your own vault per wallet:** one click deploys a vault from the pinned vault WASM. The address is computed from your wallet, so anyone can find an issuer's vault from the issuer's address.
+- **Issue lines:** pick a spender wallet, a spending limit, validity in days, a price-drop plan and a lowest safe health factor. A live card previews what the spender will see.
+- **Lines-first dashboard:** each line is a card with limit, used, available, expiry, **Repay**, **Copy link for spender**, **Cancel this line** and its on-chain history.
+- **Lines show up on the spender's wallet by themselves.** The app finds credit lines issued to the connected wallet from on-chain `LineGranted` events and checks that the vault is an instance of the pinned WASM, so a look-alike contract cannot show a fake card.
+- **History from the chain:** issued, spent (amount and recipient) and cancelled, per line.
+- **Spender flow:** card, "Make a payment", "Repay what you used". The spender needs no collateral, no USDC and no trustline, only XLM for the network fee.
+- **Pay links:** a link prefills recipient, amount and label.
+
+**Wallet and onboarding**
+- **Freighter is the login:** no accounts, no passwords, must be on Testnet.
+- **One-click Add USDC:** a banner on every app page when the wallet has no trustline for the pools' USDC. One Freighter approval creates it.
+- **One-click Get test USDC:** a Testnet faucet banner when the wallet has the trustline and little USDC.
+
+**Trust and history**
+- **Testnet proof page** (public at `/proof`, and inside the app): real transactions for what works and for what must fail.
+- **Activity:** switches from on-chain router events; pay, borrow and repay confirmed in this browser, optionally saved to Supabase so history follows the wallet across devices.
+- **Passkey smart-wallet proof (experimental):** a C-address wallet opened its own position and moved it through the same router.
+- **SDK + CLI + web app** share one TypeScript implementation. All amounts are raw `bigint`, no floats.
 
 ---
 
-## Feature tour
+## Product tour
 
-### 1 · Landing page
+Connect Freighter (the wallet is the login), then use the sidebar: **Overview, Borrow, Repay, Pay, Switch pool, Credit lines, Activity, Proof.**
 
-Product, how it works, the on-chain checks, and a link to the public proof page.
+### 1. Landing page
 
-<img width="800" alt="SWITCH landing page" src="./assets/screenshots/landing.png" />
+What SWITCH does, how a move works, the on-chain checks, a savings calculator and a link to the public proof.
 
-### 2 · Main screen: position, route comparison, rescue policy, PoolGuard
+<img width="900" alt="SWITCH landing page" src="./assets/screenshots/01-landing.jpg" />
 
-Connect Freighter (wallet = login, no accounts or passwords, must be on Testnet). The app has five screens behind a sidebar: **Overview** (both positions, health, PoolGuard), **Borrow** (supply XLM, borrow USDC within a stress-adjusted safe limit), **Repay** (Cashflow Shield suggests the repayment that reaches your target health), **Switch & Protect** (compare pools, route check, review, execute, receipt, rescue policy) and **Activity**.
+### 2. Overview
 
-<img width="900" alt="SWITCH main screen" src="./assets/screenshots/app-compare.png" />
+Open positions, the lowest health factor across both pools, your wallet balance, one-tap shortcuts, a risk-monitor banner (PoolGuard) and a card per pool with collateral, debt, health bar and the health factor after a 20% price drop.
 
-What the screen does, step by step:
+<img width="900" alt="Overview" src="./assets/screenshots/02-overview.jpg" />
 
-1. **Position** — debt, collateral, health factor and the ledger it was read at.
-2. **Compare destination pools** — discovered pools ranked by net savings; blocked pools show the reason (for example "oracle price is 12184 s old (max 1800 s)").
-3. **Route check** — destination oracle age, liquidity, resulting health factor, with your minimum HF and maximum debt inputs.
-4. **Review and consent** — pools, exact token IDs, R / W / S, expiry, the exact authorization tree from simulation, explicit consent.
-5. **Execute** — simulate → sign (Freighter) → submit → wait → confirmed / reverted / expired / rejected, with a resumable pending state after reload.
-6. **Receipt** — hash, Explorer link, before/after positions, the on-chain **fee payer** and the XLM charged. If the "after" state cannot be read, it says "unavailable" and offers a retry; it never fakes it from "before".
+### 3. Borrow
 
-### 3 · Public proof page (`/proof`)
+Supply XLM, borrow USDC. The 25 / 50 / 75 / 100 % buttons fill the stress-adjusted safe limit; the preview shows health now and after a price drop, the live borrow rate and the USDC available in the pool.
 
-Real Testnet transactions for what works and for what must fail.
+<img width="900" alt="Borrow" src="./assets/screenshots/03-borrow.jpg" />
 
-<img width="800" alt="Testnet proof page" src="./assets/screenshots/proof.png" />
+### 4. Repay (Cashflow Shield)
+
+Set a target health factor, an amount of cash to keep and an optional cap. SWITCH suggests the exact repayment and shows debt and health after.
+
+<img width="900" alt="Repay" src="./assets/screenshots/04-repay.jpg" />
+
+### 5. Pay
+
+Pay any `G…` or `C…` address in USDC. The quote splits the payment into what comes from your wallet and what is borrowed, all in one transaction.
+
+<img width="900" alt="Pay" src="./assets/screenshots/05-pay.jpg" />
+
+### 6. Switch pool
+
+A five-step flow: **Choose pool, Safety check, Review and sign, Receipt, Auto-protect.** Compare ranks discovered pools by yearly savings; blocked pools show the exact reason. The review step shows pools, token IDs, R / W / S, expiry and the exact authorization tree, plus the "Gas sponsored" option.
+
+<img width="900" alt="Switch pool: compare pools" src="./assets/screenshots/06-switch-compare.jpg" />
+
+### 7. Credit lines: issuer
+
+Your lines come first, as cards. Each line shows spender, status, limit, used, still available and expiry, with **Repay**, **Copy link for spender** and **Cancel this line**, plus that line's history. Below: your vault's collateral, debt and health. A wallet without a vault of its own sees one clear step first: create your vault.
+
+<img width="900" alt="Credit lines: issuer view" src="./assets/screenshots/07-credit-lines-issuer.jpg" />
+
+### 8. Credit lines: issue a new line
+
+Spender wallet, spending limit, validity in days, the price drop to plan for and the lowest safe health factor. The card on the right is exactly what the spender will see.
+
+<img width="900" alt="Credit lines: new line" src="./assets/screenshots/08-credit-new-line.jpg" />
+
+### 9. Credit lines: spender
+
+The line appears on the spender's wallet without any manual linking. If several people issued lines, each issuer's vault is a chip above the card. The spender can pay, or repay what they used, and sees the line's history.
+
+<img width="900" alt="Credit lines: spender view" src="./assets/screenshots/09-credit-line-spender.jpg" />
+
+### 10. One-click Add USDC
+
+If the wallet cannot yet hold the pools' USDC, a banner appears on every app page. One click, one Freighter approval, and it is done. (A second banner offers free test USDC once the trustline exists.)
+
+<img width="900" alt="Add USDC banner" src="./assets/screenshots/10-add-usdc.jpg" />
+
+### 11. Activity
+
+Pool moves confirmed on chain, and payments, borrows and repayments confirmed from this wallet. Each entry is confirmed on Testnet before it is saved.
+
+<img width="900" alt="Activity" src="./assets/screenshots/11-activity.jpg" />
+
+### 12. Testnet proof
+
+Real Testnet transactions for what works (successes) and for what must fail (guards that reverted on chain). Every hash opens on Stellar Expert.
+
+<img width="900" alt="Testnet proof page" src="./assets/screenshots/12-proof.jpg" />
 
 ---
 
@@ -125,52 +212,66 @@ graph TD
     classDef ext fill:#101a16,stroke:#f87171,stroke-width:2px,color:#fff;
 
     subgraph Clients
-        WEB["Web app (Next.js 16)<br/>landing → login → /app, /proof"]
+        WEB["Web app (Next.js 16)<br/>landing → login → /app/*, /proof"]
         CLI["CLI<br/>inspect · quote · compare · watch · history"]
         PK["Passkey script (experimental)<br/>scripts/passkey"]
     end
 
-    SDK["@switch/sdk (TypeScript)<br/>positions · risk · rates · discover · guard · policy · history · tx"]
+    SDK["@switch/sdk (TypeScript)<br/>positions · risk · rates · discover · guard · policy · history · credit · delegate · tx"]
 
-    subgraph Server["Server (one route)"]
+    subgraph Server["Server routes (Next.js, Testnet only)"]
         SP["/api/sponsor<br/>fee-bump wrapper, strict allowlist"]
+        ACT["/api/activity<br/>saved history (Supabase, optional)"]
+        FAU["/api/faucet<br/>test USDC, rate limited"]
     end
 
     subgraph Stellar["Stellar Testnet (Soroban)"]
-        RTR["SwitchRouter<br/>intent, preflight, postconditions"]
+        RTR["SwitchRouter<br/>move a loan A to B"]
         RCV["FlashReceiver<br/>single-use ctx, callback auth"]
-        PA["Blend V2 Pool A (source)"]
-        PB["Blend V2 Pool B (destination)"]
+        CPR["CreditPayRouter<br/>borrow and pay"]
+        VLT["DelegatedCreditVault<br/>one per wallet, capped lines"]
+        PA["Blend V2 Pool A"]
+        PB["Blend V2 Pool B"]
         ADP["Reflector adapter (SEP-40)"]
     end
 
     subgraph External
         FRE["Freighter wallet"]
         REF["Reflector oracle feed"]
-        RPC["Soroban RPC"]
+        RPC["Soroban RPC + Horizon"]
+        DB["Supabase (optional)"]
     end
 
     WEB --> SDK
     CLI --> SDK
     SDK -->|simulate / send / events| RPC
     WEB -->|sign| FRE
-    WEB -->|signed tx| SP
+    WEB -->|signed migrate tx| SP
+    WEB --> ACT
+    WEB --> FAU
+    ACT --> DB
     SP -->|fee-bump| RPC
+    FAU -->|USDC payment| RPC
     PK -->|SDK 16 isolated| RPC
     RPC --> RTR
+    RPC --> CPR
+    RPC --> VLT
     RTR -->|prepare| RCV
     RTR -->|flash_loan| PB
     PB -->|exec_op callback| RCV
     RCV -->|submit: repay + withdraw| PA
+    CPR -->|submit: borrow| PA
+    CPR -->|submit: borrow| PB
+    VLT -->|owns the position| PB
     PB -.->|oracle| ADP
     ADP --> REF
     class WEB,CLI,PK client;
-    class SP server;
-    class RTR,RCV,PA,PB,ADP chain;
-    class FRE,REF,RPC ext;
+    class SP,ACT,FAU server;
+    class RTR,RCV,CPR,VLT,PA,PB,ADP chain;
+    class FRE,REF,RPC,DB ext;
 ```
 
-**Trust boundary:** the SDK only *estimates*; the contracts *enforce*. A relayer or sponsor can never move user assets by itself: it only pays a fee for a transaction the borrower already signed.
+**Trust boundary:** the SDK only *estimates*; the contracts *enforce*. A relayer or sponsor can never move user assets by itself: it only pays a fee for a transaction the borrower already signed. The faucet only sends Testnet test USDC from its own issuer account and never touches user funds.
 
 ### Execution sequence
 
@@ -405,9 +506,17 @@ One instance is pinned per pool (one pool, USDC debt, XLM collateral). It emits 
 
 Not yet done: a truly independent reference oracle (the pinned reference oracle is the same Reflector adapter the pools use, so the deviation check is weak on Testnet).
 
-## V3: Delegated Credit Lines (Shared Credit)
+## V3: Credit lines (shared credit)
 
-A **sponsor** locks XLM collateral in a vault and gives a **delegate** a capped USDC credit line. The delegate pays anyone with **one signature** and owns no collateral, no USDC and no USDC trustline. Web: `/app/cards` (Sponsor console and Delegate card, Pay Links). SDK: `sdk/delegate.ts`.
+An **issuer** locks XLM collateral in a vault of their own and gives a **spender** a capped, expiring USDC credit line. The spender pays anyone with **one signature** and owns no collateral, no USDC and no USDC trustline. Web: `/app/cards` (tabs **Issue credit** and **My credit line**). SDK: `sdk/delegate.ts`.
+
+**How a person uses it**
+
+1. **Create your vault (once).** One click deploys a vault from the pinned vault WASM. Its address is computed from your wallet and a fixed salt, so the same wallet always gets the same vault and anyone can work out an issuer's vault from the issuer's address.
+2. **Add collateral** (XLM) to the vault.
+3. **Issue a line:** spender wallet, limit, days, price-drop plan, lowest safe health factor. A card shows what the spender will see. The issuer's own address cannot be the spender (the contract rejects it).
+4. **The line shows up on the spender's wallet by itself.** The app reads `LineGranted` events for the connected wallet from the RPC and keeps only vaults whose code is the pinned WASM. "Copy link for spender" also exists, but nobody has to use it.
+5. **The spender pays** from their card with one signature, and can repay what they used. The issuer sees every spend and can repay the vault debt, or cancel the line, from the line's card.
 
 ### DelegatedCreditVault: `contracts/delegated-credit-vault/src/lib.rs` (218 lines, 6 integration tests)
 
@@ -440,14 +549,14 @@ Every `spend` is checked on chain: line active and not expired, amount within th
 | P3: a spend that was valid before the revoke reverted on chain, error #2 LineRevoked, same checks | [`731ea1de…a1fe1`](https://stellar.expert/explorer/testnet/tx/731ea1ded8a7de1cb6f5afd43dd0a971aa81aa2a896130bb56fdb50f7ada1fe1) |
 | P4: sponsor repays 15 USDC of vault debt, vault HF 6.61 to 26.43 | [`8d48930a…1836c`](https://stellar.expert/explorer/testnet/tx/8d48930a55eab390093b5ba4f7efea896d3db12bbee7fe26541a21538201836c) |
 
-The live demo line is **revoked** after P3, with 20 of 50 USDC used; the Shared Credit screen opens on this vault so anyone can read its live state (collateral, debt, health, the line).
+The shared demo vault above is read-only for everyone else: its line is **revoked** after P3 with 20 of 50 USDC used, and **Look at the demo vault** on the Credit lines page opens it so anyone can read its live state (collateral, debt, health, the line). Every wallet that creates its own vault gets a fresh instance of the same pinned WASM (the frozen demo deployment is never touched).
 
 ### V3 honest limitations
 
 - **The vault is one shared position.** All lines draw on the sponsor's collateral and share one health factor; the sponsor carries the liquidation risk, and a delegate owes the vault nothing on chain. How a delegate repays the sponsor is out of scope. `spent` is a cumulative borrow cap: repaying does not restore it, the sponsor re-grants (optionally resetting it).
 - **Stress limits are guards, not guarantees.** Interest accrues between quote and signing, so the signed debt cap carries 0.1% + 0.0001 USDC of headroom. The web quote is an estimate; the contract is the check.
 - **The delegate pays the network fee in XLM** (a funded account is needed). `/api/sponsor` stays pinned to `SwitchRouter.migrate`, so vault calls are not fee-sponsored.
-- **Lines cannot be listed on chain** (no event scanner by design): the console tracks lines issued from this browser plus any wallet you add. Revoking does not recall funds already paid out.
+- **Finding lines uses RPC events, not an index.** The connected wallet's `LineGranted` events are read on demand (no background scanner, no database). Public Testnet RPC keeps only about 7 days of events, so an older line is not found automatically; paste the issuer's wallet address in **Find my credit line** and the vault is computed directly. The issuer's line list is tracked per browser plus any spender wallet you add. Revoking does not recall funds already paid out.
 - **Weak oracle deviation check on Testnet:** the reference oracle is the same Reflector adapter the pool uses (as in V2).
 - One vault serves one pool, USDC debt and XLM collateral. Testnet only, unaudited. Saved history reuses the existing `open`, `pay` and `repay` kinds.
 
@@ -464,9 +573,9 @@ One shared TypeScript implementation: quote, simulation, decoding and receipts. 
 | `guard.ts` | PoolGuard signals: stale oracle, deviation, utilization spike, HF drop |
 | `policy.ts` | Rescue policy evaluation (suggest-only) |
 | `history.ts` | On-chain migration history and verification of saved hashes |
-| `tx.ts` | Intent guards, simulate → sign → submit → receipt, error decoding (attributes a `#N` to the contract that raised it), optional sponsored submitter |
-| `credit.ts` | V2 credit math: health, stress-adjusted capacity, payment split, Cashflow Shield repay, Blend request builders, market read |
-| `delegate.ts` | V3 delegated lines: `readVaultState`, `effectiveLimit`, `quoteDelegatedSpend` (block reasons), vault repay quote, typed builders for the six vault calls, `DELEGATE_ERRORS`, pay links |
+| `tx.ts` | Intent guards, simulate → sign → submit → receipt for any Soroban call (`prepareOp`, `executeOp`, `executeCall`), classic operations such as the USDC trustline (`executeClassic`, `trustlineOp`), error decoding (attributes a `#N` to the contract that raised it), optional sponsored submitter |
+| `credit.ts` | V2 credit math: health, stress-adjusted capacity, payment split, Cashflow Shield repay, Blend request builders, market read, `hasUsdcTrustline` and the pools' USDC asset |
+| `delegate.ts` | V3 credit lines: `readVaultState`, `effectiveLimit`, `quoteDelegatedSpend` (block reasons), vault repay quote, typed builders for the six vault calls, `DELEGATE_ERRORS`, pay links, per-wallet vaults (`vaultAddressFor`, `deployVaultOp`, `vaultExists`), and event discovery (`lineEvents`, `findVaultsFor`, `vaultIsPinned`) |
 
 ```ts
 import { getPosition, quoteFromPosition, checkRoute, withGuards, executeMigrate } from "@switch/sdk";
@@ -490,13 +599,13 @@ npm run switch -- watch <wallet> --interval 30            # PoolGuard radar (onc
 npm run switch -- history <wallet>                        # on-chain confirmed migrations
 ```
 
-Example from the web app on the live Testnet pools (see the screenshot above): 4 pools discovered; the best destination shows about $13.92 yearly savings on a 300 USDC debt at a $0.04 network cost (break-even 2 days). Pools with a stale oracle are listed as blocked, with the reason.
+Example from the web app on the live Testnet pools (see screenshot 6 in the product tour): 4 pools discovered; the best destination shows about $14 yearly savings on a 300 USDC debt at a $0.04 network cost (break-even 2 days). Pools with a stale oracle are listed as blocked, with the reason.
 
 ---
 
 ## API reference
 
-### `/api/sponsor` — fee sponsorship (the only server route)
+### `/api/sponsor`: fee sponsorship
 
 `GET` → `{ "available": true, "sponsor": "G…", "maxFeeStroops": "10000000" }` or `{ "available": false }`. Never returns the secret.
 
@@ -517,6 +626,20 @@ It refuses (HTTP 400 / 403 / 429 / 503) anything that is not exactly:
 The sponsor cannot change contract authorization, resource limits or debt obligations: the borrower still signs the migration. If sponsorship fails, the web app offers **"Pay the fee myself instead"**, so the normal Freighter path never breaks.
 
 ---
+
+### `/api/faucet`: test USDC (Testnet only)
+
+`GET` → `{ "available": true, "amount": "500" }` (or `false` when the server has no key). `POST { "wallet": "G…" }` sends **500 test USDC** from the pools' USDC issuer to that wallet and returns `{ hash, amount }`.
+
+| Check | Rejects |
+|---|---|
+| `wallet` is a valid `G…` address | anything else |
+| The account exists on Testnet and **already has the USDC trustline** (the app's Add USDC button creates it) | unfunded wallets, wallets without the trustline |
+| Wallet holds **less than 500** test USDC | wallets that already have plenty |
+| Rate limit: 5 per IP per hour, 100 globally | abuse |
+| The secret must be the key of the pinned USDC issuer | a wrong key in the environment |
+
+The issuer secret is read only in this route from `USDC_FAUCET_SECRET_KEY` (`.env.local` or the host's env). It is never returned, logged or committed.
 
 ### `/api/activity`: saved history (optional, Supabase)
 
@@ -543,14 +666,20 @@ npm install
 npm run web          # http://localhost:3000  (landing → /login → /app, /proof)
 ```
 
-### Optional: enable fee sponsorship
+### Optional: server features (all Testnet, all server-side only)
 
 ```bash
 cp apps/web/.env.example apps/web/.env.local
-# set SPONSOR_SECRET_KEY to a funded TESTNET account secret (server-side only)
+# then fill in only what you want:
 ```
 
-`.env.local` is git-ignored and the key is read only by the server route. Without it the "Sponsor Gas" toggle is disabled and you pay the fee yourself.
+| Variable | Enables | Without it |
+|---|---|---|
+| `SPONSOR_SECRET_KEY` (a funded Testnet account) | Fee sponsorship for `SwitchRouter.migrate` | The "Gas sponsored" option is disabled; you pay the fee yourself |
+| `USDC_FAUCET_SECRET_KEY` (the pools' test-USDC issuer) | The "Get test USDC" button | The button does not appear |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (schema in `supabase/schema.sql`) | Activity history that follows a wallet across devices | History stays in this browser |
+
+`.env.local` is git-ignored and every key is read only by a server route. Never use a `NEXT_PUBLIC_` prefix for these.
 
 ### Tests
 
@@ -616,23 +745,34 @@ SwiftX/
 │   └── blend-wasm/           # Pinned Blend V2 pool WASM (contractimport!)
 ├── sdk/                      # @switch/sdk (shared by web app and CLI)
 │   ├── positions.ts  risk.ts  rates.ts  discover.ts
-│   ├── guard.ts  policy.ts  history.ts  tx.ts  index.ts
+│   ├── guard.ts  policy.ts  history.ts  credit.ts  delegate.ts  tx.ts  index.ts
 │   └── package.json  tsconfig.build.json  README.md
 ├── apps/
 │   ├── cli/                  # switch.ts (inspect, quote, compare, watch, history) + testnet.json
 │   └── web/                  # Next.js 16, React 19, plain useState, Freighter only
 │       ├── app/
-│       │   ├── page.tsx              # Landing
+│       │   ├── page.tsx + _lp/       # Landing
 │       │   ├── login/page.tsx        # Connect Freighter (Testnet check)
-│       │   ├── app/page.tsx          # Main screen (guarded)
-│       │   ├── proof/page.tsx        # Public Testnet proof
-│       │   └── api/sponsor/route.ts  # Fee-bump sponsorship (the only server route)
-│       └── lib/wallet.ts             # Freighter connect + signer
+│       │   ├── app/                  # Guarded app shell: layout.tsx (sidebar, Add USDC / Get test USDC banners)
+│       │   │   ├── page.tsx          #   Overview
+│       │   │   ├── borrow/  repay/  pay/  switch/
+│       │   │   ├── cards/page.tsx    #   Credit lines (Issue credit, My credit line)
+│       │   │   ├── activity/  proof/
+│       │   ├── proof/                # Public Testnet proof
+│       │   └── api/
+│       │       ├── sponsor/route.ts  # Fee-bump sponsorship
+│       │       ├── activity/route.ts # Saved history (Supabase, optional)
+│       │       └── faucet/route.ts   # Test USDC faucet
+│       └── lib/                      # wallet.ts (Freighter), app-context.tsx, ui.tsx, CreditCard.tsx, icons.tsx
 ├── scripts/
 │   ├── proof-failures.ts     # Sends the on-purpose reverting migrations
+│   ├── credit-proof.ts       # V2 Testnet proofs (pay, repay, reverts)
+│   ├── delegate-proof.ts     # V3 Testnet proofs (vault, lines, spend, reverts)
+│   ├── oracle-anomaly.ts     # Controlled oracle-anomaly simulation
 │   └── passkey/              # Experimental passkey smart-wallet migration (own package, SDK 16)
-├── tests/                    # node:test unit tests (sdk.test.ts, sponsor.test.ts, credit.test.ts)
-├── assets/                   # brand/logo.svg, README screenshots
+├── supabase/schema.sql       # Optional activity table (RLS on, server-side key only)
+├── tests/                    # node:test unit tests (sdk, sponsor, credit, delegate)
+├── assets/                   # brand/logo.svg, screenshots/ (the product tour above)
 └── .github/workflows/ci.yml  # contracts + typecheck + sdk build + tests + web build
 ```
 
@@ -648,6 +788,8 @@ What is in place:
 - **No admin or upgrade powers** and no hidden rescue or freeze functions; contracts are pinned to known pools and token IDs.
 - **Integer math only:** `i128` / `bigint` with checked operations; Blend's 12-decimal rates handled exactly.
 - **Sponsor route hardening:** Testnet signature verification, single allowlisted call, fee cap, expiry cap, rate limit, secret only in server-side `.env.local`.
+- **Pinned vault code:** a credit line is shown only if its vault is an instance of the pinned vault WASM (checked on chain), so a look-alike contract cannot display a fake card.
+- **Faucet hardening:** Testnet only, fixed amount, needs the trustline, capped by the wallet's balance, rate limited, issuer key only in server-side env.
 - **Fail closed in the client:** a submitted transaction is "pending", never "success", until the chain confirms; history is built from on-chain events only.
 
 What SWITCH cannot do:
@@ -667,6 +809,8 @@ What SWITCH cannot do:
 - **Reference oracle on Testnet:** the deviation check compares pool B's oracle with the router's configured reference oracle. It is exercised against a separate reference in the contract tests (#8, #12); a production setup needs a genuinely independent reference feed, not two contracts reading the same market.
 - **Passkey wallet is a standalone script,** not a web-app login. The Passkey Kit stack is itself unaudited, and a passkey (C-address) wallet needs its own Blend position; it cannot take over a Freighter (G-address) loan.
 - **"Gasless" is not claimed.** The receipt says *Fee-Sponsored* and shows the real fee payer and the XLM charged; sponsorship does not cover reserves, trustlines or the debt itself.
+- **Event-based discovery has a 7-day window.** Credit lines and per-line history come from RPC events, which public Testnet keeps for about 7 days. Older lines can still be opened by typing the issuer's wallet address.
+- **Credit-line vaults are Testnet instances of one pinned WASM,** unaudited. The issuer carries the liquidation risk of the shared position.
 - **Testnet RPC is slow for event queries,** so the history card takes about 15 seconds to fill.
 - **Anomaly simulation scope:** it uses the mock-oracle pool, not live Reflector, and checks detection and the policy trigger only; no migration was run during it.
 
@@ -685,7 +829,11 @@ What SWITCH cannot do:
 - [x] Passkey smart-wallet migration proof (experimental script)
 - [x] Freighter browser migration verified on Testnet
 - [x] Controlled oracle-anomaly simulation (mock oracles) with PoolGuard + rescue policy
-- [ ] Hosted demo deployment
+- [x] V2: Borrow, Pay and Repay with `CreditPayRouter` (6 contract tests)
+- [x] V3: credit lines with `DelegatedCreditVault` (6 contract tests), per-wallet vaults, automatic discovery on the spender's wallet
+- [x] One-click Add USDC (trustline) and Get test USDC (faucet)
+- [x] App redesign: sidebar shell, lines-first credit page, stepper-based switch flow
+- [x] Hosted demo deployment (Vercel, Testnet)
 - [ ] Independent reference oracle feed and more pool pairs
 - [ ] Partial migration (needs dual-health verification on both pools)
 - [ ] Passkey login in the web app
