@@ -141,7 +141,6 @@ export default function Landing() {
       if (!reduced) {
         gsap.from("#l-hub .l-ht", { opacity: 0, y: 16, stagger: 0.07, duration: 0.8, ease: "expo.out", scrollTrigger: { trigger: "#l-hub", start: "top 80%" }, onComplete: hubLines });
         gsap.from("#l-hubShare", { scale: 0.94, opacity: 0, duration: 1, ease: "expo.out", scrollTrigger: { trigger: "#l-hub", start: "top 80%" } });
-        gsap.from("#l-log .r", { opacity: 0, x: -16, stagger: 0.14, duration: 0.8, ease: "expo.out", scrollTrigger: { trigger: "#l-log", start: "top 85%" } });
         gsap.from("#l-proof .r", { opacity: 0, x: -16, stagger: 0.12, duration: 0.8, ease: "expo.out", scrollTrigger: { trigger: "#l-proof", start: "top 85%" } });
         gsap.fromTo("#l-giant", { yPercent: 40, opacity: 0 }, { yPercent: 0, opacity: 1, ease: "none", scrollTrigger: { trigger: "#l-giant", start: "top bottom", end: "bottom bottom", scrub: true } });
       }
@@ -167,6 +166,27 @@ export default function Landing() {
         et.to({}, { duration: 0.2 });
         for (let i = 1; i < el4.length; i++) { et.to(el4[i], { opacity: 1, duration: 0.8 }, 0.2 + (i - 1) * 1); et.to(el4[i - 1], { opacity: 0, duration: 0.8 }, 0.2 + (i - 1) * 1); }
         et.to({}, { duration: 0.2 });
+      }
+
+      // ----- pre-flight: checks run, the health gauge fills, the sign button charges, all driven by scroll -----
+      {
+        const rowsEl = q(".l-pr"), steps = q(".l-pre-steps span"), lyrs = q<HTMLElement>(".l-pre .l-lyr");
+        const arc = one<SVGPathElement>("#l-gArc"), ring = one<SVGCircleElement>("#l-sRing"), dev = one<HTMLElement>("#l-preDev");
+        const w2 = (x: number, a: number, b: number) => Math.min(1, Math.max(0, (x - a) / (b - a)));
+        const render = (p: number) => {
+          rowsEl.forEach((r, i) => { const ok = p > 0.08 + i * 0.1, spin = !ok && p > i * 0.1 + 0.01 - (i ? 0 : 0.01) && (i === 0 || p > 0.08 + (i - 1) * 0.1); r.classList.toggle("ok", ok); r.classList.toggle("spin", spin); });
+          const g = w2(p, 0.42, 0.7), e = g * g * (3 - 2 * g), hf = 1.62 + 0.38 * e;
+          one("#l-hf").textContent = hf.toFixed(2); arc.style.strokeDashoffset = String(1 - hf / 3);
+          const s = w2(p, 0.74, 0.92); ring.style.strokeDashoffset = String(1 - s);
+          const done = p > 0.94; one("#l-sign").classList.toggle("done", done); one("#l-sLabel").textContent = done ? "Signed · one transaction" : s > 0 ? "Waiting for your signature…" : "Sign with Freighter";
+          const idx = p < 0.4 ? 0 : p < 0.72 ? 1 : 2; steps.forEach((x, i) => x.classList.toggle("on", i === idx));
+          one("#l-preState").textContent = p < 0.4 ? "Checking…" : p < 0.72 ? "Estimating health" : done ? "Ready" : "Review and sign";
+          const a1 = w2(p, 0.3, 0.45), a2 = w2(p, 0.62, 0.77);
+          lyrs[0].style.opacity = String(1 - a1); lyrs[1].style.opacity = String(a1 - a2); lyrs[2].style.opacity = String(a2);
+          dev.style.transform = `perspective(1400px) rotateX(${(1 - w2(p, 0, 0.14)) * 9}deg) translateY(-50%)`;
+        };
+        if (reduced) { one<HTMLElement>(".l-pre").style.height = "auto"; one<HTMLElement>(".l-pre-card").style.position = "relative"; render(1); }
+        else { render(0); ScrollTrigger.create({ trigger: ".l-pre", start: "top top", end: "bottom bottom", onUpdate: (s) => render(s.progress) }); }
       }
 
       // ----- one transaction, four steps, scrubbed by scroll -----
@@ -338,31 +358,39 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="l-sec" id="l-vault"><div className="l-wrap">
-        <div className="l-split">
-          <div><div className="l-eyebrow l-mono">Know before you move</div><h2 className="l-h2 l-rv">See the move<br /><span className="l-soft">before you sign it.</span></h2></div>
-          <p>SWITCH reads your position on the source pool, checks the destination&apos;s oracle, liquidity and health factor, and shows the exact amounts you will sign. Estimates are labelled as estimates, and the contract re-checks everything when it runs.</p>
-        </div>
-        <div className="l-bento">
-          <div className="l-bcard l-lilac">
-            <div><h3 className="l-rv">Route check</h3><p className="l-rv">Before any signature, the destination pool is checked: fresh prices, enough liquidity, and the health you would end up with.</p></div>
-            <div className="l-log" id="l-log">
-              <div className="r"><b><i />Destination oracle</b><span>fresh · age under 30 min</span></div>
-              <div className="r"><b><i />Liquidity for the new debt</b><span>enough</span></div>
-              <div className="r"><b><i />Health after the move</b><span>≥ your minimum</span></div>
-              <div className="r"><b><i />Source debt afterwards</b><span>0</span></div>
+      <section className="l-pre" id="l-vault">
+        <div className="l-pre-card l-grain">
+          <div className="l-lyr e3" /><div className="l-lyr s1" /><div className="l-lyr s2" />
+          <div className="l-pre-copy">
+            <div className="l-eyebrow l-mono">Know before you move</div>
+            <h2 className="l-h2 l-rv">See the move<br /><span className="l-soft">before you sign it.</span></h2>
+            <p>SWITCH reads your position on the source pool, checks the destination&apos;s oracle, liquidity and health factor, and shows the exact amounts you will sign. Estimates are labelled as estimates, and the contract re-checks everything when it runs.</p>
+            <div className="l-pre-steps l-mono"><span className="on"><i />Route check</span><span><i />Health</span><span><i />Signature</span></div>
+          </div>
+          <div className="l-pre-dev" id="l-preDev">
+            <div className="l-pre-h l-mono"><span>Pre-flight</span><span id="l-preState">Checking…</span></div>
+            <div className="l-pre-rows">
+              <div className="l-pr"><i className="sp" /><b>Destination oracle</b><span>fresh · age under 30 min</span></div>
+              <div className="l-pr"><i className="sp" /><b>Liquidity for the new debt</b><span>enough</span></div>
+              <div className="l-pr"><i className="sp" /><b>Health after the move</b><span>≥ your minimum</span></div>
+              <div className="l-pr"><i className="sp" /><b>Source debt afterwards</b><span>0</span></div>
+            </div>
+            <div className="l-gauge">
+              <svg viewBox="0 0 200 118" aria-hidden="true">
+                <path d="M20 100 A80 80 0 0 1 180 100" className="bg" pathLength="1" />
+                <path d="M20 100 A80 80 0 0 1 180 100" className="fg" id="l-gArc" pathLength="1" />
+                <line x1="72.3" y1="37.9" x2="62.6" y2="15.9" className="tick" />
+                <text x="52" y="12" className="tl">min 1.10</text>
+              </svg>
+              <div className="gv"><b id="l-hf">1.62</b><span className="l-mono">health factor · estimate</span></div>
+            </div>
+            <div className="l-sign" id="l-sign">
+              <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" className="r0" /><circle cx="20" cy="20" r="16" className="r1" id="l-sRing" pathLength="1" /></svg>
+              <span id="l-sLabel">Sign with Freighter</span>
             </div>
           </div>
-          <div className="l-bcard l-night">
-            <div><h3 className="l-rv">Health, in numbers.</h3><p className="l-rv">Your health factor is estimated before and after. The contract enforces your minimum on chain.</p></div>
-            <div><div className="l-num">2.00</div><div className="l-meter"><i style={{ width: "40%", background: "#f4f2fb" }} /><i style={{ width: "60%", background: "#8e83e0" }} /></div><div className="l-legend l-mono"><span>Debt</span><span>Collateral</span></div></div>
-          </div>
-          <div className="l-bcard l-paper">
-            <div><h3 className="l-rv">One signature. Yours.</h3><p className="l-rv">Only the borrower authorises the move. Approvals are exact and short-lived, never unlimited.</p></div>
-            <div className="l-seal"><div className="fp"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round"><path d="M12 4a7 7 0 0 0-7 7v2" /><path d="M8.5 20c.8-1.8 1.5-4 1.5-7a2 2 0 1 1 4 0c0 1.5-.1 2.9-.4 4.2" /><path d="M19 11a7 7 0 0 0-3-5.7" /></svg></div><div><b style={{ fontWeight: 500 }}>Freighter, on Testnet</b><p>Passkey wallet: experimental</p></div></div>
-          </div>
         </div>
-      </div></section>
+      </section>
 
       <section className="l-how l-sec" id="l-how"><div className="l-wrap">
         <div style={{ marginBottom: 80 }}><div className="l-eyebrow l-mono">How it works</div><h2 className="l-h2 l-rv">Three steps.<br /><span className="l-soft">No accounts.</span></h2></div>

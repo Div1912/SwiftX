@@ -377,3 +377,42 @@ html.lp-on body { color: #14121c; }
 .l-lyr.e1 { background: radial-gradient(ellipse 60% 70% at 86% 76%, rgba(120, 170, 240, 0.75), transparent 70%), radial-gradient(ellipse 45% 55% at 32% 105%, rgba(120, 170, 240, 0.42), transparent 70%), linear-gradient(180deg, #e6ecf8, #d6e3f8); }
 .l-lyr.e2 { background: radial-gradient(ellipse 60% 70% at 86% 76%, rgba(80, 200, 190, 0.75), transparent 70%), radial-gradient(ellipse 45% 55% at 32% 105%, rgba(80, 200, 190, 0.42), transparent 70%), linear-gradient(180deg, #e4f1ef, #d3ebe8); }
 .l-lyr.e3 { background: radial-gradient(ellipse 60% 70% at 86% 76%, rgba(140, 120, 240, 0.75), transparent 70%), radial-gradient(ellipse 45% 55% at 32% 105%, rgba(140, 120, 240, 0.42), transparent 70%), linear-gradient(180deg, #ebe7fb, #ddd6f7); }
+
+/* ---------- pre-flight (See the move before you sign it) ---------- */
+.l-pre { height: 320vh; padding: 0 16px; }
+.l-pre-card { position: sticky; top: 16px; height: calc(100vh - 32px); min-height: 680px; border-radius: var(--radius); overflow: hidden; background: #ebe7fb; }
+.l-pre-card .l-lyr.e3 { opacity: 1; }
+.l-pre-copy { position: absolute; left: clamp(32px, 6.5vw, 104px); top: 50%; transform: translateY(-50%); max-width: 560px; z-index: 6; }
+.l-pre-copy > p { margin: 24px 0 34px; font-size: 18px; line-height: 1.55; color: var(--ink-2); max-width: 470px; letter-spacing: 0; }
+.l-pre-steps { display: flex; gap: 22px; color: var(--faint); }
+.l-pre-steps span { display: inline-flex; align-items: center; gap: 9px; transition: color 0.4s; }
+.l-pre-steps i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: 0.5; transition: transform 0.4s, opacity 0.4s; }
+.l-pre-steps span.on { color: var(--ink); } .l-pre-steps span.on i { opacity: 1; transform: scale(1.5); background: var(--iris); }
+.l-pre-dev { position: absolute; right: clamp(24px, 6.5vw, 104px); top: 50%; transform: translateY(-50%); width: min(500px, 42vw); z-index: 6; padding: 26px 28px 28px; border-radius: 30px; background: rgba(255, 255, 255, 0.78); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid rgba(255, 255, 255, 0.95); box-shadow: 0 40px 100px rgba(60, 48, 140, 0.2); transform-origin: center bottom; }
+.l-pre-h { display: flex; justify-content: space-between; color: var(--faint); margin-bottom: 14px; }
+.l-pr { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 10px; padding: 13px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.l-pr span { font-family: var(--lp-mono); font-size: 12.5px; color: var(--muted); }
+.l-pr .sp { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(20, 18, 28, 0.14); transition: all 0.35s; position: relative; }
+.l-pr.spin .sp { border-color: var(--iris) transparent var(--iris) var(--iris); animation: l-spin 0.8s linear infinite; }
+.l-pr.ok .sp { background: #3fbf85; border-color: #3fbf85; }
+.l-pr.ok .sp::after { content: ""; position: absolute; left: 4px; top: 1px; width: 5px; height: 9px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.l-pr b { font-weight: 500; opacity: 0.45; transition: opacity 0.35s; } .l-pr.ok b, .l-pr.spin b { opacity: 1; }
+.l-gauge { position: relative; margin: 14px auto 4px; width: 78%; }
+.l-gauge svg { width: 100%; display: block; overflow: visible; }
+.l-gauge .bg, .l-gauge .fg { fill: none; stroke-width: 13; stroke-linecap: round; }
+.l-gauge .bg { stroke: rgba(20, 18, 28, 0.08); }
+.l-gauge .fg { stroke: var(--iris); stroke-dasharray: 1; stroke-dashoffset: 0.46; filter: drop-shadow(0 0 8px rgba(106, 92, 224, 0.45)); }
+.l-gauge .tick { stroke: #14121c; stroke-width: 2; } .l-gauge .tl { font-family: var(--lp-mono); font-size: 8px; fill: var(--muted); }
+.l-gauge .gv { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; }
+.l-gauge .gv b { display: block; font-size: 52px; font-weight: 400; letter-spacing: -0.05em; line-height: 1; font-variant-numeric: tabular-nums; }
+.l-gauge .gv span { font-size: 10.5px; color: var(--faint); }
+.l-sign { margin-top: 18px; display: flex; align-items: center; gap: 14px; padding: 12px 22px 12px 14px; border-radius: 999px; background: #14121c; color: #fff; font-weight: 500; transition: background 0.5s; }
+.l-sign svg { width: 34px; height: 34px; flex: none; transform: rotate(-90deg); }
+.l-sign circle { fill: none; stroke-width: 3.5; } .l-sign .r0 { stroke: rgba(255, 255, 255, 0.2); } .l-sign .r1 { stroke: #fff; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.l-sign.done { background: #1f9e6b; }
+@media (max-width: 900px) {
+  .l-pre-copy { top: 7%; transform: none; left: 24px; right: 24px; }
+  .l-pre-copy > p, .l-pre-steps { display: none; }
+  .l-pre-dev { right: 16px; left: 16px; width: auto; top: auto; bottom: 20px; transform: none !important; padding: 18px; }
+  .l-gauge { width: 56%; } .l-gauge .gv b { font-size: 36px; }
+}
