@@ -494,17 +494,17 @@ export default function Landing() {
           <div className="l-stage">
             <div className="l-bracket" id="l-bracket"><i /><span className="l-mono" id="l-brLabel">One transaction</span></div>
             <svg className="l-wires" viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true">
-              <path className="w" d="M730 150 C 650 40, 585 70, 536 172" /><path className="w hot" id="l-w-borrow" d="M730 150 C 650 40, 585 70, 536 172" pathLength="1" />
-              <path className="w" d="M464 172 C 415 70, 345 40, 270 150" /><path className="w hot" id="l-w-repay" d="M464 172 C 415 70, 345 40, 270 150" pathLength="1" />
-              <path className="w" d="M270 262 C 345 365, 415 340, 466 228" /><path className="w hot" id="l-w-out" d="M270 262 C 345 365, 415 340, 466 228" pathLength="1" />
-              <path className="w" d="M534 228 C 585 340, 655 365, 730 262" /><path className="w hot" id="l-w-in" d="M534 228 C 585 340, 655 365, 730 262" pathLength="1" />
+              <path className="w" d="M755 156 C 655 6, 582 36, 542 184" /><path className="w hot" id="l-w-borrow" d="M755 156 C 655 6, 582 36, 542 184" pathLength="1" />
+              <path className="w" d="M458 184 C 418 36, 345 6, 245 156" /><path className="w hot" id="l-w-repay" d="M458 184 C 418 36, 345 6, 245 156" pathLength="1" />
+              <path className="w" d="M245 270 C 345 418, 418 390, 460 248" /><path className="w hot" id="l-w-out" d="M245 270 C 345 418, 418 390, 460 248" pathLength="1" />
+              <path className="w" d="M540 248 C 582 390, 655 418, 755 270" /><path className="w hot" id="l-w-in" d="M540 248 C 582 390, 655 418, 755 270" pathLength="1" />
             </svg>
             <div className="l-pool a" id="l-poolA"><i className="edge" aria-hidden="true" />
               <div className="ph"><span className="av">A</span><h4>Pool A</h4><span className="role l-mono">source</span></div>
               <div className="l-mono lab">Debt</div><div className="v"><span id="l-aDebt">100.10</span><small>USDC</small></div><div className="m"><i id="l-aDebtM" style={{ width: "100%", background: "#14121c" }} /></div>
               <div className="l-mono lab">Collateral</div><div className="v"><span id="l-aColl">3,000</span><small>XLM</small></div><div className="m"><i id="l-aCollM" style={{ width: "100%", background: "#8e83e0" }} /></div>
               <div className="pf"><div className="hf"><span className="l-mono">Health</span><b id="l-aHf">1.62</b></div><div className="stt"><i className="d" /><span id="l-aSt">Position open</span></div></div></div>
-            <div className="l-gate" id="l-gate"><i className="spin" /><span className="gm"><Mark s={50} /><em className="l-mono">Router</em></span></div>
+            <div className="l-gate" id="l-gate"><i className="spin" /><span className="gm"><Mark s={68} /><em className="l-mono">Router</em></span></div>
             <div className="l-pool b" id="l-poolB"><i className="edge" aria-hidden="true" />
               <div className="ph"><span className="av">B</span><h4>Pool B</h4><span className="role l-mono">destination</span></div>
               <div className="l-mono lab">Debt</div><div className="v"><span id="l-bDebt">0.00</span><small>USDC</small></div><div className="m"><i id="l-bDebtM" style={{ width: "100%", background: "#14121c", transform: "scaleX(0)" }} /></div>
