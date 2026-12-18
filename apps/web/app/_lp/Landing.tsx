@@ -25,7 +25,11 @@ const V3: [string, string, string, boolean][] = [
   ["Revoked · rejected #2", "731ea1ded8a7de1cb6f5afd43dd0a971aa81aa2a896130bb56fdb50f7ada1fe1", "", true],
 ];
 const Arrow = () => (<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M4 9h10M10 5l4 4-4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>);
-const Mark = () => (<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#14121C" /><path d="M6 9.2h9.2M13 6.6l2.8 2.6-2.8 2.6M18 14.8H8.8M11 12.2l-2.8 2.6 2.8 2.6" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" fill="none" /></svg>);
+const Mark = ({ s = 26 }: { s?: number }) => (
+  <span className="l-mk" style={{ "--s": s + "px" } as React.CSSProperties} aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="2.8" y="6.6" width="18.4" height="10.8" rx="5.4" /><path d="M6.6 9.6 9.2 12l-2.6 2.4M10.6 9.6 13.2 12l-2.6 2.4" strokeWidth="1.7" /><circle cx="17" cy="12" r="2.6" fill="#fff" stroke="none" /></svg>
+  </span>
+);
 const Finger = () => (<svg viewBox="0 0 24 24" fill="none" stroke="#6A5CE0" strokeWidth="1.3" strokeLinecap="round"><path d="M12 4a7 7 0 0 0-7 7v2" /><path d="M19 11a7 7 0 0 0-3-5.7" /><path d="M8.5 20c.8-1.8 1.5-4 1.5-7a2 2 0 1 1 4 0c0 1.5-.1 2.9-.4 4.2" /><path d="M12 13c0 3-.7 5.6-1.8 7.7M16.5 13.5c0 2-.3 4-.9 5.8M5 15c.2 1.2 0 2.4-.5 3.5" /></svg>);
 const Wallet = () => (<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="5" width="15" height="11" rx="2.5" /><path d="M13.5 10.5h.01M4.5 5l9-2.2v2.2" /></svg>);
 const Swap = () => (<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 7h11M12 4l3 3-3 3M16.5 13h-11M8 10l-3 3 3 3" /></svg>);
@@ -306,7 +310,14 @@ export default function Landing() {
           paint();
           const t = tl.time(), idx = t >= 3 ? 3 : t >= 2 ? 2 : t >= 1 ? 1 : 0, ph = phases[idx];
           hot(ph[1], ph[2], ph[3] && t < 3.3);
-          st.forEach((s, i) => s.classList.toggle("on", i === idx)); one<HTMLElement>("#l-st4Bar").style.transform = `scaleX(${Math.min(1, t / (total - 0.9))})`;
+          st.forEach((s, i) => s.classList.toggle("on", i === idx));
+          { const act = st[idx] as HTMLElement, fr = Math.min(1, Math.max(0, idx === 3 ? (t - 3) / 0.8 : t - idx)), px = act.offsetLeft + fr * act.offsetWidth;
+            one<HTMLElement>("#l-st4Bar").style.width = px + "px"; one<HTMLElement>("#l-st4Dot").style.transform = `translate(${px - 5}px, -50%)`;
+            const pl = one<HTMLElement>("#l-st4Pill"); pl.style.left = act.offsetLeft - 11 + "px"; pl.style.width = act.offsetWidth + 22 + "px"; }
+          { const aOpen = S.aDebt > 0.01 || S.aColl > 1, bOpen = S.bDebt > 0.01 || S.bColl > 1;
+            one("#l-aHf").textContent = aOpen ? "1.62" : "—"; one("#l-bHf").textContent = S.bDebt > 50 && S.bColl > 1500 ? "2.00" : "—";
+            one("#l-aSt").textContent = aOpen ? (S.aDebt < 100 ? "Closing" : "Position open") : "Closed"; one("#l-bSt").textContent = bOpen ? (S.bDebt > 99.9 && S.bColl > 2999 ? "Position open" : "Opening") : "Empty";
+            one("#l-poolA").classList.toggle("done", !aOpen); one("#l-poolB").classList.toggle("done", S.bDebt > 99.9 && S.bColl > 2999); }
           const sealed = t > 3.8; gate.classList.toggle("ok", t > 3.2); brk.classList.toggle("sealed", sealed);
           one("#l-brLabel").textContent = sealed ? "Sealed · all checks passed" : "One transaction";
         });
@@ -420,13 +431,17 @@ export default function Landing() {
               <path className="w" d="M270 262 C 345 365, 415 340, 466 228" /><path className="w hot" id="l-w-out" d="M270 262 C 345 365, 415 340, 466 228" pathLength="1" />
               <path className="w" d="M534 228 C 585 340, 655 365, 730 262" /><path className="w hot" id="l-w-in" d="M534 228 C 585 340, 655 365, 730 262" pathLength="1" />
             </svg>
-            <div className="l-pool a" id="l-poolA"><h4>Pool A <span className="l-mono">source</span></h4>
-              <div className="l-mono" style={{ marginTop: 14, color: "var(--faint)" }}>Debt</div><div className="v"><span id="l-aDebt">100.10</span><small>USDC</small></div><div className="m"><i id="l-aDebtM" style={{ width: "100%", background: "#14121c" }} /></div>
-              <div className="l-mono" style={{ color: "var(--faint)" }}>Collateral</div><div className="v"><span id="l-aColl">3,000</span><small>XLM</small></div><div className="m"><i id="l-aCollM" style={{ width: "100%", background: "#8e83e0" }} /></div></div>
-            <div className="l-gate" id="l-gate"><i className="spin" /><span>SWITCH<br />ROUTER</span></div>
-            <div className="l-pool b" id="l-poolB"><h4>Pool B <span className="l-mono">destination</span></h4>
-              <div className="l-mono" style={{ marginTop: 14, color: "var(--faint)" }}>Debt</div><div className="v"><span id="l-bDebt">0.00</span><small>USDC</small></div><div className="m"><i id="l-bDebtM" style={{ width: "100%", background: "#14121c", transform: "scaleX(0)" }} /></div>
-              <div className="l-mono" style={{ color: "var(--faint)" }}>Collateral</div><div className="v"><span id="l-bColl">0</span><small>XLM</small></div><div className="m"><i id="l-bCollM" style={{ width: "100%", background: "#8e83e0", transform: "scaleX(0)" }} /></div></div>
+            <div className="l-pool a" id="l-poolA"><i className="edge" aria-hidden="true" />
+              <div className="ph"><span className="av">A</span><h4>Pool A</h4><span className="role l-mono">source</span></div>
+              <div className="l-mono lab">Debt</div><div className="v"><span id="l-aDebt">100.10</span><small>USDC</small></div><div className="m"><i id="l-aDebtM" style={{ width: "100%", background: "#14121c" }} /></div>
+              <div className="l-mono lab">Collateral</div><div className="v"><span id="l-aColl">3,000</span><small>XLM</small></div><div className="m"><i id="l-aCollM" style={{ width: "100%", background: "#8e83e0" }} /></div>
+              <div className="pf"><div className="hf"><span className="l-mono">Health</span><b id="l-aHf">1.62</b></div><div className="stt"><i className="d" /><span id="l-aSt">Position open</span></div></div></div>
+            <div className="l-gate" id="l-gate"><i className="spin" /><span className="gm"><Mark s={50} /><em className="l-mono">Router</em></span></div>
+            <div className="l-pool b" id="l-poolB"><i className="edge" aria-hidden="true" />
+              <div className="ph"><span className="av">B</span><h4>Pool B</h4><span className="role l-mono">destination</span></div>
+              <div className="l-mono lab">Debt</div><div className="v"><span id="l-bDebt">0.00</span><small>USDC</small></div><div className="m"><i id="l-bDebtM" style={{ width: "100%", background: "#14121c", transform: "scaleX(0)" }} /></div>
+              <div className="l-mono lab">Collateral</div><div className="v"><span id="l-bColl">0</span><small>XLM</small></div><div className="m"><i id="l-bCollM" style={{ width: "100%", background: "#8e83e0", transform: "scaleX(0)" }} /></div>
+              <div className="pf"><div className="hf"><span className="l-mono">Health</span><b id="l-bHf">—</b></div><div className="stt"><i className="d" /><span id="l-bSt">Empty</span></div></div></div>
             {["borrow", "repay"].flatMap((f) => [0, 1, 2, 3, 4, 5].map((n) => <span key={f + n} className={`l-tok u t-${f}`} />))}
             {["out", "in"].flatMap((f) => [0, 1, 2, 3, 4, 5].map((n) => <span key={f + n} className={`l-tok x t-${f}`} />))}
           </div>
@@ -436,7 +451,7 @@ export default function Landing() {
           <div className="l-shint l-mono">↓ Keep scrolling</div>
           <div className="l-strip-in">
             <div className="l-strip-t">Nothing left<br />behind.</div>
-            <div className="l-st4 l-mono" id="l-st4"><i><b id="l-st4Bar" /></i><span className="on">Borrow</span><span>Repay</span><span>Move</span><span>Verify</span></div>
+            <div className="l-st4 l-mono" id="l-st4"><i><b id="l-st4Bar" /></i><div className="l-st4-pill" id="l-st4Pill" /><div className="l-st4-dot" id="l-st4Dot" /><span className="on">Borrow</span><span>Repay</span><span>Move</span><span>Verify</span></div>
             <div className="l-stats">
               <div className="l-stat"><b>0</b><span>Source debt left</span></div>
               <div className="l-stat"><b>0</b><span>Router balance</span></div>

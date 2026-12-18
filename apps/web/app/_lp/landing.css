@@ -26,7 +26,7 @@ html.lp-on body { color: #14121c; }
 .l-nav-in { pointer-events: auto; display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 10px 12px 10px 20px; border-radius: 999px; transition: background 0.4s, box-shadow 0.4s; }
 .l-nav.scrolled .l-nav-in { background: rgba(251, 250, 253, 0.72); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); box-shadow: 0 1px 0 var(--line), 0 12px 40px rgba(28, 24, 48, 0.08); }
 .l-logo { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 19px; letter-spacing: -0.03em; }
-.l-logo svg { width: 24px; height: 24px; flex: none; }
+.l-logo .l-mk { flex: none; }
 .l-links { display: flex; gap: 4px; }
 .l-links a { padding: 9px 16px; border-radius: 999px; color: var(--ink-2); font-size: 15px; transition: background 0.2s; }
 .l-links a:hover { background: rgba(20, 18, 28, 0.05); }
@@ -310,7 +310,7 @@ html.lp-on body { color: #14121c; }
 }
 @media (prefers-reduced-motion: reduce) { .l-gcard::before, .l-gcard::after, .l-hub svg.flow path, .l-hint i, .l-gate::after, .l-fp::after, .l-fp .scan { animation: none; } }
 
-@media (max-width: 640px) { .lp .l-pool h4 span { display: none; } }
+@media (max-width: 640px) { .lp .l-pool .role, .lp .l-pool .pf .hf span { display: none; } }
 
 /* ---------- migration section, Vela-style: pastel grain panel that changes hue per step, cycling word + candy icon, cream strip ---------- */
 .l-mig-card { --hu: min(calc(100vw / 1440), calc((100vh - 32px) / 900)); background: #fbf8fd; border-radius: calc(36 * var(--hu)); }
@@ -546,3 +546,37 @@ html.lp-on body { color: #14121c; }
 .l-sign span { position: relative; z-index: 1; padding-left: 28px; }
 .l-sign.done .fill { background: #1f9e6b; }
 .l-sign.done::after { content: ""; position: absolute; inset: 0; border-radius: 999px; border: 2px solid rgba(63, 191, 133, 0.8); animation: l-ping 1.2s ease-out infinite; }
+
+/* ---------- logo mark ---------- */
+.l-mk { --s: 26px; position: relative; display: inline-grid; place-items: center; width: var(--s); height: var(--s); border-radius: calc(var(--s) * 0.3); overflow: hidden; background: linear-gradient(145deg, #9a8ff8 0%, #5b4ed6 48%, #2c2379 100%); box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.6), inset 0 -3px 6px rgba(20, 12, 80, 0.45), 0 calc(var(--s) * 0.16) calc(var(--s) * 0.4) rgba(75, 63, 192, 0.4); }
+.l-mk::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 52%; background: linear-gradient(180deg, rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0)); border-radius: calc(var(--s) * 0.3) calc(var(--s) * 0.3) 50% 50% / calc(var(--s) * 0.3) calc(var(--s) * 0.3) 20% 20%; }
+.l-mk svg { position: relative; z-index: 1; width: 72%; height: 72%; filter: drop-shadow(0 1px 1px rgba(20, 12, 80, 0.45)); }
+.l-gate .gm { display: flex; flex-direction: column; align-items: center; gap: 7px; }
+.l-gate .gm .l-mk { animation: l-bob 3.4s ease-in-out infinite; }
+.l-gate .gm em { font-style: normal; font-size: 9.5px; letter-spacing: 0.22em; color: var(--ink-2); text-transform: uppercase; }
+.l-gate.busy .gm .l-mk { animation-duration: 1.2s; }
+@keyframes l-bob { 50% { transform: translateY(-3px) scale(1.05); } }
+
+/* ---------- richer pool cards ---------- */
+.l-pool { padding: 0 22px 18px; overflow: hidden; background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.7)); }
+.l-pool .edge { position: absolute; left: 0; right: 0; top: 0; height: 4px; background: linear-gradient(90deg, #14121c, #6a5ce0); opacity: 0.85; transition: background 0.6s; }
+.l-pool.b .edge { background: linear-gradient(90deg, #6a5ce0, #3fbf85); }
+.l-pool.done .edge { background: linear-gradient(90deg, #3fbf85, #7fe0b4); }
+.l-pool .ph { display: flex; align-items: center; gap: 10px; padding: 20px 0 6px; }
+.l-pool .ph h4 { display: block; font-size: 16px; color: var(--ink); }
+.l-pool .ph .av { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; font-weight: 600; font-size: 13px; color: #fff; background: linear-gradient(145deg, #3a3652, #14121c); box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.35); }
+.l-pool.b .ph .av { background: linear-gradient(145deg, #8b7ff5, #4b3fc0); }
+.l-pool .role { margin-left: auto; padding: 4px 9px; border-radius: 999px; background: rgba(106, 92, 224, 0.1); color: var(--iris); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; }
+.l-pool .lab { color: var(--faint); margin-top: 12px; }
+.l-pool .pf { display: flex; justify-content: space-between; align-items: center; padding-top: 12px; border-top: 1px dashed rgba(20, 18, 28, 0.12); margin-top: 2px; }
+.l-pool .hf { display: flex; align-items: baseline; gap: 8px; } .l-pool .hf span { color: var(--faint); font-size: 10.5px; } .l-pool .hf b { font-size: 18px; font-weight: 500; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.l-pool .stt { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-2); padding: 5px 11px; border-radius: 999px; background: rgba(20, 18, 28, 0.05); }
+.l-pool .stt .d { width: 7px; height: 7px; border-radius: 50%; background: #8e83e0; animation: l-pulse 2s ease-in-out infinite; }
+.l-pool.done .stt { background: #e1f6ec; color: #1f8a5c; } .l-pool.done .stt .d { background: #3fbf85; }
+
+/* ---------- moving step indicator ---------- */
+.l-strip .l-st4 span { position: relative; z-index: 1; transition: color 0.4s; }
+.l-strip .l-st4 i { bottom: -16px; height: 3px; background: rgba(20, 18, 28, 0.1); }
+.l-strip .l-st4 b { width: 0; transform: none; background: linear-gradient(90deg, #8b7ff5, #6a5ce0); }
+.l-st4-pill { position: absolute; top: 50%; height: 30px; margin-top: -15px; border-radius: 999px; background: rgba(106, 92, 224, 0.13); box-shadow: inset 0 0 0 1px rgba(106, 92, 224, 0.28); transition: left 0.5s cubic-bezier(0.2, 0.9, 0.2, 1), width 0.5s cubic-bezier(0.2, 0.9, 0.2, 1); z-index: 0; }
+.l-st4-dot { position: absolute; left: 0; bottom: -16px; margin-bottom: -4px; top: auto; width: 11px; height: 11px; border-radius: 50%; background: #fff; border: 3px solid var(--iris); box-shadow: 0 0 12px rgba(106, 92, 224, 0.8); z-index: 2; transform: translate(-5px, 0); }
