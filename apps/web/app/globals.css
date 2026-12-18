@@ -356,3 +356,12 @@
 .gate { display: grid; justify-items: start; gap: 12px; padding: 34px; border-radius: 26px; background: #f5f4f8; }
 .gate h2 { margin: 0; font-size: 22px; font-weight: 500; letter-spacing: -0.03em; } .gate p { margin: 0; max-width: 480px; color: #6e6b7e; }
 .lock-ico { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #fff; color: #6a5ce0; }
+
+/* ----- credit lines: lines-first layout ----- */
+.lines-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.lines-head h2 { margin: 0; font-size: 26px; font-weight: 500; letter-spacing: -0.03em; }
+.vault-strip { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.line-item { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); }
+.line-wide { grid-column: 1 / -1; padding-top: 16px; border-top: 1px solid rgb(20 18 28 / 0.08); }
+.inline-panel { display: grid; gap: 4px; }
+@media (max-width: 900px) { .line-item { grid-template-columns: minmax(0, 1fr); } }

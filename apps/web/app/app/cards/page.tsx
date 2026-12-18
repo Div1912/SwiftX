@@ -9,7 +9,7 @@ import {
   type Call, type VaultLine, type VaultState,
 } from "../../../../../sdk/delegate";
 import { fmt, parseUnits } from "../../../../../sdk/positions";
-import { poolLabel, useApp } from "../../../lib/app-context";
+import { loadActivity, loadRemoteActivity, poolLabel, useApp, type ActivityItem } from "../../../lib/app-context";
 import { short } from "../../../lib/wallet";
 import { CreditCard } from "../../../lib/CreditCard";
 import { Icon } from "../../../lib/icons";
@@ -76,52 +76,28 @@ export default function Cards() {
   const isSponsor = !!vs && vs.config.sponsor === address;
   const noVault = mineState === "none" && (picked === null || picked === LIVE.vault);
   const [tab, setTab] = useState<number | null>(null);
-  const shown = tab ?? (view === "delegate" ? 2 : view === "sponsor" ? 1 : isSponsor ? 1 : 0);
+  const shown = tab ?? (view === "delegate" ? 1 : 0);
   const me = viewAs ?? address;
-  useEffect(() => { if (view === "delegate") setTab(2); }, [view]);
-  useEffect(() => { if (vs && tab === null) setTab(view === "delegate" ? 2 : isSponsor ? 1 : 0); }, [vs, tab, view, isSponsor]);
+  useEffect(() => { if (view === "delegate") setTab(1); }, [view]);
+  useEffect(() => { if (vs && tab === null) setTab(view === "delegate" ? 1 : 0); }, [vs, tab, view]);
 
   return (
     <>
       <PageHead title="Credit lines" sub="Share your borrowing power with a wallet you trust. They can spend up to a limit you set, and you stay in control." />
-      <Pills tabs={["Overview", "Issue credit", "My credit line"]} tab={shown} onTab={setTab} />
+      <Pills tabs={["Issue credit", "My credit line"]} tab={shown} onTab={setTab} />
       {err && <div className="alert alert-bad">{err}</div>}
       {(!vs || mineState === "checking") && !err && (
         <section className="card"><div className="skel-box"><Skel h={18} w="35%" /><div className="stats"><Skel h={74} r={20} /><Skel h={74} r={20} /><Skel h={74} r={20} /></div><Skel h={14} w="70%" /></div></section>
       )}
       {vs && mineState !== "checking" && shown === 0 && (
         <>
-          <MyVault state={mineState} mine={mine} viewing={vaultId} vs={vs} address={address} onPick={(v) => { setViewAs(null); setVaultId(v); }} onCreated={() => { setVaultId(null); setMineState("ready"); setTick((x) => x + 1); }} />
-          <div className="how3">
-            <div><b>1</b><span>Add collateral</span><p>You put XLM into your own vault. It backs the USDC you let others spend.</p></div>
-            <div><b>2</b><span>Create a credit line</span><p>Pick a wallet, a USDC limit and an end date. You can cancel the line at any time.</p></div>
-            <div><b>3</b><span>Spend within the limit</span><p>The spender pays someone in USDC with one signature. They hold no collateral and never go above the limit the vault owner set.</p></div>
-          </div>
-          <div className="actions" style={{ marginTop: 0 }}>
-            <button className="btn btn-primary" onClick={() => setTab(1)}>I want to issue credit</button>
-            <button className="btn btn-ghost" onClick={() => setTab(2)}>I was given a credit line</button>
-          </div>
-          <Hero vs={vs} isSponsor={isSponsor} />
-          <section className="card">
-            <div className="card-head"><h2>Look at another vault</h2></div>
-            <TextField label="Vault contract (C…)" value={vaultInput} onChange={setVaultInput} placeholder={LIVE.vault} mono />
-            <div className="row" style={{ gap: 8 }}>
-              <button className="btn btn-sm" disabled={!StrKey.isValidContract(vaultInput.trim())} onClick={() => { setViewAs(null); setVaultId(vaultInput.trim()); }}>Load vault</button>
-              {vaultId !== LIVE.vault && <button className="btn btn-ghost btn-sm" onClick={() => { setViewAs(null); setVaultId(LIVE.vault); }}>Back to the live Pool B2 vault</button>}
-            </div>
-          </section>
-        </>
-      )}
-      {vs && mineState !== "checking" && shown === 1 && (
-        <>
           {noVault ? <MyVault state={mineState} mine={mine} viewing={vaultId} vs={vs} address={address} onPick={(v) => setVaultId(v)} onCreated={() => { setVaultId(null); setMineState("ready"); setTick((x) => x + 1); }} big /> : <>
-          {!isSponsor && mineState === "ready" && <div className="banner warn"><span className="banner-ico">!</span><div><b>You are looking at someone else&apos;s vault</b><p>You can only change your own vault.</p></div><button className="btn btn-primary btn-sm" onClick={() => setVaultId(null)}>Go to my vault</button></div>}
-          <p className="role-note">You are the issuer. Add collateral, create credit lines and cancel them any time.</p>
+          <MyVault state={mineState} mine={mine} viewing={vaultId} vs={vs} address={address} onPick={(v) => { setViewAs(null); setVaultId(v); }} onCreated={() => {}} />
           <Sponsor vs={vs} isSponsor={isSponsor} address={address} refresh={refresh} balances={balances} />
           </>}
         </>
       )}
-      {vs && mineState !== "checking" && shown === 2 && (
+      {vs && mineState !== "checking" && shown === 1 && (
         <>
           <p className="role-note">Spend from the limit you were given. You do not need any collateral of your own.</p>
           <Delegate vs={vs} address={address} me={me} setViewAs={setViewAs} refresh={refresh} link={link} />
@@ -137,12 +113,11 @@ function MyVault({ state, mine, viewing, vs, address, onPick, onCreated, big }: 
   if (state === "ready") {
     const onMine = viewing === mine;
     return (
-      <section className="card">
-        <div className="card-head"><h2>{onMine ? "Your vault" : "Demo vault"}</h2><span className="badge ok">{onMine ? "Yours" : "View only"}</span></div>
-        <p className="muted" style={{ margin: 0, fontSize: 14 }}>{onMine ? "This vault belongs to your wallet. Only you can add collateral and create lines in it." : "This is a demo vault owned by another wallet. You can look, but not change it."}</p>
-        <p className="mono" style={{ margin: "8px 0 0" }}>{viewing}</p>
-        <div className="actions"><button className="btn btn-sm" onClick={() => onPick(onMine ? LIVE.vault : null)}>{onMine ? "Look at the demo vault" : "Back to my vault"}</button></div>
-      </section>
+      <div className="vault-strip">
+        <span className={`badge ${onMine ? "ok" : ""}`}>{onMine ? "Your vault" : "Demo vault, view only"}</span>
+        <span className="mono" title={viewing}>{viewing.slice(0, 8)}…{viewing.slice(-6)}</span>
+        <button className="btn btn-ghost btn-sm" onClick={() => onPick(onMine ? LIVE.vault : null)}>{onMine ? "Look at the demo vault" : "Back to my vault"}</button>
+      </div>
     );
   }
   return (
@@ -192,13 +167,13 @@ function Sponsor({ vs, isSponsor, address, refresh, balances }: { vs: VaultState
   const [xlmText, setXlmText] = useState("");
   const [dText, setDText] = useState(""), [limText, setLimText] = useState("50"), [daysText, setDaysText] = useState("20"), [shockText, setShockText] = useState("20"), [floorText, setFloorText] = useState("1.30"), [reset, setReset] = useState(false);
   const [trackText, setTrackText] = useState("");
-  const [targetText, setTargetText] = useState("1.50"), [repayText, setRepayText] = useState("");
   const [list, setList] = useState<string[]>([]);
   const vaultColl = vs.risk.lines.find((l) => l.asset === vs.config.coll_asset)?.collateral ?? 0n;
   const hasColl = vaultColl > 0n;
-  const [step, setStep] = useState(hasColl ? 1 : 0);
+  const [panel, setPanel] = useState<"collateral" | "new" | null>(hasColl ? null : "collateral");
+  const activity = useActivity(address, vs.ledger);
   const tx = useTx(address, async () => { await refresh(); });
-  useEffect(() => { tx.reset(); }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { tx.reset(); }, [panel]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setList([...new Set([...tracked(vs.vault), ...(vs.vault === LIVE.vault ? [LIVE.demoDelegate] : [])])]); }, [vs.vault, vs.ledger]);
 
   const run = (c: Call, kind: "open" | "repay", note: string) => tx.run(c.contract, c.fn, c.args, kind, note, DELEGATE_ERRORS);
@@ -213,22 +188,19 @@ function Sponsor({ vs, isSponsor, address, refresh, balances }: { vs: VaultState
   if (floor === null || floor < 1_1000000n) problems.push("Minimum health factor must be a number of at least 1.10");
   const canIssue = isSponsor && dText.trim() !== "" && problems.length === 0 && !tx.running;
 
-  // Smart repay on the vault's debt: bounded by the connected wallet's live USDC (the vault can be repaid by anyone).
-  const target = parseUnits(targetText, 7);
-  const spendable = balances?.usdc ?? 0n;
-  const rq = target !== null && target > 1_0000100n ? quoteVaultRepay(vs, spendable, { targetHf: target }) : null;
-  const debtLine = vs.risk.lines.find((l) => l.asset === vs.config.debt_asset);
-  const repayAmt = repayText.trim() === "" ? 0n : parseUnits(repayText, 7);
-  const fx = rq && repayAmt !== null && debtLine && target !== null ? repayEffect({ debt: debtLine.debt, decimals: debtLine.decimals, price: debtLine.price, lFactor: debtLine.lFactor, C: vs.risk.health.C, targetHf: target, spendable }, repayAmt) : null;
-  const repayBad = repayAmt === null || (balances !== null && repayAmt > balances.usdc);
-
   return (
-    <div className="wiz">
-      <Stepper steps={["Add collateral", "Create a line", "Your lines", "Repay"]} tab={step} onTab={setStep} done={[hasColl, list.length > 0, false, false]} />
-      {step === 0 && (
-        <div className="pane on">
-    <section className="card">
-      <div className="card-head"><h2>Step 1 · Add collateral</h2><span className="badge ok">{amt(vaultColl, 7)} XLM in vault</span></div>
+    <div className="stack">
+      <div className="lines-head">
+        <div><h2>Your credit lines</h2><p className="muted" style={{ margin: "4px 0 0", fontSize: 14 }}>Collateral in your vault: <b className="num">{amt(vaultColl, 7)} XLM</b></p></div>
+        <div className="actions" style={{ margin: 0 }}>
+          <button className="btn btn-primary" disabled={!isSponsor || !hasColl} onClick={() => setPanel(panel === "new" ? null : "new")}>+ New credit line</button>
+          <button className="btn btn-ghost" disabled={!isSponsor} onClick={() => setPanel(panel === "collateral" ? null : "collateral")}>Add or withdraw collateral</button>
+        </div>
+      </div>
+      {!isSponsor && <div className="alert alert-warn" style={{ marginTop: 0 }}>This vault belongs to {short(vs.config.sponsor)}. You can look, but only its owner can change it.</div>}
+      {panel === "collateral" && (
+        <section className="card">
+      <div className="card-head"><h2>Collateral</h2><span className="badge ok">{amt(vaultColl, 7)} XLM in vault</span></div>
       <p className="muted" style={{ fontSize: 13.5, marginTop: 0 }}>Collateral is the XLM that backs every credit line. Nobody can be given credit until some is added.</p>
       {!isSponsor && <div className="alert alert-warn">Only the owner wallet ({short(vs.config.sponsor)}) can add or withdraw collateral and manage lines. You can still read everything here.</div>}
       <AmountField label="XLM amount" unit="XLM" value={xlmText} onChange={(v) => { setXlmText(v); tx.reset(); }} max={balances ? `${amt(balances.xlm, 7)} XLM in wallet` : undefined} disabled={tx.running || !isSponsor} />
@@ -236,23 +208,14 @@ function Sponsor({ vs, isSponsor, address, refresh, balances }: { vs: VaultState
         <button className="btn btn-accent" disabled={!isSponsor || !xlm || xlm <= 0n || tx.running} onClick={() => xlm && run(depositCall(vs.vault, xlm), "open", `Added ${amt(xlm, 7, 2)} XLM collateral to the shared vault`)}>Add XLM</button>
         <button className="btn" disabled={!isSponsor || !xlm || xlm <= 0n || tx.running} onClick={() => xlm && run(withdrawCall(vs.vault, xlm), "open", `Withdrew ${amt(xlm, 7, 2)} XLM collateral from the shared vault`)}>Withdraw XLM</button>
       </div>
-    </section>
-          <div className="wiz-nav"><span /><button className="btn btn-primary" disabled={!hasColl} onClick={() => setStep(1)}>{hasColl ? "Next: create a line" : "Add collateral to continue"}</button></div>
-        </div>
+    <div className="actions"><button className="btn btn-ghost btn-sm" onClick={() => setPanel(null)}>Close</button></div>
+          <TxPanel tx={tx} done="Confirmed" />
+        </section>
       )}
-      {step === 1 && (
-        <div className="pane on">
-          {!hasColl ? (
-            <div className="gate">
-              <span className="lock-ico"><Icon name="check" /></span>
-              <h2>Add collateral first</h2>
-              <p>A credit line needs collateral behind it. Add some XLM in step 1, then come back here.</p>
-              <button className="btn btn-primary" onClick={() => setStep(0)}>Go to step 1</button>
-            </div>
-          ) : (
-            <div className="app-grid">
-              <section className="card">
-          <div className="card-head"><h2>Step 2 · Create a credit line</h2></div>
+      {panel === "new" && (
+        <div className="app-grid">
+          <section className="card">
+          <div className="card-head"><h2>New credit line</h2></div>
           <TextField label="Spender wallet" value={dText} onChange={(v) => { setDText(v); tx.reset(); }} placeholder="G… or C… address that will spend" mono disabled={tx.running || !isSponsor} />
           <div className="grid2s">
             <AmountField label="Spending limit" unit="USDC" value={limText} onChange={setLimText} disabled={tx.running || !isSponsor} hint="Total the spender can borrow through this line." />
@@ -266,59 +229,57 @@ function Sponsor({ vs, isSponsor, address, refresh, balances }: { vs: VaultState
             if (!lim || floor === null) return;
             const d = dText.trim();
             const r = await run(grantCall(vs.vault, { delegate: d, limit: lim, expiryLedger: vs.ledger + days * LEDGERS_PER_DAY, shockBps: BigInt(shock * 100), minStressHf: floor, resetSpent: reset }), "open", `Issued a ${amt(lim, 7, 2)} USDC credit line to ${short(d)}`);
-            if (r?.status === "confirmed") { track(vs.vault, d); setList(tracked(vs.vault)); }
+            if (r?.status === "confirmed") { track(vs.vault, d); setList(tracked(vs.vault)); setPanel(null); }
           }}>{tx.running ? "Working…" : "Create line with Freighter"}</button>
           <TxPanel tx={tx} done="Confirmed" />
+          <button className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => setPanel(null)}>Close</button>
         </section>
-              <aside className="cards-col">
-                <CreditCard holder={dText.trim() ? short(dText.trim()) : "SPENDER WALLET"} amount={lim !== null ? amt(lim, 7) : "0.00"} limit={lim !== null ? amt(lim, 7, 0) : "0"} usedPct={0} valid={`${Number.isInteger(days) ? days : 0} DAYS`} status="draft" />
-                <p className="muted" style={{ fontSize: 13, textAlign: "center", margin: 0 }}>This is how the spender sees their line. {tx.receipt ? "" : "Fill in the form to update it."}</p>
-                {tx.receipt && <button className="btn btn-primary" onClick={() => setStep(2)}>See your lines</button>}
-              </aside>
-            </div>
-          )}
+          <aside className="cards-col">
+            <CreditCard holder={dText.trim() ? short(dText.trim()) : "SPENDER WALLET"} amount={lim !== null ? amt(lim, 7) : "0.00"} limit={lim !== null ? amt(lim, 7, 0) : "0"} usedPct={0} valid={`${Number.isInteger(days) ? days : 0} DAYS`} status="draft" />
+            <p className="muted" style={{ fontSize: 13, textAlign: "center", margin: 0 }}>This is how the spender sees their line.</p>
+          </aside>
         </div>
       )}
-      {step === 2 && (
-        <div className="pane on">
-          {!hasColl ? (
-            <div className="gate">
-              <span className="lock-ico"><Icon name="check" /></span>
-              <h2>Nothing to show yet</h2>
-              <p>Add collateral and create a credit line first. Your lines will appear here as cards.</p>
-              <button className="btn btn-primary" onClick={() => setStep(0)}>Go to step 1</button>
-            </div>
-          ) : (
-            <>
-          {list.length === 0 ? (
-            <div className="gate">
-              <span className="lock-ico"><Icon name="credit" /></span>
-              <h2>No credit lines yet</h2>
-              <p>Create your first line to give a wallet a spending limit. It will show up here as a card.</p>
-              <button className="btn btn-primary" onClick={() => setStep(1)}>Create a credit line</button>
-            </div>
-          ) : (
-            <div className="stack">
-              {list.map((d) => <LineItem key={d + vs.ledger} vs={vs} delegate={d} canRevoke={isSponsor && !tx.running} onRevoke={() => run(revokeCall(vs.vault, d), "open", `Cancelled the credit line of ${short(d)}`)} />)}
-            </div>
-          )}
-          <section className="card">
-            <div className="card-head"><h2>Track another wallet</h2></div>
-            <p className="muted" style={{ fontSize: 13.5, marginTop: 0 }}>The vault cannot list its lines, so this page shows lines you created in this browser. Paste a spender wallet to see its line too.</p>
-            <div className="row" style={{ gap: 8 }}>
-              <input className="font-mono !text-[13px]" style={{ flex: 1, height: 44, borderRadius: 14, border: 0, padding: "0 14px", background: "#fff" }} placeholder="Spender wallet (G… or C…)" value={trackText} onChange={(e) => setTrackText(e.target.value)} />
-              <button className="btn btn-sm" disabled={!validAddr(trackText.trim())} onClick={() => { track(vs.vault, trackText.trim()); setList(tracked(vs.vault)); setTrackText(""); }}>Track</button>
-            </div>
-          </section>
-          <TxPanel tx={tx} done="Confirmed" />
-            </>
-          )}
+      {list.length === 0 ? (
+        <div className="gate">
+          <span className="lock-ico"><Icon name="credit" /></span>
+          <h2>{hasColl ? "No credit lines yet" : "Add collateral to start"}</h2>
+          <p>{hasColl ? "Create a line to give a wallet a spending limit. It shows up here as a card with how much is used and when it ends." : "A credit line needs collateral behind it. Add some XLM, then create your first line."}</p>
+          <button className="btn btn-primary" disabled={!isSponsor} onClick={() => setPanel(hasColl ? "new" : "collateral")}>{hasColl ? "Create a credit line" : "Add collateral"}</button>
         </div>
-      )}
-      {step === 3 && (
-        <div className="pane on">
-    <section className="card">
-      <div className="card-head"><h2>Step 4 · Repay the vault</h2></div>
+      ) : list.map((d) => (
+        <LineItem key={d + vs.ledger} vs={vs} delegate={d} address={address} balances={balances} refresh={refresh} history={activity.filter((a) => a.note.includes(short(d)))} canRevoke={isSponsor && !tx.running} onRevoke={() => run(revokeCall(vs.vault, d), "open", `Cancelled the credit line of ${short(d)}`)} />
+      ))}
+      {panel === null && <TxPanel tx={tx} done="Confirmed" />}
+      <section className="card">
+        <div className="card-head"><h2>Track another spender</h2></div>
+        <p className="muted" style={{ fontSize: 13.5, marginTop: 0 }}>The vault cannot list its lines, so this page shows lines you created in this browser. Paste a spender wallet to see its line too.</p>
+        <div className="row" style={{ gap: 8 }}>
+          <input className="font-mono !text-[13px]" style={{ flex: 1, height: 44, borderRadius: 14, border: 0, padding: "0 14px", background: "#fff" }} placeholder="Spender wallet (G… or C…)" value={trackText} onChange={(e) => setTrackText(e.target.value)} />
+          <button className="btn btn-sm" disabled={!validAddr(trackText.trim())} onClick={() => { track(vs.vault, trackText.trim()); setList(tracked(vs.vault)); setTrackText(""); }}>Track</button>
+        </div>
+      </section>
+      <Hero vs={vs} isSponsor={isSponsor} />
+    </div>
+  );
+}
+
+/** Repay the vault's debt (anyone can; the connected wallet signs). Lives inside a line card. */
+function RepayPanel({ vs, address, balances, refresh }: { vs: VaultState; address: string; balances: { xlm: bigint; usdc: bigint } | null; refresh: () => Promise<void> }) {
+  const [targetText, setTargetText] = useState("1.50"), [repayText, setRepayText] = useState("");
+  const tx = useTx(address, async () => { setRepayText(""); await refresh(); });
+  const target = parseUnits(targetText, 7);
+  const spendable = balances?.usdc ?? 0n;
+  const rq = target !== null && target > 1_0000100n ? quoteVaultRepay(vs, spendable, { targetHf: target }) : null;
+  const debtLine = vs.risk.lines.find((l) => l.asset === vs.config.debt_asset);
+  const repayAmt = repayText.trim() === "" ? 0n : parseUnits(repayText, 7);
+  const fx = rq && repayAmt !== null && debtLine && target !== null ? repayEffect({ debt: debtLine.debt, decimals: debtLine.decimals, price: debtLine.price, lFactor: debtLine.lFactor, C: vs.risk.health.C, targetHf: target, spendable }, repayAmt) : null;
+  const repayBad = repayAmt === null || (balances !== null && repayAmt > balances.usdc);
+
+  const run = (c: Call, kind: "open" | "repay", note: string) => tx.run(c.contract, c.fn, c.args, kind, note, DELEGATE_ERRORS);
+  return (
+    <div className="inline-panel">
+
       <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>Suggests how much of your wallet USDC to repay to reach a target health. Anyone can repay; you sign.</p>
       {!debtLine || debtLine.debt === 0n ? <div className="empty">The vault has no debt.</div> : (
         <>
@@ -336,15 +297,46 @@ function Sponsor({ vs, isSponsor, address, refresh, balances }: { vs: VaultState
           <p className="muted" style={{ fontSize: 12.5 }}>Blend refunds anything above what the vault owes straight to you.</p>
         </>
       )}
-    </section>
-        </div>
-      )}
+    
     </div>
   );
 }
 
-function LineItem({ vs, delegate, canRevoke, onRevoke }: { vs: VaultState; delegate: string; canRevoke: boolean; onRevoke: () => void }) {
+/** The activity saved for this wallet (this browser plus the database), newest first. */
+function useActivity(address: string, tick: number): ActivityItem[] {
+  const [items, setItems] = useState<ActivityItem[]>([]);
+  useEffect(() => {
+    let live = true;
+    const local = loadActivity(address);
+    setItems(local);
+    loadRemoteActivity(address).then((remote) => {
+      if (!live) return;
+      const m = new Map<string, ActivityItem>();
+      [...remote, ...local].forEach((i) => m.set(i.hash, i));
+      setItems([...m.values()].sort((a, b) => b.at - a.at));
+    });
+    return () => { live = false; };
+  }, [address, tick]);
+  return items;
+}
+
+function HistoryList({ items, empty }: { items: ActivityItem[]; empty: string }) {
+  if (items.length === 0) return <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>{empty}</p>;
+  return (
+    <ul className="hist">
+      {items.slice(0, 6).map((a) => (
+        <li key={a.hash}>
+          <span>{a.note}</span>
+          <span className="muted">{new Date(a.at).toLocaleString()} · <a href={`https://stellar.expert/explorer/testnet/tx/${a.hash}`} target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>View transaction</a></span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function LineItem({ vs, delegate, address, balances, refresh, history, canRevoke, onRevoke }: { vs: VaultState; delegate: string; address: string; balances: { xlm: bigint; usdc: bigint } | null; refresh: () => Promise<void>; history: ActivityItem[]; canRevoke: boolean; onRevoke: () => void }) {
   const [line, setLine] = useState<VaultLine | null | undefined>(undefined);
+  const [repay, setRepay] = useState(false);
   useEffect(() => { let live = true; readLine(vs.vault, delegate).then((l) => live && setLine(l)).catch(() => live && setLine(null)); return () => { live = false; }; }, [vs.vault, delegate, vs.ledger]);
   const st = line === undefined ? null : lineStatus(line, vs.ledger);
   if (line === undefined) return <div className="line-item"><Skel h={200} r={26} /><div className="skel-box"><Skel h={16} w="60%" /><Skel h={16} /><Skel h={16} w="80%" /></div></div>;
@@ -358,10 +350,19 @@ function LineItem({ vs, delegate, canRevoke, onRevoke }: { vs: VaultState; deleg
       <div className="line-meta">
         <div className="kvrow"><span>Spender</span><b className="mono" title={delegate}>{short(delegate)}</b></div>
         <div className="kvrow"><span>Status</span><b>{st ? STATUS_TEXT[st] : "…"}</b></div>
-        <div className="kvrow"><span>Spent so far</span><b className="num">{amt(line.spent, 7)} USDC</b></div>
+        <div className="kvrow"><span>Limit</span><b className="num">{amt(line.limit, 7)} USDC</b></div>
+        <div className="kvrow"><span>Used so far</span><b className="num">{amt(line.spent, 7)} USDC</b></div>
         <div className="kvrow"><span>Still available</span><b className="num">{amt(left, 7)} USDC</b></div>
-        <div className="kvrow"><span>Ends in</span><b className="num">{days} days</b></div>
-        {st === "active" && <button className="btn btn-sm" style={{ marginTop: 10, justifySelf: "start" }} disabled={!canRevoke} onClick={onRevoke}>Cancel this line</button>}
+        <div className="kvrow"><span>Ends</span><b className="num">{st === "active" ? `in ${days} days` : STATUS_TEXT[st ?? "none"]}</b></div>
+        <div className="actions" style={{ marginTop: 10 }}>
+          <button className="btn btn-sm" onClick={() => setRepay((r) => !r)}>{repay ? "Hide repay" : "Repay"}</button>
+          {st === "active" && <button className="btn btn-ghost btn-sm" disabled={!canRevoke} onClick={onRevoke}>Cancel this line</button>}
+        </div>
+      </div>
+      {repay && <div className="line-wide"><RepayPanel vs={vs} address={address} balances={balances} refresh={refresh} /></div>}
+      <div className="line-wide">
+        <div className="mini-l">History of this line</div>
+        <HistoryList items={history} empty="No transactions from this browser yet. Payments the spender makes show up here once you have seen them." />
       </div>
     </div>
   );
@@ -373,7 +374,8 @@ function Delegate({ vs, address, me, setViewAs, refresh, link }: { vs: VaultStat
   const [repayText, setRepayText] = useState("");
   const [noTrust, setNoTrust] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [step, setStep] = useState(0);
+  const [panel, setPanel] = useState(0);
+  const activity = useActivity(address, vs.ledger);
   const own = me === address; // only the connected wallet can sign
   const tx = useTx(address, async () => { await refresh(); setAmountText(""); });
   useEffect(() => { setTo((t) => t || link.to || ""); setAmountText((t) => t || link.amount || ""); setLabel((t) => t || link.label || ""); }, [link]);
@@ -419,11 +421,8 @@ function Delegate({ vs, address, me, setViewAs, refresh, link }: { vs: VaultStat
   }
 
   return (
-    <div className="wiz">
-      <Stepper steps={["Your line", "Make a payment", "Repay"]} tab={step} onTab={setStep} done={[!!line, false, false]} />
-      {step === 0 && (
-        <div className="pane on">
-          <section className="card">
+    <div className="stack">
+      <section className="card">
           <div className="card-head"><h2>Your credit line</h2><span className={`badge ${status === "active" ? "ok" : ""}`}>{STATUS_TEXT[status]}</span></div>
           {!own && <div className="alert alert-warn">Read-only view of {short(me)}. Connect that wallet to pay from it.</div>}
           {line === undefined ? <div className="skel-box"><Skel h={210} r={26} /><Skel h={14} w="60%" /></div> : !line ? (
@@ -439,31 +438,18 @@ function Delegate({ vs, address, me, setViewAs, refresh, link }: { vs: VaultStat
                 <Stat label="Still available" value={amt(remainingLimit(line), 7)} unit="USDC" />
               </div>
               {status !== "active" && <div className="alert alert-bad" style={{ width: "100%" }}>{status === "revoked" ? "The owner cancelled this line. You cannot spend from it." : "This line has expired."}</div>}
+<div style={{ width: "100%" }}>
+                <div className="mini-l">History</div>
+                <HistoryList items={activity.filter((a) => a.kind === "pay" || a.note.includes("shared-vault"))} empty="No payments from this wallet yet." />
+              </div>
               {!own && <button className="btn btn-ghost btn-sm" onClick={() => setViewAs(null)}>Back to my wallet</button>}
             </div>
           )}
         </section>
-          {line && own && <div className="wiz-nav"><span /><button className="btn btn-primary" onClick={() => setStep(1)}>Next: make a payment</button></div>}
+      {line && own && status === "active" && <Pills tabs={["Make a payment", "Repay what you used"]} tab={panel} onTab={setPanel} />}
+      {line && own && status === "active" && panel === 0 && (
+        <div className="app-grid">
           <section className="card">
-          <Details title="Advanced details">
-            <p className="mono">Vault {vs.vault}</p>
-            <p className="mono">Delegate {me}</p>
-            <p className="mono">USDC {vs.config.debt_asset}</p>
-            {line && <p className="muted" style={{ fontSize: 13 }}>Line: limit {fmt(line.limit, 7)}, used {fmt(line.spent, 7)}, expires ledger {line.expiry_ledger}, stress {Number(line.shock_bps) / 100}% to floor {hfText(line.min_stress_hf)}. The signed spend carries a debt cap (quoted debt + 0.1% + 0.0001 USDC) and expires after 120 ledgers.</p>}
-          </Details>
-        </section>
-        </div>
-      )}
-      {step === 1 && (
-        <div className="pane on">
-          {!line ? (<div className="gate">
-              <span className="lock-ico"><Icon name="credit" /></span>
-              <h2>You need a credit line first</h2>
-              <p>Ask the owner of a shared vault to create a line for this wallet. Then you can pay from it.</p>
-              <button className="btn btn-primary" onClick={() => setStep(0)}>Back to your line</button>
-            </div>) : (
-            <div className="app-grid">
-              <section className="card">
             <div className="card-head"><h2>Make a payment</h2></div>
             <TextField label="Recipient" value={to} onChange={(v) => { setTo(v); tx.reset(); }} placeholder="G… or C… address" mono disabled={tx.running || !own} />
             <AmountField label="Amount" unit="USDC" value={amountText} onChange={(v) => { setAmountText(v); tx.reset(); }} disabled={tx.running || !own}
@@ -481,8 +467,8 @@ function Delegate({ vs, address, me, setViewAs, refresh, link }: { vs: VaultStat
             </div>
             <p className="muted" style={{ fontSize: 12.5 }}>Anyone who opens this link sees the checkout prefilled. It never sends money by itself.</p>
           </section>
-              <aside className="stack">
-                <section className="card">
+          <aside className="stack">
+            <section className="card">
           <div className="card-head"><h2>What happens when you pay</h2></div>
           {!line ? <div className="empty">Needs a credit line.</div> : (
             <>
@@ -497,28 +483,25 @@ function Delegate({ vs, address, me, setViewAs, refresh, link }: { vs: VaultStat
             </>
           )}
         </section>
-              </aside>
-            </div>
-          )}
+          </aside>
         </div>
       )}
-      {step === 2 && (
-        <div className="pane on">
-          {!line || !own ? (<div className="gate">
-              <span className="lock-ico"><Icon name="credit" /></span>
-              <h2>You need a credit line first</h2>
-              <p>Ask the owner of a shared vault to create a line for this wallet. Then you can pay from it.</p>
-              <button className="btn btn-primary" onClick={() => setStep(0)}>Back to your line</button>
-            </div>) : (
-            <section className="card">
+      {line && own && status === "active" && panel === 1 && (
+        <section className="card">
             <div className="card-head"><h2>Repay what you used</h2></div>
             <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>If you hold USDC you can pay down the vault debt your spending created.</p>
             <AmountField label="Amount" unit="USDC" value={repayText} onChange={setRepayText} disabled={tx.running} />
             <button className="btn wide" disabled={!repayAmt || repayAmt <= 0n || tx.running} onClick={selfRepay}>Repay with Freighter</button>
           </section>
-          )}
-        </div>
       )}
+      <section className="card">
+          <Details title="Advanced details">
+            <p className="mono">Vault {vs.vault}</p>
+            <p className="mono">Delegate {me}</p>
+            <p className="mono">USDC {vs.config.debt_asset}</p>
+            {line && <p className="muted" style={{ fontSize: 13 }}>Line: limit {fmt(line.limit, 7)}, used {fmt(line.spent, 7)}, expires ledger {line.expiry_ledger}, stress {Number(line.shock_bps) / 100}% to floor {hfText(line.min_stress_hf)}. The signed spend carries a debt cap (quoted debt + 0.1% + 0.0001 USDC) and expires after 120 ledgers.</p>}
+          </Details>
+        </section>
     </div>
   );
 }
