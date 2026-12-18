@@ -26,6 +26,41 @@ const Swap = () => (<svg width="20" height="20" viewBox="0 0 20 20" fill="none" 
 const Coin = () => (<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><circle cx="10" cy="10" r="7" /><path d="M10 6.5v7M7.8 8.4c0-1 1-1.6 2.2-1.6s2.2.6 2.2 1.6-1 1.4-2.2 1.6-2.2.6-2.2 1.6 1 1.6 2.2 1.6 2.2-.6 2.2-1.6" /></svg>);
 const Shield = () => (<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M10 2.8l6 2.2v4.6c0 3.6-2.4 6.2-6 7.6-3.6-1.4-6-4-6-7.6V5l6-2.2z" /><path d="M7.4 10l1.8 1.8L12.8 8" /></svg>);
 
+
+const HUES = [["#fff3b0", "#E9C22E", "#b8890f"], ["#ffd2b0", "#F2772F", "#b8470f"], ["#c9f2d9", "#3FB874", "#1f7f4c"], ["#f6cdf2", "#C564C4", "#8a2f89"]];
+/** Glossy "inflated candy" icons drawn in SVG, one per step, each in its own panel hue. */
+function Candy({ k }: { k: number }) {
+  const [a, b, c] = HUES[k], id = "cg" + k;
+  const body = [
+    <circle key="b" cx="50" cy="52" r="38" />, <circle key="b" cx="50" cy="52" r="38" />,
+    <rect key="b" x="14" y="16" width="72" height="72" rx="26" />,
+    <path key="b" d="M50 10 L84 23 V50 C84 71 69 85 50 92 C31 85 16 71 16 50 V23 Z" strokeLinejoin="round" strokeWidth="6" stroke={`url(#${id})`} />,
+  ][k];
+  const glyph = [
+    <path key="g" d="M50 32 V66 M34 52 L50 68 L66 52" />, <path key="g" d="M32 52 L46 66 L69 38" />,
+    <g key="g"><path d="M26 38 H70 M58 26 L74 38 L58 50" /><path d="M74 64 H30 M42 52 L26 64 L42 76" /></g>,
+    <path key="g" d="M33 52 L46 65 L68 38" />,
+  ][k];
+  return (
+    <svg viewBox="0 0 100 100" className="l-candy" aria-hidden="true">
+      <defs>
+        <linearGradient id={id} x1="0.2" y1="0" x2="0.8" y2="1"><stop offset="0" stopColor={a} /><stop offset="0.45" stopColor={b} /><stop offset="1" stopColor={c} /></linearGradient>
+        <filter id={id + "b"}><feGaussianBlur stdDeviation="2.2" /></filter>
+      </defs>
+      <g fill={`url(#${id})`}>{body}</g>
+      <g fill="none" stroke="#fff" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" opacity="0.95" style={{ filter: "drop-shadow(0 2px 1px rgba(0,0,0,.22))" }}>{glyph}</g>
+      <ellipse cx="34" cy="30" rx="17" ry="9" fill="#fff" opacity="0.55" filter={`url(#${id}b)`} transform="rotate(-28 34 30)" />
+    </svg>
+  );
+}
+const STEP_WORDS = ["Borrow", "Repay", "Move", "Verify"];
+const STEP_COPY = [
+  "Pool B lends exactly the USDC you owe on Pool A, as a flash loan. You never need that cash in your wallet.",
+  "The flash-loaned USDC clears your debt on Pool A in the same transaction, and Blend releases your collateral.",
+  "Your XLM leaves Pool A and lands on Pool B, where the new debt is booked against it.",
+  "The source debt must be zero and the router must hold nothing. If a single check fails, the whole transaction reverts.",
+];
+
 export default function Landing() {
   const root = useRef<HTMLDivElement>(null);
 
@@ -144,12 +179,17 @@ export default function Landing() {
         };
         paint();
         const caps = q(".l-cap"), gate = one("#l-gate"), A = one("#l-poolA"), B = one("#l-poolB"), brk = one("#l-bracket"), st = q("#l-st4 span");
-        gsap.set(caps[0], { autoAlpha: 1 });
+        const sw = q<HTMLElement>(".l-sw"), lyr = q<HTMLElement>(".l-lyr");
+        gsap.set(caps[0], { autoAlpha: 1 }); gsap.set(sw[0], { autoAlpha: 1 }); gsap.set(lyr[0], { opacity: 1 });
         const hot = (a: boolean, b: boolean, busy: boolean) => { A.classList.toggle("hot", a); B.classList.toggle("hot", b); gate.classList.toggle("busy", busy); };
         const tl = gsap.timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: "#l-mig", start: "top top", end: "bottom bottom", scrub: 0.6 } });
         caps.forEach((c, i) => {
-          if (i > 0) tl.fromTo(c, { autoAlpha: 0, y: 28, filter: "blur(8px)" }, { autoAlpha: 1, y: 0, filter: "blur(0px)", duration: 0.22 }, i + 0.04);
-          if (i < caps.length - 1) tl.to(c, { autoAlpha: 0, y: -28, filter: "blur(8px)", duration: 0.2 }, i + 0.78);
+          if (i > 0) tl.fromTo(c, { autoAlpha: 0, y: 20, filter: "blur(8px)" }, { autoAlpha: 1, y: 0, filter: "blur(0px)", duration: 0.22 }, i + 0.04);
+          if (i < caps.length - 1) tl.to(c, { autoAlpha: 0, y: -20, filter: "blur(8px)", duration: 0.2 }, i + 0.78);
+        });
+        sw.forEach((w, i) => {
+          if (i > 0) { tl.fromTo(w, { autoAlpha: 0, yPercent: 32, filter: "blur(10px)", scale: 0.96 }, { autoAlpha: 1, yPercent: 0, filter: "blur(0px)", scale: 1, duration: 0.26 }, i + 0.03); tl.fromTo(w.querySelector(".ic"), { scale: 0.7, rotate: -14 }, { scale: 1, rotate: 0, duration: 0.28 }, i + 0.09); }
+          if (i < sw.length - 1) { tl.to(w, { autoAlpha: 0, yPercent: -16, filter: "blur(8px)", duration: 0.2 }, i + 0.78); tl.to(lyr[i], { opacity: 0, duration: 0.38 }, i + 0.81); tl.to(lyr[i + 1], { opacity: 1, duration: 0.38 }, i + 0.81); }
         });
         tl.fromTo(brk, { scaleX: 0, opacity: 0 }, { scaleX: 1, opacity: 1, duration: 0.3 }, 0.02);
         tl.to(S, { borrow: 1, duration: 0.85 }, 0.1);
@@ -161,7 +201,7 @@ export default function Landing() {
         tl.to(S, { bColl: 3000, duration: 0.7 }, 2.7);
         tl.to(S, { bDebt: 100.1006, duration: 0.45 }, 3.0);
         tl.to(".l-wires .w.hot", { opacity: 0, duration: 0.3 }, 3.5);
-        tl.fromTo(".l-checks span", { opacity: 0, y: 10, scale: 0.9 }, { opacity: 1, y: 0, scale: 1, duration: 0.2, stagger: 0.12 }, 3.15);
+        tl.fromTo(".l-stat", { opacity: 0.3, y: 8 }, { opacity: 1, y: 0, duration: 0.22, stagger: 0.14 }, 3.15);
         tl.fromTo("#l-flash", { opacity: 0 }, { opacity: 0.8, duration: 0.18 }, 3.85).to("#l-flash", { opacity: 0, duration: 0.3 }, 4.05);
         tl.to({}, { duration: 0.3 }, 4.35);
         const total = 4.65;
@@ -236,11 +276,11 @@ export default function Landing() {
 
       <section className="l-mig" id="l-mig">
         <div id="l-migrate" style={{ position: "absolute", top: 0 }} />
-        <div className="l-mig-card l-grain">
-          <div className="l-cap"><div className="l-bignum" aria-hidden="true">1</div><div className="l-eyebrow l-mono">Step 1</div><h2 className="l-h2">Borrow from<br /><span className="l-soft">the destination.</span></h2><p>Pool B lends exactly the USDC you owe on Pool A, as a flash loan. You never need that cash in your wallet.</p></div>
-          <div className="l-cap"><div className="l-bignum" aria-hidden="true">2</div><div className="l-eyebrow l-mono">Step 2</div><h2 className="l-h2">Repay Pool A,<br /><span className="l-soft">in full.</span></h2><p>The flash-loaned USDC clears your debt on Pool A in the same transaction, and Blend releases your collateral.</p></div>
-          <div className="l-cap"><div className="l-bignum" aria-hidden="true">3</div><div className="l-eyebrow l-mono">Step 3</div><h2 className="l-h2">Move the<br /><span className="l-soft">collateral.</span></h2><p>Your XLM leaves Pool A and lands on Pool B, where the new debt is booked against it.</p></div>
-          <div className="l-cap"><div className="l-bignum" aria-hidden="true">4</div><div className="l-eyebrow l-mono">Step 4</div><h2 className="l-h2">Checked.<br /><span className="l-soft">Or undone.</span></h2><p>The source debt must be zero and the router must hold nothing. If a single check fails, the whole transaction reverts.</p></div>
+        <div className="l-mig-card">
+         <div className="l-vpanel l-grain">
+          {[0, 1, 2, 3].map((i) => <div key={i} className={`l-lyr s${i}`} />)}
+          <h2 className="l-vh"><span className="l-slot">{STEP_WORDS.map((w, i) => <span key={w} className="l-sw"><span className="ic"><Candy k={i} /></span>{w}</span>)}</span><br /><span>in one transaction.</span></h2>
+          {STEP_COPY.map((p, i) => <div key={i} className="l-cap"><div className="l-eyebrow l-mono">Step {i + 1} of 4</div><p>{p}</p></div>)}
           <div className="l-stage">
             <div className="l-bracket" id="l-bracket"><i /><span className="l-mono" id="l-brLabel">One transaction</span></div>
             <svg className="l-wires" viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true">
@@ -258,10 +298,22 @@ export default function Landing() {
               <div className="l-mono" style={{ color: "var(--faint)" }}>Collateral</div><div className="v"><span id="l-bColl">0</span><small>XLM</small></div><div className="m"><i id="l-bCollM" style={{ width: "100%", background: "#8e83e0", transform: "scaleX(0)" }} /></div></div>
             {["borrow", "repay"].flatMap((f) => [0, 1, 2, 3, 4, 5].map((n) => <span key={f + n} className={`l-tok u t-${f}`} />))}
             {["out", "in"].flatMap((f) => [0, 1, 2, 3, 4, 5].map((n) => <span key={f + n} className={`l-tok x t-${f}`} />))}
-            <div className="l-checks"><span>Source debt 0</span><span>Router holds nothing</span><span>Oracle fresh</span><span>Health ≥ your minimum</span></div>
           </div>
-          <div className="l-flash" id="l-flash" />
-          <div className="l-st4 l-mono" id="l-st4"><i><b id="l-st4Bar" /></i><span className="on">Borrow</span><span>Repay</span><span>Move</span><span>Verify</span></div>
+         </div>
+         <div className="l-strip">
+          <svg className="l-notch" viewBox="0 0 1440 62" preserveAspectRatio="none" aria-hidden="true"><path d="M0 62 H1062 C1092 62 1098 54 1116 34 C1138 9 1146 1 1178 1 H1440 V62 Z" /></svg>
+          <div className="l-shint l-mono">↓ Keep scrolling</div>
+          <div className="l-strip-in">
+            <div className="l-strip-t">Nothing left<br />behind.</div>
+            <div className="l-st4 l-mono" id="l-st4"><i><b id="l-st4Bar" /></i><span className="on">Borrow</span><span>Repay</span><span>Move</span><span>Verify</span></div>
+            <div className="l-stats">
+              <div className="l-stat"><b>0</b><span>Source debt left</span></div>
+              <div className="l-stat"><b>0</b><span>Router balance</span></div>
+              <div className="l-stat"><b>≥1.10</b><span>Health you chose</span></div>
+            </div>
+          </div>
+         </div>
+         <div className="l-flash" id="l-flash" />
         </div>
       </section>
 
