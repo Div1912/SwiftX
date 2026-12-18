@@ -19,7 +19,7 @@ type ViewTransitionLike = {
 };
 
 export function ThemeToggle({ variant = "app" }: { variant?: "app" | "lp" }) {
-  const [dark, setDark] = useState(true);
+  const [dark, setDark] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   const maskId = useId().replace(/:/g, "");
 
