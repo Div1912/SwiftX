@@ -221,6 +221,25 @@ export default function Landing() {
         else { render(0); ScrollTrigger.create({ trigger: ".l-v3", start: "top top", end: "bottom bottom", onUpdate: (s) => render(s.progress) }); }
       }
 
+      // ----- how it works: one device, three screens, driven by scroll -----
+      {
+        const scr = q(".l-hs"), tx = q(".l-hw-t > div"), dots = q(".l-hw-bar span"), rows2 = q(".l-hs.s2 .rw2"), lg = q<HTMLElement>(".l-hw .l-lyr"), dev = one<HTMLElement>("#l-hwd");
+        const w2 = (x: number, a: number, b: number) => Math.min(1, Math.max(0, (x - a) / (b - a)));
+        const render = (p: number) => {
+          const s = p < 0.33 ? 0 : p < 0.66 ? 1 : 2, qq = (p - s / 3) * 3;
+          scr.forEach((x, i) => x.classList.toggle("on", i === s)); tx.forEach((x, i) => x.classList.toggle("on", i === s)); dots.forEach((x, i) => x.classList.toggle("on", i === s));
+          one<HTMLElement>("#l-hwBar").style.transform = `scaleX(${p})`;
+          one("#l-hwBtn").classList.toggle("press", s === 0 && qq > 0.35); one("#l-hwRing").classList.toggle("ok", s === 0 && qq > 0.55); one("#l-hwOk").classList.toggle("in", s === 0 && qq > 0.6);
+          rows2.forEach((r, i) => r.classList.toggle("in", s === 1 && qq > 0.08 + i * 0.13));
+          const sg = s === 2 ? w2(qq, 0.05, 0.5) : 0, done = s === 2 && qq > 0.55;
+          one<SVGCircleElement>("#l-hwSr").style.strokeDashoffset = String(1 - sg); one("#l-hwSgn").classList.toggle("done", done); one("#l-hwSl").textContent = done ? "Signed" : sg > 0 ? "Waiting for signature…" : "Sign with Freighter"; one("#l-hwRc").classList.toggle("in", done);
+          const a1 = w2(p, 0.27, 0.4), a2 = w2(p, 0.6, 0.73); lg[0].style.opacity = String(1 - a1); lg[1].style.opacity = String(a1 - a2); lg[2].style.opacity = String(a2);
+          dev.style.transform = `perspective(1400px) rotateX(${(1 - w2(p, 0, 0.1)) * 8}deg) rotateY(${-4 + p * 8}deg) translateY(-50%)`;
+        };
+        if (reduced) { one<HTMLElement>(".l-hw").style.height = "auto"; one<HTMLElement>(".l-hw-card").style.position = "relative"; render(0.9); }
+        else { render(0); ScrollTrigger.create({ trigger: ".l-hw", start: "top top", end: "bottom bottom", onUpdate: (st) => render(st.progress) }); }
+      }
+
       // ----- one transaction, four steps, scrubbed by scroll -----
       if (!reduced) {
         const S = { aDebt: 100.1006, aColl: 3000, bDebt: 0, bColl: 0, borrow: 0, repay: 0, out: 0, inn: 0 };
@@ -424,43 +443,43 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="l-how l-sec" id="l-how"><div className="l-wrap">
-        <div style={{ marginBottom: 80 }}><div className="l-eyebrow l-mono">How it works</div><h2 className="l-h2 l-rv">Three steps.<br /><span className="l-soft">No accounts.</span></h2></div>
-        <div className="l-how-grid">
-          <div className="l-steps">
-            <div className="l-step on"><div className="k l-mono">01 — Connect</div><h3>Your wallet is the login.</h3><p>Open the app with Freighter on Testnet. No account, no password, nothing to sign up for.</p></div>
-            <div className="l-step"><div className="k l-mono">02 — Review</div><h3>See exactly what moves.</h3><p>Pools, token IDs, amounts to repay, withdraw and deposit, your minimum health and the expiry. Every number is shown before you sign.</p></div>
-            <div className="l-step"><div className="k l-mono">03 — Sign once</div><h3>Then you are on the new pool.</h3><p>One transaction moves it all. You get a receipt with the Explorer link and before-and-after numbers, or an on-chain revert with the reason.</p></div>
+      <section className="l-hw" id="l-how">
+        <div className="l-hw-card l-grain">
+          <div className="l-lyr e1" /><div className="l-lyr s0" /><div className="l-lyr s1" />
+          <div className="l-hw-copy">
+            <div className="l-eyebrow l-mono">How it works</div>
+            <div className="l-hw-t">
+              <div className="on"><div className="k l-mono">01 · Connect</div><h3>Your wallet<br />is the login.</h3><p>Freighter on Testnet. No account, no password.</p></div>
+              <div><div className="k l-mono">02 · Review</div><h3>See exactly<br />what moves.</h3><p>Every amount, pool and limit, before you sign.</p></div>
+              <div><div className="k l-mono">03 · Sign once</div><h3>Then you are<br />on the new pool.</h3><p>One transaction, one receipt, one Explorer link.</p></div>
+            </div>
+            <div className="l-hw-bar l-mono"><i><b id="l-hwBar" /></i><span className="on">01</span><span>02</span><span>03</span></div>
           </div>
-          <div>
-            <div className="l-panel"><div className="l-device"><div className="l-app l-passkey">
-              <div className="l-ring"><Finger /></div>
-              <div><h5>Connect your wallet</h5><p style={{ marginTop: 8 }}>Freighter on Stellar Testnet. Your wallet address is your login.</p></div>
-              <Link className="l-btn l-dark" href="/login">Connect Freighter</Link>
-              <div className="l-mono" style={{ color: "var(--faint)" }}>Testnet · unaudited</div>
-            </div></div></div>
-            <div className="l-panel"><div className="l-device"><div className="l-app">
-              <div className="tb l-mono"><span>Review</span><span>Needs your signature</span></div>
-              <h4>Move your loan</h4><div className="big" style={{ fontSize: 40 }}>Pool A → Pool B</div>
-              <div className="rw"><span>Repay on A</span><span>100.10 USDC</span></div>
-              <div className="rw"><span>Withdraw from A</span><span>3000 XLM</span></div>
-              <div className="rw"><span>Deposit on B</span><span>3000 XLM</span></div>
-              <div className="rw"><span>Minimum health</span><span>≥ 1.10</span></div>
-              <div className="rw"><span>Expires</span><span>about 10 minutes</span></div>
-              <Link className="l-btn l-dark" href="/login" style={{ marginTop: 14, width: "100%", justifyContent: "center" }}>Sign with Freighter</Link>
-            </div></div></div>
-            <div className="l-panel"><div className="l-device"><div className="l-app">
-              <div className="tb l-mono"><span>Receipt</span><span className="l-pill">● Confirmed</span></div>
-              <h4>Debt on Pool B</h4><div className="big">100.10 USDC</div><div className="sub">Health factor 2.00 after</div>
-              <div className="l-meter" style={{ marginTop: 24, background: "#f1eff8" }}><i style={{ width: "40%", background: "#14121c" }} /><i style={{ width: "60%", background: "#8e83e0" }} /></div>
-              <div className="l-legend l-mono" style={{ color: "var(--faint)" }}><span>Debt</span><span>Collateral</span></div>
-              <div className="rw" style={{ marginTop: 14 }}><span>Source debt</span><span>0</span></div>
-              <div className="rw"><span>Router balance</span><span>0</span></div>
-              <div className="rw"><span>Explorer</span><span>one link</span></div>
-            </div></div></div>
+          <div className="l-hwd" id="l-hwd">
+            <div className="wb"><i /><i /><i /><span className="l-mono">switch · Testnet</span></div>
+            <div className="ws">
+              <div className="l-hs s1 on">
+                <div className="ring" id="l-hwRing"><Finger /></div>
+                <h4>Connect your wallet</h4>
+                <div className="btn" id="l-hwBtn">Connect Freighter</div>
+                <div className="chipok l-mono" id="l-hwOk">✓ Wallet connected · Testnet</div>
+              </div>
+              <div className="l-hs s2">
+                <div className="l-mono tp2">Review · needs your signature</div>
+                <h4>Pool A → Pool B</h4>
+                {[["Repay on A", "100.10 USDC"], ["Withdraw from A", "3000 XLM"], ["Deposit on B", "3000 XLM"], ["Minimum health", "≥ 1.10"], ["Expires", "about 10 min"]].map(([a, b]) => <div className="rw2" key={a}><span>{a}</span><b className="l-mono">{b}</b></div>)}
+              </div>
+              <div className="l-hs s3">
+                <div className="l-mono tp2">Receipt</div>
+                <div className="sgn" id="l-hwSgn"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" className="r0" /><circle cx="20" cy="20" r="16" className="r1" id="l-hwSr" pathLength="1" /></svg><span id="l-hwSl">Sign with Freighter</span></div>
+                <div className="rc" id="l-hwRc"><div className="big">100.10<small> USDC</small></div><div className="sub">Debt now on Pool B · health 2.00</div>
+                  <div className="rw2"><span>Source debt</span><b className="l-mono">0</b></div><div className="rw2"><span>Router balance</span><b className="l-mono">0</b></div>
+                  <div className="ex l-mono">View on Explorer ↗</div></div>
+              </div>
+            </div>
           </div>
         </div>
-      </div></section>
+      </section>
 
       <section className="l-sec" id="l-checks"><div className="l-wrap">
         <div style={{ marginBottom: 72 }}><div className="l-eyebrow l-mono">On-chain checks</div><h2 className="l-h2 l-rv">Three rules.<br /><span className="l-soft">Enforced in the contract.</span></h2></div>
