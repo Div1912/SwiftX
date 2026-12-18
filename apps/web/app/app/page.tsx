@@ -1,16 +1,35 @@
 "use client";
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import { poolRates } from "../../../../sdk/discover";
+import { pctText } from "../../../../sdk/rates";
 import { stressedHfOf, DEFAULT_STRESS } from "../../../../sdk/credit";
 import { worst } from "../../../../sdk/guard";
 import type { Position } from "../../../../sdk/positions";
 import type { Risk } from "../../../../sdk/credit";
-import { POOL_A, POOL_B, poolLabel, tokenName, useApp } from "../../lib/app-context";
+import { POOL_A, POOL_B, USDC, XLM, poolLabel, tokenName, useApp } from "../../lib/app-context";
 import { Icon } from "../../lib/icons";
-import { Beads, HfBadge, Odo, Skel, Stat, amt, hfText, hfTier } from "../../lib/ui";
+import { Beads, Odo, Skel, Stat, amt, hfText, hfTier, type Tier } from "../../lib/ui";
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
 
-function PoolCard({ id, pos, risk }: { id: string; pos: Position | null; risk: Risk | null }) {
+const SAFETY: Record<Tier, string> = { none: "No debt", ok: "Safe", warn: "Watch", bad: "At risk" };
+const safetyText = (hf: bigint | null) => (hf === null ? "No debt" : `${SAFETY[hfTier(hf)]} (${hfText(hf)})`);
+
+/** Plain-English health factor: same numbers, borrower-first words. */
+function LoanSafety({ hf }: { hf: bigint | null }) {
+  const tier = hfTier(hf);
+  const pos = hf === null ? 100 : Math.max(2, Math.min(100, Number(((hf - 1_0000000n) * 100n) / 1_0000000n)));
+  return (
+    <div className={`hf ${tier} big`}>
+      <div className="hf-cap">Loan safety</div>
+      <div className="hf-top"><span className="hf-num num">{hfText(hf)}</span><span className="hf-tag">{SAFETY[tier]}</span></div>
+      <Beads on={Math.round((pos / 100) * 24)} cells={24} />
+    </div>
+  );
+}
+
+function PoolCard({ id, pos, risk, apy }: { id: string; pos: Position | null; risk: Risk | null; apy: bigint | null | undefined }) {
   const debt = pos?.lines.filter((l) => l.debt > 0n) ?? [];
   const coll = pos?.lines.filter((l) => l.collateral > 0n) ?? [];
   const empty = pos && debt.length === 0 && coll.length === 0;
@@ -28,17 +47,18 @@ function PoolCard({ id, pos, risk }: { id: string; pos: Position | null; risk: R
         <div className="empty-state">
           <span className="empty-ico"><Icon name="borrow" /></span>
           <b>No open position</b>
-          <p>You have no collateral or debt on {poolLabel(id)}.</p>
+          <p>You have no collateral or debt on {poolLabel(id)}.{apy ? ` Borrowing here costs ${pctText(apy)} APY.` : ""}</p>
           <Link href="/app/borrow" className="btn btn-primary btn-sm">Open a position</Link>
         </div>
       ) : (
         <>
-          <HfBadge hf={hf} big />
+          <LoanSafety hf={hf} />
           <div className="stats two">
             <Stat label="Collateral" value={coll.length ? amt(coll[0].collateral, coll[0].decimals) : "0.00"} unit={coll[0] ? tokenName(coll[0].asset) : ""} />
             <Stat label="Debt" value={debt.length ? amt(debt[0].debt, debt[0].decimals, 4) : "0.00"} unit={debt[0] ? tokenName(debt[0].asset) : ""} />
           </div>
-          <div className="kvrow"><span>Health factor if prices drop {Number(DEFAULT_STRESS.shockBps) / 100}%</span><b className="num">{stressed === null ? "–" : hfText(stressed)}</b></div>
+          <div className="kvrow"><span>If XLM drops {Number(DEFAULT_STRESS.shockBps) / 100}%</span><b className="num">{stressed === null ? "–" : stressed >= 1_0000000n ? `Still safe (${hfText(stressed)})` : "At risk (< 1.0)"}</b></div>
+          <div className="kvrow"><span>Borrow rate on this pool</span><b className="num">{apy === undefined ? <Skel w={70} h={14} /> : apy === null ? "–" : `${pctText(apy)} APY`}</b></div>
           <div className="actions">
             <Link href="/app/repay" className="btn btn-ghost btn-sm">Repay</Link>
             <Link href="/app/borrow" className="btn btn-ghost btn-sm">Add or borrow</Link>
@@ -50,10 +70,25 @@ function PoolCard({ id, pos, risk }: { id: string; pos: Position | null; risk: R
   );
 }
 
-const TIER_TEXT = { none: "No debt on any pool", bad: "Close to liquidation", warn: "Keep an eye on it", ok: "Healthy" } as const;
 
 export default function Overview() {
   const { address, snap, risk, balances, radar, loadErr, load } = useApp();
+  // Borrow rate per pool (undefined = still loading, null = unavailable). Loaded on the side, never blocks the page.
+  const [apy, setApy] = useState<{ a?: bigint | null; b?: bigint | null }>({});
+  useEffect(() => {
+    let live = true;
+    ([[POOL_A, "a"], [POOL_B, "b"]] as const).forEach(([pool, k]) =>
+      poolRates(pool, USDC, XLM).then((r) => live && setApy((s) => ({ ...s, [k]: r.borrowApy }))).catch(() => live && setApy((s) => ({ ...s, [k]: null }))));
+    return () => { live = false; };
+  }, []);
+  const lines = snap ? [snap.a, snap.b].flatMap((p) => p.lines) : [];
+  const borrowed = lines.reduce((s, l) => s + l.debt, 0n);
+  const locked = lines.reduce((s, l) => s + l.collateral, 0n);
+  const lockedPools = snap ? [snap.a, snap.b].filter((p) => p.lines.some((l) => l.collateral > 0n)).length : 0;
+  const unit = lines.find((l) => l.debt > 0n) ? tokenName(lines.find((l) => l.debt > 0n)!.asset) : "USDC";
+  const collUnit = lines.find((l) => l.collateral > 0n) ? tokenName(lines.find((l) => l.collateral > 0n)!.asset) : "XLM";
+  const collDec = lines.find((l) => l.collateral > 0n)?.decimals ?? 7;
+  const debtDec = lines.find((l) => l.debt > 0n)?.decimals ?? 7;
   const alertA = radar && worst(radar.a) === "alert";
   const hfA = risk.a?.health.hf ?? null;
   const hfB = risk.b?.health.hf ?? null;
@@ -76,22 +111,22 @@ export default function Overview() {
 
       <section className="stats3">
         <div className="st">
-          <span>Open positions</span>
-          <b className="num">{open === null ? <Skel w="40%" h={48} r={12} /> : <Odo text={String(open)} />}</b>
+          <span>Total borrowed</span>
+          <b className="num">{snap ? <Odo text={`${amt(borrowed, debtDec)} ${unit}`} /> : <Skel w="60%" h={48} r={12} />}</b>
           <Beads on={open ?? 0} cells={2} />
-          <small>{open === null ? "Reading the network…" : "out of 2 pools"}</small>
+          <small>{snap ? (locked > 0n ? `${amt(locked, collDec, 0)} ${collUnit} locked across ${lockedPools} ${lockedPools === 1 ? "pool" : "pools"}` : "No collateral locked yet") : "Reading the network…"}</small>
         </div>
         <div className="st">
-          <span>Lowest health factor</span>
-          <b className="num">{snap ? <Odo text={lowest === null ? "No debt" : hfText(lowest)} /> : <Skel w="60%" h={48} r={12} />}</b>
+          <span>Loan safety</span>
+          <b className="num">{snap ? <Odo text={safetyText(lowest)} /> : <Skel w="60%" h={48} r={12} />}</b>
           <Beads on={snap ? lowestPos : 0} cells={24} />
-          <small>{snap ? TIER_TEXT[tier] : ""}</small>
+          <small>{snap ? "Above 1.0 keeps your XLM safe. Below 1.0 risks liquidation." : ""}</small>
         </div>
         <div className="st">
-          <span>Wallet balance</span>
-          <b className="num">{balances ? <Odo text={amt(balances.usdc, 7)} /> : <Skel w="70%" h={48} r={12} />}</b>
+          <span>Wallet cash</span>
+          <b className="num">{balances ? <Odo text={`${amt(balances.usdc, 7)} USDC`} /> : <Skel w="70%" h={48} r={12} />}</b>
           <Beads on={balances && balances.usdc > 0n ? 24 : 0} cells={24} />
-          <small>{balances ? `USDC · ${amt(balances.xlm, 7, 0)} XLM for fees and collateral` : ""}</small>
+          <small>{balances ? `Available to pay or repay · ${amt(balances.xlm, 7, 0)} XLM in wallet` : ""}</small>
         </div>
       </section>
 
@@ -127,10 +162,10 @@ export default function Overview() {
         </div>
       )}
 
-      <div className="section-row"><h2>Your positions</h2><span className="muted num" style={{ fontSize: 13 }}>2 pools</span></div>
+      <div className="section-row"><div><h2>Your loans (by lending pool)</h2><p className="muted" style={{ fontSize: 13, margin: "4px 0 0" }}>Each Blend pool acts like a separate lender with its own interest rate and risk rules.</p></div><span className="muted num" style={{ fontSize: 13 }}>2 pools</span></div>
       <div className="grid2">
-        <PoolCard id={POOL_A} pos={snap?.a ?? null} risk={risk.a} />
-        <PoolCard id={POOL_B} pos={snap?.b ?? null} risk={risk.b} />
+        <PoolCard id={POOL_A} pos={snap?.a ?? null} risk={risk.a} apy={apy.a} />
+        <PoolCard id={POOL_B} pos={snap?.b ?? null} risk={risk.b} apy={apy.b} />
       </div>
 
       <div className="grid2">
