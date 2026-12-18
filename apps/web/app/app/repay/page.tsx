@@ -57,6 +57,11 @@ export default function Repay() {
     if (!ready || amount === null) return;
     tx.run(pool, "submit", submitArgs(address, repayRequests(USDC, amount)), "repay", `Repaid ${amt(amount, 7, 4)} USDC on ${poolLabel(pool)}`);
   }
+  function pct(p: bigint) {
+    if (!line || !balances) return;
+    const want = (line.debt * p) / 100n;
+    setEdited(true); setAmountText(trim(want < balances.usdc ? want : balances.usdc));
+  }
   function repayAll() {
     if (!line || !balances) return;
     const want = line.debt + line.debt / 1000n + 1n; // small buffer for interest until the tx lands; Blend refunds any excess
@@ -68,7 +73,7 @@ export default function Repay() {
 
   return (
     <>
-      <PageHead title="Repay" sub="Smart repay suggests how much USDC to repay to reach your target health, never touching cash you want to keep." />
+      <PageHead title="Repay" sub="Pay back part or all of your USDC debt. Pick an amount, check the result on the right, sign once." />
       <div className="app-grid">
         <section className="card">
           <div className="card-head"><h2>Repay debt</h2></div>
@@ -79,29 +84,36 @@ export default function Repay() {
             <div className="empty-box"><p>No USDC debt on {poolLabel(pool)}. Nothing to repay.</p></div>
           ) : (
             <>
-              {stale && <div className="alert alert-warn">Price feed data is missing or outdated, so the suggestion is switched off. You can still repay a manual amount.</div>}
-              <div className="grid2s">
-                <AmountField label="Target health factor" unit="HF" value={targetText} onChange={(v) => { setTargetText(v); setEdited(false); tx.reset(); }} />
-                <AmountField label="Keep this much USDC" unit="USDC" value={protectText} onChange={(v) => { setProtectText(v); setEdited(false); tx.reset(); }} />
+              {stale && <div className="alert alert-warn">Price feed data is missing or outdated, so the recommendation is switched off. You can still repay a manual amount.</div>}
+              <div className="grid2s" style={{ margin: "18px 0 12px" }}>
+                <div className="st" style={{ border: 0, padding: 0 }}><span>You owe on {poolLabel(pool)}</span><b className="num" style={{ fontSize: 34 }}>{amt(line.debt, 7, 2)} <small style={{ fontSize: 16 }}>USDC</small></b></div>
+                <div className="st" style={{ border: 0, padding: 0 }}><span>Cash in your wallet</span><b className="num" style={{ fontSize: 34 }}>{amt(balances.usdc, 7, 2)} <small style={{ fontSize: 16 }}>USDC</small></b></div>
               </div>
-              <AmountField label="Use at most (optional)" unit="USDC" value={limitText} onChange={(v) => { setLimitText(v); setEdited(false); tx.reset(); }} hint="For example the amount you just received." />
-              {quote && (
-                <div className={`suggest ${quote.reachesTarget ? "ok" : "warn"}`}>
-                  <div><b>Suggested repayment: {amt(quote.repay, 7, 4)} USDC</b></div>
-                  <div className="muted" style={{ fontSize: 13 }}>
-                    {quote.needed === 0n ? "You already meet your target, so no repayment is needed."
-                      : quote.cleared ? "This clears your debt."
-                      : quote.reachesTarget ? `Brings health to ${hfText(quote.newHf)}.`
-                      : `Limited by your cash. Reaches ${hfText(quote.newHf)}; ${amt(quote.gap, 7, 4)} USDC more would reach the target.`}
-                  </div>
-                </div>
-              )}
-              <AmountField label="Amount to repay" unit="USDC" value={amountText} onChange={(v) => { setEdited(true); setAmountText(v); tx.reset(); }}
-                max={`${amt(balances.usdc, 7)} USDC in wallet`} onMax={() => { setEdited(true); setAmountText(trim(balances.usdc < line.debt ? balances.usdc : line.debt)); }} disabled={tx.running}
+              <AmountField label="How much do you want to repay?" unit="USDC" value={amountText} onChange={(v) => { setEdited(true); setAmountText(v); tx.reset(); }}
+                max={`${amt(balances.usdc < line.debt ? balances.usdc : line.debt, 7)} USDC (the most you can repay)`} onMax={() => { setEdited(true); setAmountText(trim(balances.usdc < line.debt ? balances.usdc : line.debt)); }} disabled={tx.running}
                 hint={<span className="chips">
-                  {quote && <button type="button" className="chip" onClick={() => { setEdited(false); setAmountText(quote.repay > 0n ? trim(quote.repay) : ""); }}>Use suggestion</button>}
+                  {[25n, 50n, 75n].map((pc) => <button key={String(pc)} type="button" className="chip" onClick={() => pct(pc)}>{String(pc)}%</button>)}
                   <button type="button" className="chip" onClick={repayAll}>Repay all</button>
                 </span>} />
+              {quote && quote.repay > 0n && (
+                <button type="button" className={`suggest ${quote.reachesTarget ? "ok" : "warn"}`} style={{ textAlign: "left", cursor: "pointer", width: "100%" }} onClick={() => { setEdited(false); setAmountText(trim(quote.repay)); }}>
+                  <div><b>Recommended: {amt(quote.repay, 7, 2)} USDC</b> <span className="muted" style={{ fontSize: 13 }}>(tap to use)</span></div>
+                  <div className="muted" style={{ fontSize: 13 }}>
+                    {quote.cleared ? "This clears your debt."
+                      : quote.reachesTarget ? `Brings your loan safety up to ${hfText(quote.newHf)}.`
+                      : `Your cash is not enough to reach the target. It gets you to ${hfText(quote.newHf)}.`}
+                  </div>
+                </button>
+              )}
+              {quote && quote.needed === 0n && <div className="suggest ok"><div><b>Your loan is already safe</b></div><div className="muted" style={{ fontSize: 13 }}>No repayment is needed to stay above {targetText}. You can still repay any amount.</div></div>}
+              <Details title="Smart recommendation settings">
+                <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>The recommendation tells you the smallest repayment that reaches your target safety, without spending cash you want to keep.</p>
+                <div className="grid2s">
+                  <AmountField label="Target loan safety (health factor)" unit="HF" value={targetText} onChange={(v) => { setTargetText(v); setEdited(false); tx.reset(); }} />
+                  <AmountField label="Cash to keep in wallet" unit="USDC" value={protectText} onChange={(v) => { setProtectText(v); setEdited(false); tx.reset(); }} />
+                </div>
+                <AmountField label="Spend at most (optional)" unit="USDC" value={limitText} onChange={(v) => { setLimitText(v); setEdited(false); tx.reset(); }} hint="For example the amount you just received." />
+              </Details>
               {problems.map((p) => <div key={p} className="alert alert-bad">{p}</div>)}
               <button className="btn btn-accent wide" onClick={submit} disabled={!ready}>{tx.running ? "Working…" : "Repay with Freighter"}</button>
               <TxPanel tx={tx} done="Repayment confirmed" />
@@ -111,15 +123,15 @@ export default function Repay() {
 
         <aside className="stack">
           <section className="card">
-            <div className="card-head"><h2>After repayment · {poolLabel(pool)}</h2></div>
-            {!line || !fx ? <div className="empty">{line ? "Enter an amount." : "No debt on this pool."}</div> : (
+            <div className="card-head"><h2>Result after repaying · {poolLabel(pool)}</h2></div>
+            {!line || !fx ? <div className="empty">{line ? "Choose an amount to see what changes." : "No debt on this pool."}</div> : (
               <>
                 <HfBadge hf={fx.newHf} big />
                 <Row k="Debt now" v={`${amt(line.debt, 7, 4)} USDC`} />
                 <Row k="Debt after" v={fx.cleared ? "None" : `${amt(line.debt - fx.repay, 7, 4)} USDC`} strong />
-                <Row k="Health now" v={hfText(hfNow)} />
-                <Row k={`After a ${Number(DEFAULT_STRESS.shockBps) / 100}% price drop`} v={fx.cleared ? "No debt" : hfText(newStressed)} />
-                <Row k="Wallet USDC after" v={balances ? `${amt(balances.usdc - fx.repay, 7, 4)} USDC` : "–"} />
+                <Row k="Loan safety now" v={hfText(hfNow)} />
+                <Row k={`If XLM drops ${Number(DEFAULT_STRESS.shockBps) / 100}%`} v={fx.cleared ? "No debt" : hfText(newStressed)} />
+                <Row k="Cash left in wallet" v={balances ? `${amt(balances.usdc - fx.repay, 7, 4)} USDC` : "–"} />
                 <Details title="Advanced details">
                   <p className="mono">Pool {pool}</p>
                   <p className="muted" style={{ fontSize: 13 }}>A standard Blend Repay from your wallet. No new contract and no approval: you sign one transaction. Repay all adds a 0.1% buffer for interest; Blend refunds anything above what you owe. Estimates use the pool price feed; Blend enforces the final result on chain.</p>

@@ -9,7 +9,7 @@ import type { Position } from "../../../../sdk/positions";
 import type { Risk } from "../../../../sdk/credit";
 import { POOL_A, POOL_B, USDC, XLM, poolLabel, tokenName, useApp } from "../../lib/app-context";
 import { Icon } from "../../lib/icons";
-import { Beads, Odo, Skel, Stat, amt, hfText, hfTier, type Tier } from "../../lib/ui";
+import { Beads, Odo, Skel, Stat, TokenLogo, amt, hfText, hfTier, type Tier } from "../../lib/ui";
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
 
@@ -139,8 +139,8 @@ export default function Overview() {
           <button type="button" className="chip" onClick={copyAddr} title="Copy wallet address" style={{ marginBottom: 14 }}>
             <span className="mono">{address.slice(0, 6)}…{address.slice(-6)}</span> · {copied ? "Copied" : "Copy"}
           </button>
-          {[{ k: "XLM", name: "Stellar Lumens", logo: <XlmLogo />, bal: balances?.xlm, usd: usdOf(balances?.xlm, xlmPx) },
-            { k: "USDC", name: "USD Coin", logo: <UsdcLogo />, bal: balances?.usdc, usd: usdOf(balances?.usdc, usdcPx) }].map((r) => (
+          {[{ k: "XLM", name: "Stellar Lumens", logo: <TokenLogo sym="XLM" fallback={<XlmLogo />} />, bal: balances?.xlm, usd: usdOf(balances?.xlm, xlmPx) },
+            { k: "USDC", name: "USD Coin", logo: <TokenLogo sym="USDC" fallback={<UsdcLogo />} />, bal: balances?.usdc, usd: usdOf(balances?.usdc, usdcPx) }].map((r) => (
             <div key={r.k} className="kvrow" style={{ alignItems: "center", gap: 12 }}>
               <span style={{ display: "flex", alignItems: "center", gap: 12 }}>{r.logo}<span><b style={{ display: "block", fontWeight: 600 }}>{r.name}</b><span className="muted" style={{ fontSize: 13 }}>{r.k}</span></span></span>
               <span style={{ textAlign: "right" }}><b className="num" style={{ display: "block" }}>{r.bal === undefined ? <Skel w={90} h={16} /> : amt(r.bal, 7, 2)}</b><span className="muted num" style={{ fontSize: 13 }}>{r.bal === undefined ? "" : r.usd === null ? "price loading…" : `$${usdText(r.usd)}`}</span></span>

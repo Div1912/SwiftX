@@ -1,6 +1,6 @@
 "use client";
 // Small shared UI pieces for the /app screens. No UI library.
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { xdr } from "@stellar/stellar-sdk";
 import { fmt } from "../../../sdk/positions";
 import { executeCall, executeOp, type Receipt, type Status } from "../../../sdk/tx";
@@ -27,7 +27,7 @@ export function HfBadge({ hf, big }: { hf: bigint | null; big?: boolean }) {
   return (
     <div className={`hf ${tier} ${big ? "big" : ""}`}>
       <div className="hf-cap">Health factor</div>
-      <div className="hf-top"><span className="hf-num num">{hfText(hf)}</span><span className="hf-tag">{TIER_LABEL[tier]}</span></div>
+      <div className="hf-top"><span className="hf-num num"><CountUp value={hf} /></span><span className="hf-tag">{TIER_LABEL[tier]}</span></div>
       <Beads on={on} cells={24} />
     </div>
   );
@@ -172,4 +172,33 @@ export function Stepper({ steps, tab, onTab, done }: { steps: string[]; tab: num
       ))}
     </ol>
   );
+}
+
+
+/** Health factor counts up to its value (about 0.7 s); under reduced motion it just shows the value. */
+export function CountUp({ value }: { value: bigint | null }) {
+  const [shown, setShown] = useState<number | null>(null);
+  useEffect(() => {
+    if (value === null) { setShown(null); return; }
+    const to = Number(value) / 1e7;
+    if (typeof window === "undefined" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setShown(to); return; }
+    let raf = 0; const t0 = performance.now(), from = Math.min(1, to);
+    const tick = (now: number) => { const k = Math.min(1, (now - t0) / 700); setShown(from + (to - from) * (1 - Math.pow(1 - k, 3))); if (k < 1) raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <>{value === null ? hfText(null) : shown === null ? hfText(value) : shown.toFixed(2)}</>;
+}
+
+/** Real token logos from CoinGecko (through our server route, so the API key stays on the server).
+ *  Until they load, or if they fail, the `fallback` mark is shown. */
+let logoCache: Promise<Record<string, string>> | null = null;
+const loadLogos = () => (logoCache ??= fetch("/api/coin-logos").then((r): Promise<Record<string, string>> => (r.ok ? r.json() : Promise.resolve({}))).catch(() => ({} as Record<string, string>)));
+export function TokenLogo({ sym, fallback }: { sym: "XLM" | "USDC"; fallback: ReactNode }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [bad, setBad] = useState(false);
+  useEffect(() => { let live = true; loadLogos().then((m) => live && setUrl(m[sym] ?? null)); return () => { live = false; }; }, [sym]);
+  if (!url || bad) return <>{fallback}</>;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img className="tok-logo" src={url} alt={sym} onError={() => setBad(true)} />;
 }
