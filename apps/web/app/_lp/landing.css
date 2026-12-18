@@ -365,3 +365,8 @@ html.lp-on body { color: #14121c; }
 .l-strip-t, .l-strip .l-st4 span.on { color: var(--ink); }
 .l-vh { top: 9.6%; } .l-cap { top: 10.4%; } .l-stage { top: 31.6%; bottom: 25%; }
 @media (max-width: 900px) { .l-vh { top: 8.5%; } .l-cap { top: 21.5%; } .l-stage { top: 35.5%; bottom: 22%; } }
+
+/* pinned hero: extra scroll while the panel colour changes */
+.l-hero { height: 250vh; }
+.l-hero-card { position: sticky; top: 16px; }
+.l-hero-copy, .l-hint { z-index: 6; }

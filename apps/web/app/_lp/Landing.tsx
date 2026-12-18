@@ -150,6 +150,15 @@ export default function Landing() {
       q(".l-panel").forEach((pn, i) => ScrollTrigger.create({ trigger: pn, start: "top 55%", end: "bottom 55%", onToggle: (s) => s.isActive && q(".l-step").forEach((x, j) => x.classList.toggle("on", i === j)) }));
       if (!reduced) q(".l-device").forEach((d) => gsap.fromTo(d, { rotateX: 10, y: 60, scale: 0.94 }, { rotateX: 0, y: 0, scale: 1, ease: "none", scrollTrigger: { trigger: d, start: "top bottom", end: "center center", scrub: true } }));
 
+      // ----- hero: the panel colour drifts lilac -> lemon -> peach -> sage -> rose as you scroll through the pinned hero -----
+      if (!reduced) {
+        const hl = q<HTMLElement>(".l-hero .l-lyr");
+        const ht = gsap.timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: ".l-hero", start: "top top", end: "bottom bottom", scrub: 0.6 } });
+        ht.to({}, { duration: 0.3 });
+        hl.forEach((l, i) => { ht.to(l, { opacity: 1, duration: 0.7 }, 0.3 + i * 1); if (i > 0) ht.to(hl[i - 1], { opacity: 0, duration: 0.7 }, 0.3 + i * 1); });
+        ht.to({}, { duration: 0.3 });
+      }
+
       // ----- one transaction, four steps, scrubbed by scroll -----
       if (!reduced) {
         const S = { aDebt: 100.1006, aColl: 3000, bDebt: 0, bColl: 0, borrow: 0, repay: 0, out: 0, inn: 0 };
@@ -246,6 +255,7 @@ export default function Landing() {
 
       <section className="l-hero">
         <div className="l-hero-card l-grain" id="l-hero">
+          {[0, 1, 2, 3].map((i) => <div key={i} className={`l-lyr s${i}`} />)}
           <div className="l-hero-copy">
             <div className="l-badge l-mono"><b />Blend V2 on Stellar · live on Testnet</div>
             <h1 className="l-h1 l-rv">Switch pools.<br /><span className="l-soft">In one transaction.</span></h1>
