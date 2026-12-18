@@ -184,7 +184,7 @@
   /* ----- layout helpers ----- */
   .wrap { @apply mx-auto w-full max-w-[1120px] px-6; }
   .grid2 { @apply grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start gap-5 max-[1000px]:grid-cols-[minmax(0,1fr)]; }
-  .grid2s { @apply grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 max-[760px]:grid-cols-[minmax(0,1fr)]; }
+  .grid2s { @apply items-start grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 max-[760px]:grid-cols-[minmax(0,1fr)]; }
   .grid3b { @apply grid grid-cols-3 items-start gap-5 max-[1000px]:grid-cols-[minmax(0,1fr)]; }
   .app-grid { @apply grid grid-cols-[minmax(0,1fr)_390px] items-start gap-5 max-[1000px]:grid-cols-[minmax(0,1fr)]; }
   .stack { @apply grid gap-4; }
@@ -327,3 +327,32 @@
 @media (prefers-reduced-motion: reduce) {
   .card, .page-head, .auth-card, .hello, .stats3, .qrow, .banner, .odo > span, .dot.ok { animation: none; }
 }
+
+/* ----- credit line card (same look as the landing page card) ----- */
+.cc3d { perspective: 1400px; max-width: 460px; width: 100%; }
+.cc { --rx: 5deg; --ry: -8deg; --sx: 30%; position: relative; aspect-ratio: 1.586; padding: 26px 28px; border-radius: 26px; color: #fff; display: flex; flex-direction: column; overflow: hidden; transform: rotateX(var(--rx)) rotateY(var(--ry)); transition: transform 0.25s ease-out, filter 0.5s; background: linear-gradient(135deg, #1f1a52 0%, #4a3fc0 34%, #7f72ee 52%, #3b3293 78%, #1b1748 100%); box-shadow: 0 40px 70px rgb(35 28 110 / 0.35), 0 10px 22px rgb(35 28 110 / 0.25), inset 0 0 0 1.5px rgb(255 255 255 / 0.28), inset 0 2px 1px rgb(255 255 255 / 0.35); }
+.cc::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-radial-gradient(circle at 20% 130%, rgb(255 255 255 / 0.07) 0 1px, transparent 1px 7px), repeating-radial-gradient(circle at 90% -30%, rgb(255 255 255 / 0.06) 0 1px, transparent 1px 9px); }
+.cc-sheen { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(112deg, transparent 32%, rgb(255 255 255 / 0.3) 46%, rgb(255 255 255 / 0.05) 54%, transparent 66%); background-size: 260% 100%; background-position: var(--sx) 0; transition: background-position 0.25s ease-out; }
+.cc-top { position: relative; display: flex; justify-content: space-between; align-items: center; }
+.cc-brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; letter-spacing: 0.14em; font-size: 14px; text-shadow: 0 1px 0 rgb(0 0 0 / 0.35); }
+.cc-pill { padding: 4px 11px; border-radius: 999px; background: rgb(255 255 255 / 0.2); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.cc-mid { position: relative; display: flex; align-items: center; justify-content: space-between; margin-top: 18px; }
+.cc-sp { position: relative; margin-top: auto; }
+.cc-sp span { display: block; font-size: 11px; opacity: 0.7; letter-spacing: 0.04em; }
+.cc-sp b { font-size: clamp(36px, 4.4vw, 52px); font-weight: 500; letter-spacing: -0.045em; line-height: 1.05; text-shadow: 0 1px 0 rgb(255 255 255 / 0.3), 0 -1px 0 rgb(0 0 0 / 0.4), 0 4px 10px rgb(0 0 0 / 0.25); }
+.cc-sp small { font-size: 15px; margin-left: 6px; opacity: 0.75; letter-spacing: 0; font-weight: 400; }
+.cc-bar { position: relative; height: 5px; margin: 10px 0 12px; border-radius: 999px; background: rgb(255 255 255 / 0.22); overflow: hidden; }
+.cc-bar i { display: block; height: 100%; border-radius: 999px; background: #fff; transition: width 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.cc-ft { position: relative; display: flex; justify-content: space-between; align-items: flex-end; font-family: var(--font-mono), ui-monospace, monospace; font-size: 10.5px; line-height: 1.5; letter-spacing: 0.1em; opacity: 0.85; }
+.cc-ft span:last-child { text-align: right; }
+.cc.revoked, .cc.expired { filter: grayscale(1) brightness(0.92); }
+.cc.draft { background: linear-gradient(135deg, #2c2670 0%, #6a5ce0 40%, #9a8ff8 60%, #4b3fc0 100%); }
+.cards-col { display: grid; justify-items: center; gap: 14px; }
+.line-item { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 22px; align-items: center; padding: 22px; border-radius: 26px; background: #f5f4f8; animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.line-item .cc3d { max-width: 380px; }
+.line-meta { display: grid; gap: 4px; align-content: center; }
+.line-meta .kvrow:first-child { border-top: 0; }
+@media (max-width: 900px) { .line-item { grid-template-columns: minmax(0, 1fr); justify-items: center; } .line-meta { width: 100%; } .cc { --rx: 0deg; --ry: 0deg; padding: 20px; } }
+.gate { display: grid; justify-items: start; gap: 12px; padding: 34px; border-radius: 26px; background: #f5f4f8; }
+.gate h2 { margin: 0; font-size: 22px; font-weight: 500; letter-spacing: -0.03em; } .gate p { margin: 0; max-width: 480px; color: #6e6b7e; }
+.lock-ico { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #fff; color: #6a5ce0; }
