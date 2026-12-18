@@ -18,6 +18,12 @@ const PROOFS: [string, string, string][] = [
   ["A migration that failed a check and rolled back on chain", "e095bd5a54d4e6a255ebae6e2ce6d47178fb3c1c02b7364a0059a89557a43e4a", "Error #7 · nothing changed"],
 ];
 
+const V3: [string, string, string, boolean][] = [
+  ["Line granted · 50 USDC limit", "0ac64669255800dd2b6a98d7bc1f9d80c6788496096c2421144ac6db3525a9bb", "", false],
+  ["Delegate spent 20 USDC, one signature", "a2063adddc634cad64b3a6dfce499bdd509bf9869aa7be82b0aa9ead74638560", "", false],
+  ["Over the limit, rejected · LimitExceeded #4", "cbb136af5814bb9230311bbff975f80ae014443e75abf53c4de895797c52f27e", "", true],
+  ["After revoke, rejected · LineRevoked #2", "731ea1ded8a7de1cb6f5afd43dd0a971aa81aa2a896130bb56fdb50f7ada1fe1", "", true],
+];
 const Arrow = () => (<svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M4 9h10M10 5l4 4-4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>);
 const Mark = () => (<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#14121C" /><path d="M6 9.2h9.2M13 6.6l2.8 2.6-2.8 2.6M18 14.8H8.8M11 12.2l-2.8 2.6 2.8 2.6" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" fill="none" /></svg>);
 const Finger = () => (<svg viewBox="0 0 24 24" fill="none" stroke="#6A5CE0" strokeWidth="1.3" strokeLinecap="round"><path d="M12 4a7 7 0 0 0-7 7v2" /><path d="M19 11a7 7 0 0 0-3-5.7" /><path d="M8.5 20c.8-1.8 1.5-4 1.5-7a2 2 0 1 1 4 0c0 1.5-.1 2.9-.4 4.2" /><path d="M12 13c0 3-.7 5.6-1.8 7.7M16.5 13.5c0 2-.3 4-.9 5.8M5 15c.2 1.2 0 2.4-.5 3.5" /></svg>);
@@ -187,6 +193,31 @@ export default function Landing() {
         };
         if (reduced) { one<HTMLElement>(".l-pre").style.height = "auto"; one<HTMLElement>(".l-pre-card").style.position = "relative"; render(1); }
         else { render(0); ScrollTrigger.create({ trigger: ".l-pre", start: "top top", end: "bottom bottom", onUpdate: (s) => render(s.progress) }); }
+      }
+
+      // ----- shared credit: grant, spend, hit the limit, revoke, driven by scroll -----
+      {
+        const lg = q<HTMLElement>(".l-v3 .l-lyr"), card = one<HTMLElement>("#l-vc"), tok = one<HTMLElement>("#l-vtok"), ban = one<HTMLElement>("#l-vban");
+        const logs = q("#l-vlog .r"), stp = q(".l-v3-steps li");
+        const w2 = (x: number, a: number, b: number) => Math.min(1, Math.max(0, (x - a) / (b - a)));
+        const render = (p: number) => {
+          const sg = w2(p, 0.27, 0.44), used = 20 * sg * sg * (3 - 2 * sg);
+          one("#l-vsp").textContent = (50 - used).toFixed(2); one("#l-vused").textContent = used.toFixed(2) + " used";
+          one<HTMLElement>("#l-vbar").style.width = (used / 50) * 100 + "%"; one("#l-vm").textContent = "+" + used.toFixed(2) + " USDC";
+          const tp = w2(p, 0.27, 0.42); tok.style.opacity = tp > 0 && tp < 1 ? "1" : "0"; tok.style.left = 52 + tp * 40 + "%"; tok.style.top = 38 - tp * 40 + Math.sin(tp * Math.PI) * -10 + "%";
+          const cin = w2(p, 0, 0.1), rej = p > 0.52 && p < 0.7, shake = rej ? Math.sin(p * 260) * 9 * (1 - w2(p, 0.54, 0.68)) : 0, rev = p > 0.8;
+          card.style.opacity = String(cin); card.style.transform = `translateX(${shake}px) translateY(${(1 - cin) * 40}px) rotate(${-3 + cin * 3 - (rej ? shake * 0.15 : 0)}deg)`;
+          card.classList.toggle("rev", rev); card.classList.toggle("bad", rej);
+          one("#l-vpill").textContent = rev ? "Revoked" : rej ? "Rejected" : "Active";
+          ban.className = "l-vban l-mono" + (rej || rev ? " bad on" : p > 0.42 && p < 0.52 ? " ok on" : "");
+          ban.textContent = rev ? "Rejected · LineRevoked (#2)" : rej ? "Rejected · 40 USDC is more than the 30 left · LimitExceeded (#4)" : p > 0.42 && p < 0.52 ? "Paid · 20 USDC, one signature" : "";
+          [0.07, 0.45, 0.6, 0.87].forEach((s, i) => logs[i].classList.toggle("on", p > s));
+          const idx = p < 0.25 ? 0 : p < 0.5 ? 1 : p < 0.75 ? 2 : 3; stp.forEach((x, i) => x.classList.toggle("on", i === idx));
+          const a = w2(p, 0.18, 0.3), b = w2(p, 0.43, 0.55), c = w2(p, 0.68, 0.8);
+          lg[0].style.opacity = String(1 - a); lg[1].style.opacity = String(a - b); lg[2].style.opacity = String(b - c); lg[3].style.opacity = String(c);
+        };
+        if (reduced) { one<HTMLElement>(".l-v3").style.height = "auto"; one<HTMLElement>(".l-v3-card").style.position = "relative"; render(0.5); }
+        else { render(0); ScrollTrigger.create({ trigger: ".l-v3", start: "top top", end: "bottom bottom", onUpdate: (s) => render(s.progress) }); }
       }
 
       // ----- one transaction, four steps, scrubbed by scroll -----
@@ -464,6 +495,37 @@ export default function Landing() {
           </div>
         </div>
       </div></section>
+
+      <section className="l-v3" id="l-shared">
+        <div className="l-v3-card l-grain">
+          <div className="l-lyr e2" /><div className="l-lyr s0" /><div className="l-lyr s1" /><div className="l-lyr s3" />
+          <div className="l-v3-copy">
+            <div className="l-eyebrow l-mono">Shared credit · V3</div>
+            <h2 className="l-h2 l-rv">Share your credit.<br /><span className="l-soft">Keep the limit.</span></h2>
+            <p>Lock collateral in a vault once, then hand someone a capped, expiring credit line. They can spend up to the limit with one signature, with no collateral, no USDC and not even a trustline of their own. You can revoke it any time.</p>
+            <ol className="l-v3-steps"><li className="on"><b>1</b>Grant a line</li><li><b>2</b>Delegate spends</li><li><b>3</b>The limit holds</li><li><b>4</b>Revoke any time</li></ol>
+          </div>
+          <div className="l-v3-stage">
+            <div className="l-vc" id="l-vc">
+              <div className="tp"><span className="l-mono">SWITCH · credit line</span><span className="l-vpill l-mono" id="l-vpill">Active</span></div>
+              <div className="chip" aria-hidden="true" />
+              <div className="who l-mono">Delegate GD7N…3SYJ</div>
+              <div className="sp"><span className="l-mono">Spendable</span><b><i id="l-vsp">50.00</i><small>USDC</small></b></div>
+              <div className="bar"><i id="l-vbar" /></div>
+              <div className="lim l-mono"><span id="l-vused">0.00 used</span><span>limit 50.00 · expires in 24 h</span></div>
+              <div className="lock" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="9" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg></div>
+            </div>
+            <i className="l-vtok" id="l-vtok" />
+            <div className="l-merch"><span className="l-mono">Merchant</span><b id="l-vm">+0.00 USDC</b></div>
+            <div className="l-vban l-mono" id="l-vban" />
+            <div className="l-vlog" id="l-vlog">
+              {V3.map(([what, hash, , bad]) => (
+                <a className={bad ? "r bad" : "r"} key={hash} href={EXPLORER + hash} target="_blank" rel="noreferrer"><i />{what}<span>{hash.slice(0, 8)}… ↗</span></a>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
 
       <section className="l-sec" id="l-more" style={{ paddingTop: 40 }}><div className="l-wrap">
         <div style={{ marginBottom: 56 }}><div className="l-eyebrow l-mono">Beyond the switch</div><h2 className="l-h2 l-rv">One position.<br /><span className="l-soft">Four ways to use it.</span></h2></div>
