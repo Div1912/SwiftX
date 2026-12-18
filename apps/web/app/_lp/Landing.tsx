@@ -117,40 +117,63 @@ export default function Landing() {
 
       // ----- one transaction, four steps, scrubbed by scroll -----
       if (!reduced) {
-        const poolText = { aDebt: 100.1006, aColl: 3000, bDebt: 0, bColl: 0 };
+        const S = { aDebt: 100.1006, aColl: 3000, bDebt: 0, bColl: 0, borrow: 0, repay: 0, out: 0, inn: 0 };
+        const stage = one<HTMLElement>(".l-stage"), svgEl = one<SVGSVGElement>(".l-wires");
+        const wires = { borrow: one<SVGPathElement>("#l-w-borrow"), repay: one<SVGPathElement>("#l-w-repay"), out: one<SVGPathElement>("#l-w-out"), inn: one<SVGPathElement>("#l-w-in") };
+        const toks = { borrow: q<HTMLElement>(".t-borrow"), repay: q<HTMLElement>(".t-repay"), out: q<HTMLElement>(".t-out"), inn: q<HTMLElement>(".t-in") };
+        const place = (k: keyof typeof wires) => {
+          const w = wires[k], len = w.getTotalLength(), p = S[k];
+          w.style.strokeDashoffset = String(1 - Math.min(1, p * 1.25));
+          toks[k].forEach((tk, i) => {
+            const u = p - i * 0.07, on = u > 0 && u < 1;
+            if (!on) { tk.style.opacity = "0"; return; }
+            const pt = w.getPointAtLength(u * len), fade = Math.min(1, u * 8, (1 - u) * 8);
+            tk.style.left = pt.x / 10 + "%"; tk.style.top = pt.y / 4 + "%"; tk.style.opacity = String(fade * (1 - i * 0.12)); tk.style.transform = `scale(${1 - i * 0.11})`;
+          });
+        };
+        void svgEl; void stage;
+        const f = (n: number, p = 2) => n.toLocaleString("en-US", { minimumFractionDigits: p, maximumFractionDigits: p });
+        const pop = (id: string, v: number) => { const n = one<HTMLElement>(id); n.style.color = v > 0 && v < 1 ? "#6a5ce0" : ""; };
         const paint = () => {
-          const f = (n: number, p = 2) => n.toLocaleString("en-US", { minimumFractionDigits: p, maximumFractionDigits: p });
-          one("#l-aDebt").textContent = f(poolText.aDebt); one("#l-aColl").textContent = f(poolText.aColl, 0);
-          one("#l-bDebt").textContent = f(poolText.bDebt); one("#l-bColl").textContent = f(poolText.bColl, 0);
-          one<HTMLElement>("#l-aDebtM").style.transform = `scaleX(${poolText.aDebt / 100.1006})`; one<HTMLElement>("#l-aCollM").style.transform = `scaleX(${poolText.aColl / 3000})`;
-          one<HTMLElement>("#l-bDebtM").style.transform = `scaleX(${poolText.bDebt / 100.1006})`; one<HTMLElement>("#l-bCollM").style.transform = `scaleX(${poolText.bColl / 3000})`;
+          one("#l-aDebt").textContent = f(S.aDebt); one("#l-aColl").textContent = f(S.aColl, 0);
+          one("#l-bDebt").textContent = f(S.bDebt); one("#l-bColl").textContent = f(S.bColl, 0);
+          one<HTMLElement>("#l-aDebtM").style.transform = `scaleX(${S.aDebt / 100.1006})`; one<HTMLElement>("#l-aCollM").style.transform = `scaleX(${S.aColl / 3000})`;
+          one<HTMLElement>("#l-bDebtM").style.transform = `scaleX(${S.bDebt / 100.1006})`; one<HTMLElement>("#l-bCollM").style.transform = `scaleX(${S.bColl / 3000})`;
+          pop("#l-aDebt", S.aDebt / 100.1006); pop("#l-aColl", S.aColl / 3000); pop("#l-bDebt", S.bDebt / 100.1006); pop("#l-bColl", S.bColl / 3000);
+          (Object.keys(wires) as (keyof typeof wires)[]).forEach(place);
         };
         paint();
-        const caps = q(".l-cap");
+        const caps = q(".l-cap"), gate = one("#l-gate"), A = one("#l-poolA"), B = one("#l-poolB"), brk = one("#l-bracket"), st = q("#l-st4 span");
         gsap.set(caps[0], { autoAlpha: 1 });
-        const tl = gsap.timeline({ defaults: { ease: "none" }, onUpdate: paint, scrollTrigger: { trigger: "#l-mig", start: "top top", end: "bottom bottom", scrub: 0.6 } });
+        const hot = (a: boolean, b: boolean, busy: boolean) => { A.classList.toggle("hot", a); B.classList.toggle("hot", b); gate.classList.toggle("busy", busy); };
+        const tl = gsap.timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: "#l-mig", start: "top top", end: "bottom bottom", scrub: 0.6 } });
         caps.forEach((c, i) => {
-          if (i > 0) tl.fromTo(c, { autoAlpha: 0, y: 24 }, { autoAlpha: 1, y: 0, duration: 0.22 }, i + 0.04);
-          if (i < caps.length - 1) tl.to(c, { autoAlpha: 0, y: -24, duration: 0.2 }, i + 0.78);
+          if (i > 0) tl.fromTo(c, { autoAlpha: 0, y: 28, filter: "blur(8px)" }, { autoAlpha: 1, y: 0, filter: "blur(0px)", duration: 0.22 }, i + 0.04);
+          if (i < caps.length - 1) tl.to(c, { autoAlpha: 0, y: -28, filter: "blur(8px)", duration: 0.2 }, i + 0.78);
         });
-        const label = one("#l-migLabel");
-        const flow = (sel: string, from: string, to: string, at: number) => {
-          tl.fromTo(sel, { left: from, top: "50%", opacity: 0 }, { left: to, opacity: 1, duration: 0.55, stagger: 0.07 }, at);
-          tl.to(sel, { opacity: 0, duration: 0.08, stagger: 0.07 }, at + 0.6);
-        };
-        flow(".l-tok.u1", "84%", "50%", 0.1); label.textContent = "Borrow";
-        flow(".l-tok.u2", "50%", "16%", 1.1);
-        tl.to(poolText, { aDebt: 0, duration: 0.8 }, 1.15);
-        flow(".l-tok.x1", "16%", "50%", 2.05); flow(".l-tok.x2", "50%", "84%", 2.4);
-        tl.to(poolText, { aColl: 0, duration: 0.8 }, 2.1);
-        tl.to(poolText, { bColl: 3000, duration: 0.8 }, 2.5);
-        tl.to(poolText, { bDebt: 100.1006, duration: 0.5 }, 2.7);
-        tl.call(() => one("#l-gate").classList.remove("ok"), undefined, 2.9).call(() => one("#l-gate").classList.add("ok"), undefined, 3.2);
-        tl.fromTo(".l-checks span", { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.2, stagger: 0.12 }, 3.15);
-        tl.fromTo("#l-flash", { opacity: 0 }, { opacity: 0.85, duration: 0.18 }, 3.85).to("#l-flash", { opacity: 0, duration: 0.3 }, 4.05);
-        tl.to({}, { duration: 0.2 }, 4.35);
-        const labels = [[0, "Borrow"], [1, "Repay"], [2, "Move"], [3.1, "Verify"]] as const;
-        tl.eventCallback("onUpdate", () => { paint(); const t = tl.time(); label.textContent = [...labels].reverse().find(([s]) => t >= s)![1]; });
+        tl.fromTo(brk, { scaleX: 0, opacity: 0 }, { scaleX: 1, opacity: 1, duration: 0.3 }, 0.02);
+        tl.to(S, { borrow: 1, duration: 0.85 }, 0.1);
+        tl.to(S, { repay: 1, duration: 0.85 }, 1.1);
+        tl.to(S, { aDebt: 0, duration: 0.7 }, 1.35);
+        tl.to(S, { out: 1, duration: 0.8 }, 2.05);
+        tl.to(S, { aColl: 0, duration: 0.7 }, 2.2);
+        tl.to(S, { inn: 1, duration: 0.8 }, 2.4);
+        tl.to(S, { bColl: 3000, duration: 0.7 }, 2.7);
+        tl.to(S, { bDebt: 100.1006, duration: 0.45 }, 3.0);
+        tl.to(".l-wires .w.hot", { opacity: 0, duration: 0.3 }, 3.5);
+        tl.fromTo(".l-checks span", { opacity: 0, y: 10, scale: 0.9 }, { opacity: 1, y: 0, scale: 1, duration: 0.2, stagger: 0.12 }, 3.15);
+        tl.fromTo("#l-flash", { opacity: 0 }, { opacity: 0.8, duration: 0.18 }, 3.85).to("#l-flash", { opacity: 0, duration: 0.3 }, 4.05);
+        tl.to({}, { duration: 0.3 }, 4.35);
+        const total = 4.65;
+        const phases: [number, boolean, boolean, boolean][] = [[0, false, true, true], [1, true, false, true], [2, true, true, true], [3, false, true, false]];
+        tl.eventCallback("onUpdate", () => {
+          paint();
+          const t = tl.time(), idx = t >= 3 ? 3 : t >= 2 ? 2 : t >= 1 ? 1 : 0, ph = phases[idx];
+          hot(ph[1], ph[2], ph[3] && t < 3.3);
+          st.forEach((s, i) => s.classList.toggle("on", i === idx)); one<HTMLElement>("#l-st4Bar").style.transform = `scaleX(${Math.min(1, t / (total - 0.9))})`;
+          const sealed = t > 3.8; gate.classList.toggle("ok", t > 3.2); brk.classList.toggle("sealed", sealed);
+          one("#l-brLabel").textContent = sealed ? "Sealed · all checks passed" : "One transaction";
+        });
       } else {
         one<HTMLElement>("#l-mig").style.display = "none"; // the scroll-scrubbed sequence is motion only: How it works says the same in text
       }
@@ -214,26 +237,31 @@ export default function Landing() {
       <section className="l-mig" id="l-mig">
         <div id="l-migrate" style={{ position: "absolute", top: 0 }} />
         <div className="l-mig-card l-grain">
-          <div className="l-cap"><div className="l-eyebrow l-mono">Step 1</div><h2 className="l-h2">Borrow from<br /><span className="l-soft">the destination.</span></h2><p>Pool B lends exactly the USDC you owe on Pool A, as a flash loan. You never need that cash in your wallet.</p></div>
-          <div className="l-cap"><div className="l-eyebrow l-mono">Step 2</div><h2 className="l-h2">Repay Pool A,<br /><span className="l-soft">in full.</span></h2><p>The flash-loaned USDC clears your debt on Pool A in the same transaction, and Blend releases your collateral.</p></div>
-          <div className="l-cap"><div className="l-eyebrow l-mono">Step 3</div><h2 className="l-h2">Move the<br /><span className="l-soft">collateral.</span></h2><p>Your XLM leaves Pool A and lands on Pool B, where the new debt is booked against it.</p></div>
-          <div className="l-cap"><div className="l-eyebrow l-mono">Step 4</div><h2 className="l-h2">Checked.<br /><span className="l-soft">Or undone.</span></h2><p>The source debt must be zero and the router must hold nothing. If a single check fails, the whole transaction reverts.</p></div>
+          <div className="l-cap"><div className="l-bignum" aria-hidden="true">1</div><div className="l-eyebrow l-mono">Step 1</div><h2 className="l-h2">Borrow from<br /><span className="l-soft">the destination.</span></h2><p>Pool B lends exactly the USDC you owe on Pool A, as a flash loan. You never need that cash in your wallet.</p></div>
+          <div className="l-cap"><div className="l-bignum" aria-hidden="true">2</div><div className="l-eyebrow l-mono">Step 2</div><h2 className="l-h2">Repay Pool A,<br /><span className="l-soft">in full.</span></h2><p>The flash-loaned USDC clears your debt on Pool A in the same transaction, and Blend releases your collateral.</p></div>
+          <div className="l-cap"><div className="l-bignum" aria-hidden="true">3</div><div className="l-eyebrow l-mono">Step 3</div><h2 className="l-h2">Move the<br /><span className="l-soft">collateral.</span></h2><p>Your XLM leaves Pool A and lands on Pool B, where the new debt is booked against it.</p></div>
+          <div className="l-cap"><div className="l-bignum" aria-hidden="true">4</div><div className="l-eyebrow l-mono">Step 4</div><h2 className="l-h2">Checked.<br /><span className="l-soft">Or undone.</span></h2><p>The source debt must be zero and the router must hold nothing. If a single check fails, the whole transaction reverts.</p></div>
           <div className="l-stage">
-            <div className="l-pool a"><h4>Pool A <span className="l-mono">source</span></h4>
+            <div className="l-bracket" id="l-bracket"><i /><span className="l-mono" id="l-brLabel">One transaction</span></div>
+            <svg className="l-wires" viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true">
+              <path className="w" d="M730 150 C 650 40, 585 70, 536 172" /><path className="w hot" id="l-w-borrow" d="M730 150 C 650 40, 585 70, 536 172" pathLength="1" />
+              <path className="w" d="M464 172 C 415 70, 345 40, 270 150" /><path className="w hot" id="l-w-repay" d="M464 172 C 415 70, 345 40, 270 150" pathLength="1" />
+              <path className="w" d="M270 262 C 345 365, 415 340, 466 228" /><path className="w hot" id="l-w-out" d="M270 262 C 345 365, 415 340, 466 228" pathLength="1" />
+              <path className="w" d="M534 228 C 585 340, 655 365, 730 262" /><path className="w hot" id="l-w-in" d="M534 228 C 585 340, 655 365, 730 262" pathLength="1" />
+            </svg>
+            <div className="l-pool a" id="l-poolA"><h4>Pool A <span className="l-mono">source</span></h4>
               <div className="l-mono" style={{ marginTop: 14, color: "var(--faint)" }}>Debt</div><div className="v"><span id="l-aDebt">100.10</span><small>USDC</small></div><div className="m"><i id="l-aDebtM" style={{ width: "100%", background: "#14121c" }} /></div>
               <div className="l-mono" style={{ color: "var(--faint)" }}>Collateral</div><div className="v"><span id="l-aColl">3,000</span><small>XLM</small></div><div className="m"><i id="l-aCollM" style={{ width: "100%", background: "#8e83e0" }} /></div></div>
-            <div className="l-gate" id="l-gate">SWITCH<br />ROUTER</div>
-            <div className="l-pool b"><h4>Pool B <span className="l-mono">destination</span></h4>
+            <div className="l-gate" id="l-gate"><i className="spin" /><span>SWITCH<br />ROUTER</span></div>
+            <div className="l-pool b" id="l-poolB"><h4>Pool B <span className="l-mono">destination</span></h4>
               <div className="l-mono" style={{ marginTop: 14, color: "var(--faint)" }}>Debt</div><div className="v"><span id="l-bDebt">0.00</span><small>USDC</small></div><div className="m"><i id="l-bDebtM" style={{ width: "100%", background: "#14121c", transform: "scaleX(0)" }} /></div>
               <div className="l-mono" style={{ color: "var(--faint)" }}>Collateral</div><div className="v"><span id="l-bColl">0</span><small>XLM</small></div><div className="m"><i id="l-bCollM" style={{ width: "100%", background: "#8e83e0", transform: "scaleX(0)" }} /></div></div>
-            {[1, 2, 3, 4, 5].map((n) => <span key={"u1" + n} className="l-tok u u1" />)}
-            {[1, 2, 3, 4, 5].map((n) => <span key={"u2" + n} className="l-tok u u2" />)}
-            {[1, 2, 3, 4, 5].map((n) => <span key={"x1" + n} className="l-tok x x1" />)}
-            {[1, 2, 3, 4, 5].map((n) => <span key={"x2" + n} className="l-tok x x2" />)}
+            {["borrow", "repay"].flatMap((f) => [0, 1, 2, 3, 4, 5].map((n) => <span key={f + n} className={`l-tok u t-${f}`} />))}
+            {["out", "in"].flatMap((f) => [0, 1, 2, 3, 4, 5].map((n) => <span key={f + n} className={`l-tok x t-${f}`} />))}
             <div className="l-checks"><span>Source debt 0</span><span>Router holds nothing</span><span>Oracle fresh</span><span>Health ≥ your minimum</span></div>
           </div>
           <div className="l-flash" id="l-flash" />
-          <div className="l-mig-prog l-mono" id="l-migLabel">Borrow</div>
+          <div className="l-st4 l-mono" id="l-st4"><i><b id="l-st4Bar" /></i><span className="on">Borrow</span><span>Repay</span><span>Move</span><span>Verify</span></div>
         </div>
       </section>
 
