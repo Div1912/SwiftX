@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import deploy from "../../../../cli/testnet.json";
 import { fmt } from "../../../../../sdk/positions";
 import { mergeHistory, migrationHistory, verifySaved, type HistoryItem } from "../../../../../sdk/history";
-import { loadActivity, tokenName, USDC, XLM, useApp, type ActivityItem } from "../../../lib/app-context";
+import { addActivity, loadActivity, loadRemoteActivity, tokenName, USDC, XLM, useApp, type ActivityItem } from "../../../lib/app-context";
 import { PageHead } from "../../../lib/ui";
 
 const KIND: Record<ActivityItem["kind"], string> = { open: "Borrow", repay: "Repay", switch: "Switch", pay: "Pay" };
@@ -18,7 +18,16 @@ export default function Activity() {
   const [unverified, setUnverified] = useState<string[]>([]);
 
   const loadHistory = useCallback(async () => {
-    setHist(null); setErr(null); setUnverified([]); setLocal(loadActivity(address));
+    setHist(null); setErr(null); setUnverified([]);
+    const mine = loadActivity(address);
+    setLocal(mine);
+    // Merge in what the database has (other browsers and devices), and save anything only this browser knows about.
+    loadRemoteActivity(address).then((remote) => {
+      const known = new Set(remote.map((x) => x.hash));
+      mine.filter((x) => !known.has(x.hash)).forEach((x) => addActivity(address, x));
+      const byHash = new Map([...remote, ...mine].map((x) => [x.hash, x]));
+      setLocal([...byHash.values()].sort((a, b) => b.at - a.at).slice(0, 50));
+    });
     try {
       const routers = deploy.history.routers;
       let saved: string[] = [];

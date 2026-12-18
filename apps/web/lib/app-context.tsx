@@ -101,5 +101,16 @@ const actKey = (a: string) => `switch:activity:${a}`;
 export const loadActivity = (a: string): ActivityItem[] => {
   try { const v = JSON.parse(localStorage.getItem(actKey(a)) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
 };
-export const addActivity = (a: string, item: ActivityItem) =>
+export const addActivity = (a: string, item: ActivityItem) => {
   localStorage.setItem(actKey(a), JSON.stringify([item, ...loadActivity(a).filter((x) => x.hash !== item.hash)].slice(0, 50)));
+  // Also save it in the database (best effort: the app works the same if the database is off or unreachable).
+  fetch("/api/activity", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hash: item.hash, kind: item.kind, note: item.note }) }).catch(() => {});
+};
+/** History saved in the database for this wallet, so it follows the user across browsers and devices. Empty if the database is off. */
+export const loadRemoteActivity = async (a: string): Promise<ActivityItem[]> => {
+  try {
+    const r = await fetch(`/api/activity?wallet=${a}`, { cache: "no-store" });
+    const j = (await r.json()) as { items?: ActivityItem[] };
+    return r.ok && Array.isArray(j.items) ? j.items : [];
+  } catch { return []; }
+};

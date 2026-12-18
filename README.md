@@ -470,6 +470,14 @@ The sponsor cannot change contract authorization, resource limits or debt obliga
 
 ---
 
+### `/api/activity`: saved history (optional, Supabase)
+
+Pay, Borrow, Repay and Switch confirmations are also saved in a Supabase table (`supabase/schema.sql`) so a wallet's Activity follows it across browsers and devices. Without the two env vars the app falls back to browser storage and works the same.
+
+- `POST {hash, kind, note}` accepts only a **successful Testnet transaction**. The wallet it is stored under is the transaction's source account read from the chain, never a value the client sends, so history cannot be written for someone else's wallet. Duplicate hashes are ignored, input is length-checked, and requests are rate limited per IP.
+- `GET ?wallet=G...` returns that wallet's saved history (chain data plus the short note shown in the app).
+- The service role key is used only in this server route (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` in `.env.local` or the host's env). The table has row level security on with no policies, so the public anon key cannot read or write it.
+
 ## Getting started
 
 ### Prerequisites
