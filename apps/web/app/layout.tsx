@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { CatMascot } from "../lib/mascot/CatMascot";
+import { MascotContextProvider } from "../lib/mascot/MascotContextProvider";
 import "./globals.css";
 
 const display = Bricolage_Grotesque({
@@ -36,7 +38,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <MascotContextProvider>
+          {children}
+          <CatMascot />
+        </MascotContextProvider>
+      </body>
     </html>
   );
 }

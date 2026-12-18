@@ -1,0 +1,281 @@
+/* Scoped exclusively to the autonomous walking cat companion (.cm-*). Zero global overrides. */
+
+.cm-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+}
+
+.cm-cat-wrap {
+  position: fixed;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.cm-canvas-host {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Invisible touch/click hitbox covering Mochi's actual body without blocking surrounding page UI */
+.cm-hit {
+  position: absolute;
+  left: 20%;
+  top: 14%;
+  width: 60%;
+  height: 76%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 999px;
+  cursor: pointer;
+  pointer-events: auto;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cm-hit:focus-visible {
+  box-shadow: 0 0 0 2px #0a84ff;
+}
+
+/* Attached floating speech bubble & on-demand ask popover */
+.cm-bubble-wrap {
+  position: fixed;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  will-change: transform;
+  transition: transform 0.14s linear;
+}
+
+.cm-speech {
+  pointer-events: auto;
+  padding: 11px 13px 9px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #18181b;
+  border: 1px solid rgba(24, 24, 27, 0.09);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.13);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  animation: cmPopIn 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cm-bubble-wrap.is-left .cm-speech {
+  border-bottom-right-radius: 5px;
+}
+
+.cm-bubble-wrap.is-right .cm-speech {
+  border-bottom-left-radius: 5px;
+}
+
+html.dark .cm-speech {
+  background: rgba(22, 22, 27, 0.94);
+  color: #f4f4f6;
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.52);
+}
+
+.cm-speech-text {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  line-height: 1.44;
+}
+
+.cm-speech-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.cm-mini-btn {
+  border: 1px solid rgba(24, 24, 27, 0.12);
+  background: transparent;
+  color: inherit;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.16s ease;
+}
+
+.cm-mini-btn:hover {
+  background: rgba(24, 24, 27, 0.06);
+}
+
+html.dark .cm-mini-btn {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+html.dark .cm-mini-btn:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.cm-mini-muted {
+  border-color: transparent;
+  opacity: 0.6;
+  padding: 2px 6px;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.cm-mini-muted:hover {
+  opacity: 1;
+}
+
+/* Compact on-demand ask popover (appears only when user clicks Mochi) */
+.cm-ask-box {
+  pointer-events: auto;
+  padding: 10px 11px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.96);
+  color: #18181b;
+  border: 1px solid rgba(24, 24, 27, 0.1);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.16);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  animation: cmPopIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html.dark .cm-ask-box {
+  background: rgba(19, 19, 24, 0.96);
+  color: #f4f4f6;
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.56);
+}
+
+.cm-ask-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.cm-ask-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.cm-chip {
+  border: 1px solid rgba(24, 24, 27, 0.12);
+  background: transparent;
+  color: inherit;
+  border-radius: 999px;
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cm-chip:hover {
+  background: rgba(24, 24, 27, 0.06);
+}
+
+html.dark .cm-chip {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+html.dark .cm-chip:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.cm-ask-form {
+  display: flex;
+  gap: 6px;
+}
+
+.cm-ask-input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid rgba(24, 24, 27, 0.12);
+  background: rgba(24, 24, 27, 0.03);
+  color: inherit;
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-size: 12px;
+  outline: none;
+}
+
+.cm-ask-input:focus-visible {
+  border-color: #0a84ff;
+}
+
+html.dark .cm-ask-input {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.cm-ask-send {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 0;
+  background: #18181b;
+  color: #ffffff;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+html.dark .cm-ask-send {
+  background: #f4f4f6;
+  color: #09090b;
+}
+
+/* SVG fallback respects website theme */
+.cm-svg-fallback {
+  width: 100%;
+  height: 100%;
+}
+
+.cm-fb-head,
+.cm-fb-body {
+  fill: #f7f5f1;
+}
+
+.cm-fb-dark,
+.cm-fb-cap {
+  fill: #121318;
+}
+
+html.dark .cm-fb-head,
+html.dark .cm-fb-body,
+html.dark .cm-fb-dark,
+html.dark .cm-fb-cap {
+  fill: #0c0d12;
+}
+
+@keyframes cmPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-speech,
+  .cm-ask-box {
+    animation: none;
+  }
+  .cm-bubble-wrap {
+    transition: none;
+  }
+}
