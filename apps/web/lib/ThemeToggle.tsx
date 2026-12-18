@@ -9,7 +9,7 @@ function applyTheme(dark: boolean) {
   root.classList.toggle("dark", dark);
   root.dataset.theme = dark ? "dark" : "light";
   try {
-    localStorage.setItem(STORAGE_KEY, dark ? "dark" : "light");
+    sessionStorage.setItem(STORAGE_KEY, dark ? "dark" : "light");
   } catch {}
 }
 

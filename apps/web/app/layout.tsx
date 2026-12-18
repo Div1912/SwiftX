@@ -30,7 +30,7 @@ export const metadata: Metadata = {
   description: "Atomic Blend V2 loan migration on Stellar Testnet. Unaudited.",
 };
 
-const THEME_INIT = `(function(){try{var t=localStorage.getItem("switch-theme");var d=t==="dark";if(d){document.documentElement.classList.add("dark");document.documentElement.dataset.theme="dark";}else{document.documentElement.classList.remove("dark");document.documentElement.dataset.theme="light";}}catch(e){document.documentElement.classList.remove("dark");document.documentElement.dataset.theme="light";}})();`;
+const THEME_INIT = `(function(){try{localStorage.removeItem("switch-theme");var t=sessionStorage.getItem("switch-theme");var d=t==="dark";if(d){document.documentElement.classList.add("dark");document.documentElement.dataset.theme="dark";}else{document.documentElement.classList.remove("dark");document.documentElement.dataset.theme="light";}}catch(e){document.documentElement.classList.remove("dark");document.documentElement.dataset.theme="light";}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
