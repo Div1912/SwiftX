@@ -21,15 +21,31 @@ export const hfTier = (v: bigint | null): Tier => (v === null ? "none" : v < 1_1
 const TIER_LABEL: Record<Tier, string> = { none: "No debt", bad: "Liquidation risk", warn: "Watch", ok: "Healthy" };
 
 export function HfBadge({ hf, big }: { hf: bigint | null; big?: boolean }) {
-  const t = hfTier(hf);
+  const tier = hfTier(hf);
   const pos = hf === null ? 100 : Math.max(2, Math.min(100, Number(((hf - 1_0000000n) * 100n) / 1_0000000n)));
+  const on = Math.round((pos / 100) * 24);
   return (
-    <div className={`hf ${t} ${big ? "big" : ""}`}>
+    <div className={`hf ${tier} ${big ? "big" : ""}`}>
       <div className="hf-cap">Health factor</div>
-      <div className="hf-top"><span className="hf-num num">{hfText(hf)}</span><span className="hf-tag">{TIER_LABEL[t]}</span></div>
-      <div className="hf-bar"><i style={{ width: `${pos}%` }} /></div>
+      <div className="hf-top"><span className="hf-num num">{hfText(hf)}</span><span className="hf-tag">{TIER_LABEL[tier]}</span></div>
+      <Beads on={on} cells={24} />
     </div>
   );
+}
+
+/** Rounded cells that fill, like a segmented meter. */
+export function Beads({ on, cells = 24 }: { on: number; cells?: number }) {
+  return <div className="beads" aria-hidden="true">{Array.from({ length: cells }, (_, i) => <i key={i} className={i < on ? "on" : ""} style={{ transitionDelay: `${i * 18}ms` }} />)}</div>;
+}
+
+/** Characters roll in one after another when the value appears. */
+export function Odo({ text }: { text: string }) {
+  return <span className="odo" aria-label={text}>{Array.from(text).map((c, i) => <span key={i + c} aria-hidden="true" style={{ animationDelay: `${i * 35}ms` }}>{c}</span>)}</span>;
+}
+
+/** Pill tabs for switching between views of one screen. */
+export function Pills({ tabs, tab, onTab }: { tabs: string[]; tab: number; onTab: (i: number) => void }) {
+  return <div className="pills" role="tablist">{tabs.map((s, i) => <button key={s} role="tab" aria-selected={i === tab} onClick={() => onTab(i)}>{s}</button>)}</div>;
 }
 
 export function Stat({ label, value, unit, sub }: { label: string; value: string; unit?: string; sub?: string }) {

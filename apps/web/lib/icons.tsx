@@ -1,0 +1,19 @@
+// Small stroked icon set for the app shell (1em, inherits colour). No icon library.
+const P: Record<string, string> = {
+  home: "M4 11.5 12 5l8 6.5M6 10v9h12v-9",
+  borrow: "M12 19V6m0 0-5 5m5-5 5 5M5 20h14",
+  repay: "M12 5v13m0 0-5-5m5 5 5-5M5 4h14",
+  pay: "M4 12 20 5l-6 15-3-6-7-2Z",
+  switch: "M5 8h12m0 0-3-3m3 3-3 3M19 16H7m0 0 3-3m-3 3 3 3",
+  credit: "M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5v-9ZM4 10h16M7.5 15h3",
+  activity: "M4 12h4l2.5-6 3 12 2.5-6H20",
+  proof: "m5 12.5 4.5 4.5L19 7.5",
+  logout: "M14 5h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-4M10 8l-4 4 4 4M6 12h9",
+  arrow: "M7 17 17 7M9 7h8v8",
+  check: "m5 12.5 4.5 4.5L19 7.5",
+};
+export function Icon({ name }: { name: keyof typeof P | string }) {
+  return (
+    <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[name] ?? P.home} /></svg>
+  );
+}

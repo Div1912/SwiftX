@@ -3,24 +3,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { AppProvider, useApp } from "../../lib/app-context";
+import { Icon } from "../../lib/icons";
 import { short } from "../../lib/wallet";
 
-const GROUPS = [
-  { title: "Manage", items: [
-    { href: "/app", label: "Overview", icon: "◧", sub: "Your loans and wallet" },
-    { href: "/app/borrow", label: "Borrow", icon: "↥", sub: "Deposit collateral, borrow USDC" },
-    { href: "/app/repay", label: "Repay", icon: "↧", sub: "Pay down your debt" },
-    { href: "/app/pay", label: "Pay", icon: "↗", sub: "Send USDC, borrow the rest" },
-  ] },
-  { title: "Protect and share", items: [
-    { href: "/app/switch", label: "Switch pool", icon: "⇄", sub: "Move your loan to a cheaper pool" },
-    { href: "/app/cards", label: "Credit lines", icon: "❖", sub: "Let someone spend up to a limit" },
-  ] },
-  { title: "History", items: [
-    { href: "/app/activity", label: "Activity", icon: "≡", sub: "Your past transactions" },
-  ] },
+const NAV = [
+  { href: "/app", label: "Overview", icon: "home" },
+  { href: "/app/borrow", label: "Borrow", icon: "borrow" },
+  { href: "/app/repay", label: "Repay", icon: "repay" },
+  { href: "/app/pay", label: "Pay", icon: "pay" },
+  { href: "/app/switch", label: "Switch pool", icon: "switch" },
+  { href: "/app/cards", label: "Credit lines", icon: "credit" },
+  { href: "/app/activity", label: "Activity", icon: "activity" },
 ];
-const NAV = GROUPS.flatMap((g) => g.items);
 const isOn = (path: string, href: string) => (href === "/app" ? path === "/app" : path.startsWith(href));
 
 function Shell({ children }: { children: ReactNode }) {
@@ -32,43 +26,38 @@ function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="shell">
       <div className="route-bar" key={path} aria-hidden="true"><i /></div>
-      <aside className="side">
-        <Link href="/" className="brand"><span className="brand-mark" />SWITCH</Link>
-        <nav>
-          {GROUPS.map((g) => (
-            <div className="nav-group" key={g.title}>
-              <span className="nav-title">{g.title}</span>
-              {g.items.map((n) => (
-                <Link key={n.href} href={n.href} className={`nav ${isOn(path, n.href) ? "on" : ""}`}>
-                  <span className="ico">{n.icon}</span>{n.label}
-                  {n.href === "/app/switch" && risky && <span className="nav-dot" title="Risk monitor alert" />}
-                </Link>
-              ))}
-            </div>
+      <aside className="rail">
+        <Link href="/" aria-label="SWITCH home"><span className="brand-mark" /></Link>
+        <nav aria-label="Main">
+          {NAV.slice(0, 4).map((n) => (
+            <Link key={n.href} href={n.href} className="ri" data-tip={n.label} aria-label={n.label} aria-current={isOn(path, n.href) ? "page" : undefined}><Icon name={n.icon} /></Link>
           ))}
+          <hr />
+          {NAV.slice(4, 6).map((n) => (
+            <Link key={n.href} href={n.href} className="ri" data-tip={n.label} aria-label={n.label} aria-current={isOn(path, n.href) ? "page" : undefined}>
+              <Icon name={n.icon} />{n.href === "/app/switch" && risky && <span className="alert-dot" />}
+            </Link>
+          ))}
+          <hr />
+          <Link href="/app/activity" className="ri" data-tip="Activity" aria-label="Activity" aria-current={isOn(path, "/app/activity") ? "page" : undefined}><Icon name="activity" /></Link>
+          <Link href="/proof" className="ri" data-tip="Proof on Testnet" aria-label="Proof"><Icon name="proof" /></Link>
         </nav>
-        <div className="side-foot">
-          <Link href="/proof" className="nav"><span className="ico">✓</span>Proof</Link>
-          <div className="me">
-            <span className="av" style={{ background: `linear-gradient(145deg, hsl(${hue} 80% 72%), hsl(${(hue + 50) % 360} 70% 52%))` }} />
-            <div><b>{short(address)}</b><span><i className="dot ok" />Stellar Testnet</span></div>
-          </div>
-        </div>
+        <span className="me" title={address} style={{ background: `linear-gradient(145deg, hsl(${hue} 80% 72%), hsl(${(hue + 50) % 360} 70% 52%))` }} />
       </aside>
       <div className="main">
         <header className="top">
           <div className="crumb"><span>SWITCH</span><i>/</i><b>{here?.label ?? "Overview"}</b></div>
           <div className="row">
-            <span className="badge">Testnet · unaudited</span>
+            <span className="net"><i />Stellar Testnet</span>
             <span className="addr" title={address}><span className="dot ok" />{short(address)}</span>
             <Link href="/" className="btn btn-ghost btn-sm">Log out</Link>
           </div>
         </header>
         <div className="content page" key={path}>{children}</div>
       </div>
-      <nav className="tabbar">
+      <nav className="tabbar" aria-label="Main">
         {NAV.map((n) => (
-          <Link key={n.href} href={n.href} className={isOn(path, n.href) ? "on" : ""}><span>{n.icon}</span>{n.label.split(" ")[0]}</Link>
+          <Link key={n.href} href={n.href} aria-current={isOn(path, n.href) ? "page" : undefined}><Icon name={n.icon} />{n.label.split(" ")[0]}</Link>
         ))}
       </nav>
     </div>

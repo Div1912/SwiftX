@@ -11,7 +11,7 @@ import {
 import { fmt, parseUnits } from "../../../../../sdk/positions";
 import { poolLabel, useApp } from "../../../lib/app-context";
 import { short } from "../../../lib/wallet";
-import { AmountField, Details, HfBadge, PageHead, Row, Stat, TxPanel, amt, hfText, useTx } from "../../../lib/ui";
+import { AmountField, Details, HfBadge, PageHead, Pills, Row, Skel, Stat, TxPanel, amt, hfText, useTx } from "../../../lib/ui";
 
 const LIVE = deploy.delegate.vaults.B; // the deployed Pool B2 sponsor vault, so anyone can inspect live Testnet state
 const LEDGERS_PER_DAY = 17_280;
@@ -58,34 +58,53 @@ export default function Cards() {
 
   const refresh = useCallback(async () => { setTick((t) => t + 1); await load(); }, [load]);
   const isSponsor = !!vs && vs.config.sponsor === address;
-  const shown = view ?? (isSponsor ? "sponsor" : "delegate");
+  const [tab, setTab] = useState<number | null>(null);
+  const shown = tab ?? (view === "delegate" ? 2 : view === "sponsor" ? 1 : isSponsor ? 1 : 0);
   const me = viewAs ?? address;
+  useEffect(() => { if (view === "delegate") setTab(2); }, [view]);
 
   return (
     <>
-      <PageHead title="Credit lines" sub="The owner locks collateral in a vault and gives a spender a USDC credit line with a limit. The spender pays with one signature and holds no collateral." />
-      <div className="seg" style={{ marginBottom: 16 }}>
-        <button className={shown === "sponsor" ? "on" : ""} onClick={() => setView("sponsor")}>Owner view</button>
-        <button className={shown === "delegate" ? "on" : ""} onClick={() => setView("delegate")}>Spender view</button>
-      </div>
+      <PageHead title="Credit lines" sub="Share your borrowing power with a wallet you trust. They can spend up to a limit you set, and you stay in control." />
+      <Pills tabs={["How it works", "I share credit", "I spend shared credit"]} tab={shown} onTab={setTab} />
       {err && <div className="alert alert-bad">{err}</div>}
-      {!vs && !err && <div className="empty">Reading the vault on Testnet…</div>}
-      {vs && (
+      {!vs && !err && (
+        <section className="card"><div className="skel-box"><Skel h={18} w="35%" /><div className="stats"><Skel h={74} r={20} /><Skel h={74} r={20} /><Skel h={74} r={20} /></div><Skel h={14} w="70%" /></div></section>
+      )}
+      {vs && shown === 0 && (
         <>
+          <div className="how3">
+            <div><b>1</b><span>Owner locks collateral</span><p>The owner puts XLM into a shared vault. It backs a pool of USDC they can lend out.</p></div>
+            <div><b>2</b><span>Owner sets a limit</span><p>They pick a wallet, a USDC limit and an expiry. They can cancel the line at any time.</p></div>
+            <div><b>3</b><span>Spender pays</span><p>The spender pays someone in USDC with one signature. They hold no collateral and never risk the owner&apos;s funds above the limit.</p></div>
+          </div>
+          <div className="actions" style={{ marginTop: 0 }}>
+            <button className="btn btn-primary" onClick={() => setTab(1)}>I want to share credit</button>
+            <button className="btn btn-ghost" onClick={() => setTab(2)}>I was given a credit line</button>
+          </div>
           <Hero vs={vs} isSponsor={isSponsor} />
-          {shown === "sponsor"
-            ? <Sponsor vs={vs} isSponsor={isSponsor} address={address} refresh={refresh} balances={balances} />
-            : <Delegate vs={vs} address={address} me={me} setViewAs={setViewAs} refresh={refresh} link={link} />}
+          <section className="card">
+            <div className="card-head"><h2>Look at another vault</h2></div>
+            <TextField label="Vault contract (C…)" value={vaultInput} onChange={setVaultInput} placeholder={LIVE.vault} mono />
+            <div className="row" style={{ gap: 8 }}>
+              <button className="btn btn-sm" disabled={!StrKey.isValidContract(vaultInput.trim())} onClick={() => { setViewAs(null); setVaultId(vaultInput.trim()); }}>Load vault</button>
+              {vaultId !== LIVE.vault && <button className="btn btn-ghost btn-sm" onClick={() => { setViewAs(null); setVaultId(LIVE.vault); }}>Back to the live Pool B2 vault</button>}
+            </div>
+          </section>
         </>
       )}
-      <section className="card" style={{ marginTop: 16 }}>
-        <div className="card-head"><h2>Inspect another vault</h2></div>
-        <TextField label="Vault contract (C…)" value={vaultInput} onChange={setVaultInput} placeholder={LIVE.vault} mono />
-        <div className="row" style={{ gap: 8 }}>
-          <button className="btn btn-sm" disabled={!StrKey.isValidContract(vaultInput.trim())} onClick={() => { setViewAs(null); setVaultId(vaultInput.trim()); }}>Load vault</button>
-          {vaultId !== LIVE.vault && <button className="btn btn-ghost btn-sm" onClick={() => { setViewAs(null); setVaultId(LIVE.vault); }}>Back to the live Pool B2 vault</button>}
-        </div>
-      </section>
+      {vs && shown === 1 && (
+        <>
+          <p className="role-note">You are the owner. You add collateral, issue lines and can cancel them.</p>
+          <Sponsor vs={vs} isSponsor={isSponsor} address={address} refresh={refresh} balances={balances} />
+        </>
+      )}
+      {vs && shown === 2 && (
+        <>
+          <p className="role-note">You are the spender. You pay with the limit an owner gave you. You need no collateral of your own.</p>
+          <Delegate vs={vs} address={address} me={me} setViewAs={setViewAs} refresh={refresh} link={link} />
+        </>
+      )}
     </>
   );
 }
@@ -97,13 +116,12 @@ function Hero({ vs, isSponsor }: { vs: VaultState; isSponsor: boolean }) {
   const cap = vaultCapacity(vs, DEFAULT_STRESS);
   return (
     <section className="card" style={{ marginBottom: 16 }}>
-      <div className="card-head"><h2>Sponsor vault · {poolLabel(vs.config.pool)}</h2><span className="badge ok">{isSponsor ? "You are the sponsor" : `Sponsor ${short(vs.config.sponsor)}`}</span></div>
+      <div className="card-head"><h2>Shared vault · {poolLabel(vs.config.pool)}</h2><span className="badge ok">{isSponsor ? "You are the owner" : `Owner ${short(vs.config.sponsor)}`}</span></div>
       <div className="stats">
         <Stat label="Collateral in vault" value={amt(coll, 7)} unit="XLM" />
         <Stat label="Vault debt" value={amt(debt, 7, 4)} unit="USDC" sub={`Idle USDC in vault ${amt(vs.vaultUsdc, 7, 4)}`} />
         <Stat label="Safe to lend now" value={amt(cap, 7, 2)} unit="USDC" sub={`${Number(DEFAULT_STRESS.shockBps) / 100}% price drop, floor ${hfText(DEFAULT_STRESS.minHf)}`} />
       </div>
-      <div className="mini-l" style={{ marginTop: 14 }}>Vault health factor</div>
       <HfBadge hf={vs.risk.health.hf} />
       <Details title="Advanced details">
         <p className="mono">Vault {vs.vault}</p>
@@ -151,7 +169,7 @@ function Sponsor({ vs, isSponsor, address, refresh, balances }: { vs: VaultState
       <div className="stack">
         <section className="card">
           <div className="card-head"><h2>Collateral</h2></div>
-          {!isSponsor && <div className="alert alert-warn">Only the sponsor wallet ({short(vs.config.sponsor)}) can add or withdraw collateral and manage lines. You can still read everything here.</div>}
+          {!isSponsor && <div className="alert alert-warn">Only the owner wallet ({short(vs.config.sponsor)}) can add or withdraw collateral and manage lines. You can still read everything here.</div>}
           <AmountField label="XLM amount" unit="XLM" value={xlmText} onChange={(v) => { setXlmText(v); tx.reset(); }} max={balances ? `${amt(balances.xlm, 7)} XLM in wallet` : undefined} disabled={tx.running || !isSponsor} />
           <div className="row" style={{ gap: 8 }}>
             <button className="btn btn-accent" disabled={!isSponsor || !xlm || xlm <= 0n || tx.running} onClick={() => xlm && run(depositCall(vs.vault, xlm), "open", `Added ${amt(xlm, 7, 2)} XLM collateral to the shared vault`)}>Add XLM</button>
@@ -161,7 +179,7 @@ function Sponsor({ vs, isSponsor, address, refresh, balances }: { vs: VaultState
 
         <section className="card">
           <div className="card-head"><h2>Issue a credit line</h2></div>
-          <TextField label="Delegate wallet" value={dText} onChange={(v) => { setDText(v); tx.reset(); }} placeholder="G… or C… address that will spend" mono disabled={tx.running || !isSponsor} />
+          <TextField label="Spender wallet" value={dText} onChange={(v) => { setDText(v); tx.reset(); }} placeholder="G… or C… address that will spend" mono disabled={tx.running || !isSponsor} />
           <div className="grid2s">
             <AmountField label="Spending limit" unit="USDC" value={limText} onChange={setLimText} disabled={tx.running || !isSponsor} hint="Total the spender can borrow through this line." />
             <AmountField label="Valid for" unit="days" value={daysText} onChange={setDaysText} disabled={tx.running || !isSponsor} />
@@ -197,7 +215,7 @@ function Sponsor({ vs, isSponsor, address, refresh, balances }: { vs: VaultState
 
       <aside className="stack">
         <section className="card">
-          <div className="card-head"><h2>Smart repay · repay the vault</h2></div>
+          <div className="card-head"><h2>Repay the shared vault</h2></div>
           <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>Suggests how much of your wallet USDC to repay to reach a target health. Anyone can repay; you sign.</p>
           {!debtLine || debtLine.debt === 0n ? <div className="empty">The vault has no debt.</div> : (
             <>
@@ -294,7 +312,7 @@ function Delegate({ vs, address, me, setViewAs, refresh, link }: { vs: VaultStat
           {!own && <div className="alert alert-warn">Read-only view of {short(me)}. Connect that wallet to pay from it.</div>}
           {line === undefined ? <div className="empty">Reading your line…</div> : !line ? (
             <div className="empty-box">
-              <p>This wallet ({short(me)}) has no credit line on this vault. A sponsor issues one from the Owner view.</p>
+              <p>This wallet ({short(me)}) has no credit line on this vault. An owner issues one from the "I share credit" tab.</p>
               {vs.vault === LIVE.vault && <button className="btn btn-sm" onClick={() => setViewAs(LIVE.demoDelegate)}>Look at the live demo spender card</button>}
             </div>
           ) : (

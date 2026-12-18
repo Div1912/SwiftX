@@ -5,7 +5,10 @@ import { worst } from "../../../../sdk/guard";
 import type { Position } from "../../../../sdk/positions";
 import type { Risk } from "../../../../sdk/credit";
 import { POOL_A, POOL_B, poolLabel, tokenName, useApp } from "../../lib/app-context";
-import { HfBadge, PageHead, Skel, Stat, amt, hfText, hfTier } from "../../lib/ui";
+import { Icon } from "../../lib/icons";
+import { Beads, HfBadge, Odo, Skel, Stat, amt, hfText, hfTier } from "../../lib/ui";
+
+const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
 
 function PoolCard({ id, pos, risk }: { id: string; pos: Position | null; risk: Risk | null }) {
   const debt = pos?.lines.filter((l) => l.debt > 0n) ?? [];
@@ -20,10 +23,10 @@ function PoolCard({ id, pos, risk }: { id: string; pos: Position | null; risk: R
         {risk && risk.unpriced.length > 0 ? <span className="badge">Price missing</span> : pos && !empty ? <span className="badge ok">Open</span> : null}
       </div>
       {!pos ? (
-        <div className="skel-box"><Skel h={14} w="40%" /><Skel h={34} w="55%" /><Skel h={10} /><div className="grid2s"><Skel h={64} r={16} /><Skel h={64} r={16} /></div></div>
+        <div className="skel-box"><Skel h={14} w="40%" /><Skel h={40} w="55%" r={12} /><Skel h={14} /><div className="grid2s"><Skel h={64} r={16} /><Skel h={64} r={16} /></div></div>
       ) : empty ? (
         <div className="empty-state">
-          <span className="empty-ico">◌</span>
+          <span className="empty-ico"><Icon name="borrow" /></span>
           <b>No open position</b>
           <p>You have no collateral or debt on {poolLabel(id)}.</p>
           <Link href="/app/borrow" className="btn btn-primary btn-sm">Open a position</Link>
@@ -47,7 +50,7 @@ function PoolCard({ id, pos, risk }: { id: string; pos: Position | null; risk: R
   );
 }
 
-const TIER_TEXT = { none: "No debt", bad: "Liquidation risk", warn: "Watch", ok: "Healthy" } as const;
+const TIER_TEXT = { none: "No debt on any pool", bad: "Close to liquidation", warn: "Keep an eye on it", ok: "Healthy" } as const;
 
 export default function Overview() {
   const { address, snap, risk, balances, radar, loadErr, load } = useApp();
@@ -58,33 +61,50 @@ export default function Overview() {
   const noPositions = !!snap && open === 0;
   const lowest = [hfA, hfB].filter((v): v is bigint => v !== null).sort((x, y) => (x < y ? -1 : 1))[0] ?? null;
   const tier = hfTier(lowest);
+  const lowestPos = lowest === null ? 24 : Math.max(1, Math.min(24, Math.round(Number(((lowest - 1_0000000n) * 100n) / 1_0000000n) / 100 * 24)));
   const next = alertA ? { t: "The risk monitor flagged Pool A", d: "Check a safer pool and move your loan in one transaction.", href: "/app/switch", cta: "Switch pool", tone: "bad" }
     : hfA !== null && hfA < 1_3000000n ? { t: "Your health factor is low", d: "Repay part of your debt to move away from liquidation. Smart repay suggests the exact amount.", href: "/app/repay", cta: "Repay now", tone: "warn" }
     : noPositions ? { t: "Open your first position", d: "Deposit XLM as collateral, then borrow test USDC against it.", href: "/app/borrow", cta: "Open a position", tone: "ok" }
     : { t: "All good", d: "Nothing needs your attention. The risk monitor keeps checking while this page is open.", href: "/app/switch", cta: "Compare pools", tone: "ok" };
   return (
     <>
-      <PageHead title="Overview" sub="Your loans, wallet and risk on Stellar Testnet."
-        right={<button className="btn btn-ghost btn-sm" onClick={() => load()}>Refresh</button>} />
+      <header className="hello">
+        <div><h1>{greeting()}.</h1><p>Your loans, wallet and risk on Stellar Testnet.</p></div>
+        <button className="btn btn-ghost btn-sm" onClick={() => load()}>Refresh</button>
+      </header>
       {loadErr && <div className="alert alert-bad">{loadErr}</div>}
 
-      <section className="hero">
-        <div className="hero-stats">
-          <div><span>Open positions</span><b className="num">{open === null ? <Skel w={40} h={30} /> : open}</b></div>
-          <div><span>Lowest health factor</span><b className="num">{snap ? (lowest === null ? "No debt" : hfText(lowest)) : <Skel w={70} h={30} />}</b>{snap && <em className={`pill ${tier}`}>{TIER_TEXT[tier]}</em>}</div>
-          <div><span>Wallet XLM</span><b className="num">{balances ? amt(balances.xlm, 7, 0) : <Skel w={90} h={30} />}</b></div>
-          <div><span>Wallet USDC</span><b className="num">{balances ? amt(balances.usdc, 7) : <Skel w={70} h={30} />}</b></div>
+      <section className="stats3">
+        <div className="st">
+          <span>Open positions</span>
+          <b className="num">{open === null ? <Skel w="40%" h={48} r={12} /> : <Odo text={String(open)} />}</b>
+          <Beads on={open ?? 0} cells={2} />
+          <small>{open === null ? "Reading the network…" : "out of 2 pools"}</small>
         </div>
-        <div className="qa">
-          <Link href="/app/borrow"><i>↥</i>Borrow</Link>
-          <Link href="/app/repay"><i>↧</i>Repay</Link>
-          <Link href="/app/pay"><i>↗</i>Pay</Link>
-          <Link href="/app/switch"><i>⇄</i>Switch pool</Link>
+        <div className="st">
+          <span>Lowest health factor</span>
+          <b className="num">{snap ? <Odo text={lowest === null ? "No debt" : hfText(lowest)} /> : <Skel w="60%" h={48} r={12} />}</b>
+          <Beads on={snap ? lowestPos : 0} cells={24} />
+          <small>{snap ? TIER_TEXT[tier] : ""}</small>
+        </div>
+        <div className="st">
+          <span>Wallet balance</span>
+          <b className="num">{balances ? <Odo text={amt(balances.usdc, 7)} /> : <Skel w="70%" h={48} r={12} />}</b>
+          <Beads on={balances && balances.usdc > 0n ? 24 : 0} cells={24} />
+          <small>{balances ? `USDC · ${amt(balances.xlm, 7, 0)} XLM for fees and collateral` : ""}</small>
         </div>
       </section>
 
+      <div className="qrow">
+        <Link href="/app/borrow"><Icon name="borrow" />Borrow</Link>
+        <Link href="/app/repay"><Icon name="repay" />Repay</Link>
+        <Link href="/app/pay"><Icon name="pay" />Pay</Link>
+        <Link href="/app/switch"><Icon name="switch" />Switch pool</Link>
+        <Link href="/app/cards"><Icon name="credit" />Credit lines</Link>
+      </div>
+
       <section className={`banner ${next.tone}`}>
-        <span className="banner-ico">{next.tone === "bad" ? "!" : next.tone === "warn" ? "!" : "✓"}</span>
+        <span className="banner-ico">{next.tone === "ok" ? <Icon name="check" /> : "!"}</span>
         <div><b>{next.t}</b><p>{next.d}</p></div>
         <Link href={next.href} className="btn btn-primary btn-sm">{next.cta}</Link>
       </section>
@@ -107,7 +127,7 @@ export default function Overview() {
         </div>
       )}
 
-      <div className="section-title">Your positions</div>
+      <div className="section-row"><h2>Your positions</h2><span className="muted num" style={{ fontSize: 13 }}>2 pools</span></div>
       <div className="grid2">
         <PoolCard id={POOL_A} pos={snap?.a ?? null} risk={risk.a} />
         <PoolCard id={POOL_B} pos={snap?.b ?? null} risk={risk.b} />
