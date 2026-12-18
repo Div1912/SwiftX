@@ -85,7 +85,7 @@ export default function Landing() {
     let lenis: Lenis | null = null;
     let tick: ((t: number) => void) | null = null;
     if (!reduced) {
-      lenis = new Lenis({ lerp: 0.09 });
+      lenis = new Lenis({ lerp: 0.12 });
       lenis.on("scroll", ScrollTrigger.update);
       tick = (t: number) => lenis!.raf(t * 1000);
       gsap.ticker.add(tick); gsap.ticker.lagSmoothing(0);
@@ -130,7 +130,7 @@ export default function Landing() {
         const st = one<HTMLElement>("#l-statement"); st.dataset.orig ??= st.innerHTML; const html = st.dataset.orig.replace(/<em>(.*?)<\/em>/g, "\u0001$1\u0002");
         st.innerHTML = html.split(" ").map((w) => `<span class="w${w.includes("\u0001") ? " soft" : ""}">${w.replace(/[\u0001\u0002]/g, "")}</span>`).join(" ");
         if (reduced) gsap.set("#l-statement .w", { opacity: 1, filter: "none", y: 0 });
-        else gsap.to("#l-statement .w", { opacity: 1, filter: "blur(0px)", y: 0, stagger: 0.06, ease: "none", scrollTrigger: { trigger: "#l-statement", start: "top 80%", end: "bottom 45%", scrub: 0.6 } });
+        else gsap.to("#l-statement .w", { opacity: 1, filter: "blur(0px)", y: 0, stagger: 0.06, ease: "none", scrollTrigger: { trigger: "#l-statement", start: "top 80%", end: "bottom 45%", scrub: true } });
       }
 
       // ----- oracle list: one price feed lights up at a time -----
@@ -162,7 +162,7 @@ export default function Landing() {
       // ----- hero: the panel colour drifts lilac -> lemon -> peach -> sage -> rose as you scroll through the pinned hero -----
       if (!reduced) {
         const hl = q<HTMLElement>(".l-hero .l-lyr");
-        const ht = gsap.timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: ".l-hero", start: "top top", end: "bottom bottom", scrub: 0.6 } });
+        const ht = gsap.timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: ".l-hero", start: "top top", end: "bottom bottom", scrub: true } });
         ht.to({}, { duration: 0.3 });
         hl.forEach((l, i) => { ht.to(l, { opacity: 1, duration: 0.7 }, 0.3 + i * 1); if (i > 0) ht.to(hl[i - 1], { opacity: 0, duration: 0.7 }, 0.3 + i * 1); });
         ht.to({}, { duration: 0.3 });
@@ -172,7 +172,7 @@ export default function Landing() {
       if (!reduced) {
         const el4 = q<HTMLElement>(".l-engrave .l-lyr");
         gsap.set(el4[0], { opacity: 1 });
-        const et = gsap.timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: ".l-engrave", start: "top top", end: "bottom bottom", scrub: 0.6 } });
+        const et = gsap.timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: ".l-engrave", start: "top top", end: "bottom bottom", scrub: true } });
         et.to({}, { duration: 0.2 });
         for (let i = 1; i < el4.length; i++) { et.to(el4[i], { opacity: 1, duration: 0.8 }, 0.2 + (i - 1) * 1); et.to(el4[i - 1], { opacity: 0, duration: 0.8 }, 0.2 + (i - 1) * 1); }
         et.to({}, { duration: 0.2 });
@@ -256,8 +256,9 @@ export default function Landing() {
         const stage = one<HTMLElement>(".l-stage"), svgEl = one<SVGSVGElement>(".l-wires");
         const wires = { borrow: one<SVGPathElement>("#l-w-borrow"), repay: one<SVGPathElement>("#l-w-repay"), out: one<SVGPathElement>("#l-w-out"), inn: one<SVGPathElement>("#l-w-in") };
         const toks = { borrow: q<HTMLElement>(".t-borrow"), repay: q<HTMLElement>(".t-repay"), out: q<HTMLElement>(".t-out"), inn: q<HTMLElement>(".t-in") };
+        const lens = { borrow: wires.borrow.getTotalLength(), repay: wires.repay.getTotalLength(), out: wires.out.getTotalLength(), inn: wires.inn.getTotalLength() };
         const place = (k: keyof typeof wires) => {
-          const w = wires[k], len = w.getTotalLength(), p = S[k];
+          const w = wires[k], len = lens[k], p = S[k];
           w.style.strokeDashoffset = String(1 - Math.min(1, p * 1.25));
           toks[k].forEach((tk, i) => {
             const u = p - i * 0.07, on = u > 0 && u < 1;
@@ -268,12 +269,15 @@ export default function Landing() {
         };
         void svgEl; void stage;
         const f = (n: number, p = 2) => n.toLocaleString("en-US", { minimumFractionDigits: p, maximumFractionDigits: p });
-        const pop = (id: string, v: number) => { const n = one<HTMLElement>(id); n.style.color = v > 0 && v < 1 ? "#6a5ce0" : ""; };
+        const cache = new Map<string, string>(); const ids = new Map<string, HTMLElement>();
+        const gx = (id: string) => { let n = ids.get(id); if (!n) { n = one<HTMLElement>(id); ids.set(id, n); } return n; };
+        const txt = (id: string, v: string) => { if (cache.get("t" + id) !== v) { cache.set("t" + id, v); gx(id).textContent = v; } };
+        const sty = (id: string, v: string) => { if (cache.get("s" + id) !== v) { cache.set("s" + id, v); gx(id).style.transform = v; } };
+        const pop = (id: string, v: number) => { const c = v > 0 && v < 1 ? "#6a5ce0" : ""; if (cache.get("c" + id) !== c) { cache.set("c" + id, c); gx(id).style.color = c; } };
         const paint = () => {
-          one("#l-aDebt").textContent = f(S.aDebt); one("#l-aColl").textContent = f(S.aColl, 0);
-          one("#l-bDebt").textContent = f(S.bDebt); one("#l-bColl").textContent = f(S.bColl, 0);
-          one<HTMLElement>("#l-aDebtM").style.transform = `scaleX(${S.aDebt / 100.1006})`; one<HTMLElement>("#l-aCollM").style.transform = `scaleX(${S.aColl / 3000})`;
-          one<HTMLElement>("#l-bDebtM").style.transform = `scaleX(${S.bDebt / 100.1006})`; one<HTMLElement>("#l-bCollM").style.transform = `scaleX(${S.bColl / 3000})`;
+          txt("#l-aDebt", f(S.aDebt)); txt("#l-aColl", f(S.aColl, 0)); txt("#l-bDebt", f(S.bDebt)); txt("#l-bColl", f(S.bColl, 0));
+          sty("#l-aDebtM", `scaleX(${(S.aDebt / 100.1006).toFixed(3)})`); sty("#l-aCollM", `scaleX(${(S.aColl / 3000).toFixed(3)})`);
+          sty("#l-bDebtM", `scaleX(${(S.bDebt / 100.1006).toFixed(3)})`); sty("#l-bCollM", `scaleX(${(S.bColl / 3000).toFixed(3)})`);
           pop("#l-aDebt", S.aDebt / 100.1006); pop("#l-aColl", S.aColl / 3000); pop("#l-bDebt", S.bDebt / 100.1006); pop("#l-bColl", S.bColl / 3000);
           (Object.keys(wires) as (keyof typeof wires)[]).forEach(place);
         };
@@ -282,14 +286,14 @@ export default function Landing() {
         const sw = q<HTMLElement>(".l-sw"), lyr = q<HTMLElement>(".l-lyr");
         gsap.set(caps[0], { autoAlpha: 1 }); gsap.set(sw[0], { autoAlpha: 1 }); gsap.set(lyr[0], { opacity: 1 });
         const hot = (a: boolean, b: boolean, busy: boolean) => { A.classList.toggle("hot", a); B.classList.toggle("hot", b); gate.classList.toggle("busy", busy); };
-        const tl = gsap.timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: "#l-mig", start: "top top", end: "bottom bottom", scrub: 0.6 } });
+        const tl = gsap.timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: "#l-mig", start: "top top", end: "bottom bottom", scrub: true } });
         caps.forEach((c, i) => {
-          if (i > 0) tl.fromTo(c, { autoAlpha: 0, y: 20, filter: "blur(8px)" }, { autoAlpha: 1, y: 0, filter: "blur(0px)", duration: 0.22 }, i + 0.04);
-          if (i < caps.length - 1) tl.to(c, { autoAlpha: 0, y: -20, filter: "blur(8px)", duration: 0.2 }, i + 0.78);
+          if (i > 0) tl.fromTo(c, { autoAlpha: 0, y: 20 }, { autoAlpha: 1, y: 0, duration: 0.22 }, i + 0.04);
+          if (i < caps.length - 1) tl.to(c, { autoAlpha: 0, y: -20, duration: 0.2 }, i + 0.78);
         });
         sw.forEach((w, i) => {
-          if (i > 0) { tl.fromTo(w, { autoAlpha: 0, yPercent: 32, filter: "blur(10px)", scale: 0.96 }, { autoAlpha: 1, yPercent: 0, filter: "blur(0px)", scale: 1, duration: 0.26 }, i + 0.03); tl.fromTo(w.querySelector(".ic"), { scale: 0.7, rotate: -14 }, { scale: 1, rotate: 0, duration: 0.28 }, i + 0.09); }
-          if (i < sw.length - 1) { tl.to(w, { autoAlpha: 0, yPercent: -16, filter: "blur(8px)", duration: 0.2 }, i + 0.78); tl.to(lyr[i], { opacity: 0, duration: 0.38 }, i + 0.81); tl.to(lyr[i + 1], { opacity: 1, duration: 0.38 }, i + 0.81); }
+          if (i > 0) { tl.fromTo(w, { autoAlpha: 0, yPercent: 32, scale: 0.96 }, { autoAlpha: 1, yPercent: 0, scale: 1, duration: 0.26 }, i + 0.03); tl.fromTo(w.querySelector(".ic"), { scale: 0.7, rotate: -14 }, { scale: 1, rotate: 0, duration: 0.28 }, i + 0.09); }
+          if (i < sw.length - 1) { tl.to(w, { autoAlpha: 0, yPercent: -16, duration: 0.2 }, i + 0.78); tl.to(lyr[i], { opacity: 0, duration: 0.38 }, i + 0.81); tl.to(lyr[i + 1], { opacity: 1, duration: 0.38 }, i + 0.81); }
         });
         tl.fromTo(brk, { scaleX: 0, opacity: 0 }, { scaleX: 1, opacity: 1, duration: 0.3 }, 0.02);
         tl.to(S, { borrow: 1, duration: 0.85 }, 0.1);
@@ -315,11 +319,11 @@ export default function Landing() {
             one<HTMLElement>("#l-st4Bar").style.width = px + "px"; one<HTMLElement>("#l-st4Dot").style.transform = `translate(${px - 5}px, -50%)`;
             const pl = one<HTMLElement>("#l-st4Pill"); pl.style.left = act.offsetLeft - 11 + "px"; pl.style.width = act.offsetWidth + 22 + "px"; }
           { const aOpen = S.aDebt > 0.01 || S.aColl > 1, bOpen = S.bDebt > 0.01 || S.bColl > 1;
-            one("#l-aHf").textContent = aOpen ? "1.62" : "—"; one("#l-bHf").textContent = S.bDebt > 50 && S.bColl > 1500 ? "2.00" : "—";
-            one("#l-aSt").textContent = aOpen ? (S.aDebt < 100 ? "Closing" : "Position open") : "Closed"; one("#l-bSt").textContent = bOpen ? (S.bDebt > 99.9 && S.bColl > 2999 ? "Position open" : "Opening") : "Empty";
+            txt("#l-aHf", aOpen ? "1.62" : "—"); txt("#l-bHf", S.bDebt > 50 && S.bColl > 1500 ? "2.00" : "—");
+            txt("#l-aSt", aOpen ? (S.aDebt < 100 ? "Closing" : "Position open") : "Closed"); txt("#l-bSt", bOpen ? (S.bDebt > 99.9 && S.bColl > 2999 ? "Position open" : "Opening") : "Empty");
             one("#l-poolA").classList.toggle("done", !aOpen); one("#l-poolB").classList.toggle("done", S.bDebt > 99.9 && S.bColl > 2999); }
           const sealed = t > 3.8; gate.classList.toggle("ok", t > 3.2); brk.classList.toggle("sealed", sealed);
-          one("#l-brLabel").textContent = sealed ? "Sealed · all checks passed" : "One transaction";
+          txt("#l-brLabel", sealed ? "Sealed · all checks passed" : "One transaction");
         });
       } else {
         one<HTMLElement>("#l-mig").style.display = "none"; // the scroll-scrubbed sequence is motion only: How it works says the same in text
