@@ -39,6 +39,11 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
     return { g, tex };
   };
 
+  // the real USDC logo, the same one the app shows; if it cannot be fetched a plain USDC-blue disc stands in
+  const logo = new Image(); logo.crossOrigin = "anonymous";
+  const hasLogo = () => logo.complete && logo.naturalWidth > 0;
+  let gone = false;
+
   // ----- the card face, redrawn only when a number on it changes -----
   const face = canvasTex(W, H);
   let drawn = "";
@@ -61,7 +66,7 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
     g.fillStyle = gold; g.beginPath(); g.roundRect(70, 196, 132, 100, 18); g.fill();
     g.strokeStyle = "rgba(70,45,0,.55)"; g.lineWidth = 2.5; g.beginPath(); g.moveTo(70, 246); g.lineTo(202, 246); g.moveTo(114, 196); g.lineTo(114, 296); g.moveTo(158, 196); g.lineTo(158, 296); g.stroke();
     g.textAlign = "left"; g.fillStyle = "#ffffff"; g.font = `700 128px ${fonts.sans}`; g.fillText(left.toFixed(2), 66, 446);
-    const tw = g.measureText(left.toFixed(2)).width; g.font = `500 36px ${fonts.sans}`; g.fillStyle = "#bfe9d4"; g.fillText("USDC left", 88 + tw, 446);
+    const tw = g.measureText(left.toFixed(2)).width; g.font = `500 36px ${fonts.sans}`; g.fillStyle = "#bfe9d4"; if (hasLogo()) g.drawImage(logo, 90 + tw, 409, 42, 42); g.fillText("USDC left", (hasLogo() ? 144 : 88) + tw, 446);
     g.fillStyle = "rgba(255,255,255,.18)"; g.beginPath(); g.roundRect(70, 478, W - 140, 14, 7); g.fill();
     g.fillStyle = bad ? "#ff6b6b" : "#e6c878"; if (used > 0.05) { g.beginPath(); g.roundRect(70, 478, (W - 140) * (used / 50), 14, 7); g.fill(); }
     g.font = `500 25px ${fonts.mono}`; g.fillStyle = "#cdeedd"; g.fillText("DELEGATE  GD7N…3SYJ", 70, 566);
@@ -69,7 +74,6 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
     g.restore(); face.tex.needsUpdate = true;
   };
   drawFace(50, 0, "ACTIVE");
-  document.fonts?.ready.then(() => { drawn = ""; render(); });
   const back = canvasTex(W, H, (g) => {
     g.beginPath(); g.roundRect(0, 0, W, H, (R / CW) * W); g.clip();
     const bg = g.createLinearGradient(W, 0, 0, H); bg.addColorStop(0, "#0d4a34"); bg.addColorStop(1, "#04150e");
@@ -178,24 +182,82 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
 
   // ----- the merchant, and the limit shield round it -----
   const shop = new THREE.Group(); scene.add(shop);
-  const ringMat = (color: string, boost: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(boost) });
-  const ring1 = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.045, 12, 80), ringMat("#4db8ff", 1.8));
-  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.018, 8, 80, Math.PI * 1.5), ringMat("#4db8ff", 1.1));
-  const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: "#3aa8ff", transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const cafe = new THREE.Group(); shop.add(cafe);
+  const block = (w: number, h: number, d: number, color: string, x: number, y: number, z: number) => {
+    const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, Math.min(w, h, d) * 0.18), new THREE.MeshStandardMaterial({ color, roughness: 0.82, emissive: color, emissiveIntensity: 0.16 }));
+    m.position.set(x, y, z); cafe.add(m); return m;
+  };
+  const panel = (w: number, h: number, map: THREE.Texture, x: number, y: number, z: number) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false, fog: false }));
+    m.position.set(x, y, z); cafe.add(m); return m;
+  };
+  block(2.3, 0.14, 1.05, "#2c3b35", 0, -0.99, 0.08);   // pavement
+  block(2.02, 1.5, 0.6, "#d9ceb4", 0, -0.18, -0.08);   // wall
+  block(2.14, 0.1, 0.72, "#7a5a34", 0, 0.61, -0.08);   // roof edge
+  // shop window: warm light, shelves, a counter with cups
+  const windowTex = canvasTex(400, 320, (g) => {
+    const bg = g.createLinearGradient(0, 0, 0, 320); bg.addColorStop(0, "#f0b65c"); bg.addColorStop(1, "#a9642a"); g.fillStyle = bg; g.fillRect(0, 0, 400, 320);
+    g.fillStyle = "#6d3f1c"; [96, 160].forEach((y) => { g.fillRect(24, y, 352, 8); for (let x = 44; x < 350; x += 46) g.fillRect(x, y - 30 - (x % 3) * 6, 22, 30 + (x % 3) * 6); });
+    g.fillStyle = "#4a2a14"; g.fillRect(0, 232, 400, 88); g.fillStyle = "#fff3df";
+    [70, 176, 282].forEach((x) => { g.fillRect(x, 198, 44, 36); g.lineWidth = 7; g.strokeStyle = "#fff3df"; g.beginPath(); g.arc(x + 48, 214, 11, -1.4, 1.4); g.stroke(); });
+    g.lineWidth = 16; g.strokeStyle = "#3a2717"; g.strokeRect(0, 0, 400, 320); g.fillStyle = "#3a2717"; g.fillRect(196, 0, 8, 232);
+  }).tex;
+  panel(1.06, 0.85, windowTex, -0.37, -0.36, 0.225);
+  // the door, with the sign that answers the payment
+  block(0.62, 1.12, 0.06, "#3a2717", 0.58, -0.36, 0.22);
+  const board = canvasTex(256, 420);
+  let boardText = "";
+  const drawBoard = (state: "OPEN" | "PAID" | "DECLINED") => {
+    if (state === boardText) return;
+    boardText = state;
+    const g = board.g, c = state === "PAID" ? "#1f8a58" : state === "DECLINED" ? "#b8333b" : "#22443a";
+    g.clearRect(0, 0, 256, 420); g.fillStyle = "#16251f"; g.fillRect(0, 0, 256, 420);
+    g.fillStyle = c; g.beginPath(); g.roundRect(22, 70, 212, 190, 20); g.fill();
+    g.strokeStyle = "#ffffff"; g.lineWidth = 16; g.lineCap = "round"; g.lineJoin = "round"; g.beginPath();
+    if (state === "PAID") { g.moveTo(84, 140); g.lineTo(115, 170); g.lineTo(176, 108); g.stroke(); }
+    else if (state === "DECLINED") { g.moveTo(94, 106); g.lineTo(162, 174); g.moveTo(162, 106); g.lineTo(94, 174); g.stroke(); }
+    g.fillStyle = "#ffffff"; g.textAlign = "center"; g.font = `700 ${state === "DECLINED" ? 34 : 46}px ${fonts.sans}`; g.fillText(state, 128, state === "OPEN" ? 182 : 232);
+    g.fillStyle = "#d8bd74"; g.beginPath(); g.arc(34, 330, 12, 0, Math.PI * 2); g.fill(); // handle
+    board.tex.needsUpdate = true;
+  };
+  drawBoard("OPEN");
+  panel(0.52, 0.86, board.tex, 0.58, -0.36, 0.255);
+  // striped awning with a scalloped edge
+  for (let i = 0; i < 8; i++) {
+    const color = i % 2 ? "#f3efe4" : "#b8443c", x = -0.9625 + i * 0.275;
+    const flap = block(0.275, 0.05, 0.56, color, x, 0.3, 0.42); flap.rotation.x = 0.5;
+    const scallop = new THREE.Mesh(new THREE.CircleGeometry(0.1375, 24, Math.PI, Math.PI), new THREE.MeshStandardMaterial({ color, roughness: 0.85, emissive: color, emissiveIntensity: 0.16, side: THREE.DoubleSide }));
+    scallop.position.set(x, 0.166, 0.67); cafe.add(scallop);
+  }
+  // name board on the roof
+  const nameTex = canvasTex(640, 160);
+  const drawName = () => {
+    const g = nameTex.g; g.clearRect(0, 0, 640, 160); g.fillStyle = "#16251f"; g.beginPath(); g.roundRect(4, 4, 632, 152, 30); g.fill(); g.lineWidth = 6; g.strokeStyle = "#d8bd74"; g.stroke();
+    g.strokeStyle = "#f3efe4"; g.lineWidth = 9; g.lineCap = "round";
+    g.beginPath(); g.roundRect(62, 66, 66, 52, [4, 4, 24, 24]); g.stroke(); g.beginPath(); g.arc(134, 86, 15, -1.4, 1.4); g.stroke();
+    [78, 98].forEach((x) => { g.beginPath(); g.moveTo(x, 52); g.quadraticCurveTo(x + 10, 42, x, 30); g.stroke(); });
+    g.fillStyle = "#f3efe4"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = `700 76px ${fonts.sans}`; g.fillText("CAFÉ", 385, 84);
+    nameTex.tex.needsUpdate = true;
+  };
+  drawName();
+  panel(1.5, 0.375, nameTex.tex, 0, 0.86, 0.1);
   const tagC = canvasTex(512, 128);
   let tagText = "";
   const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagC.tex, transparent: true, depthWrite: false }));
-  tag.position.y = -1.8; tag.scale.set(2.2, 0.55, 1);
+  tag.scale.set(2.6, 0.65, 1);
   const drawTag = (v: number) => {
     const t = "+" + v.toFixed(2);
     if (t === tagText) return;
     tagText = t;
-    const g = tagC.g; g.clearRect(0, 0, 512, 128); g.textAlign = "center";
-    g.fillStyle = "#ffffff"; g.font = `700 60px ${fonts.sans}`; g.fillText(t + " USDC", 256, 66);
-    g.fillStyle = "#8fbcd8"; g.font = `500 28px ${fonts.mono}`; g.fillText("MERCHANT", 256, 110);
+    const g = tagC.g; g.clearRect(0, 0, 512, 128); g.textAlign = "left";
+    g.font = `700 58px ${fonts.sans}`;
+    const label = t + " USDC", icon = hasLogo() ? 72 : 0, left = (512 - icon - g.measureText(label).width) / 2;
+    if (icon) g.drawImage(logo, left, 14, 60, 60);
+    g.fillStyle = "#ffffff"; g.fillText(label, left + icon, 66);
+    g.fillStyle = "#8fbcd8"; g.textAlign = "center"; g.font = `500 28px ${fonts.mono}`; g.fillText("MERCHANT", 256, 110);
     tagC.tex.needsUpdate = true;
   };
-  shop.add(ring1, ring2, core, tag);
+  shop.add(tag);
   const uShield = { value: 0 }, uHit = { value: 0 }, hitDir = new THREE.Vector3(-0.7, -0.45, 0.55).normalize();
   const SR = 1.5;
   const shield = new THREE.Mesh(new THREE.SphereGeometry(SR, 48, 32), new THREE.ShaderMaterial({
@@ -211,10 +273,18 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
   shop.add(shield, wire);
 
   // ----- coins -----
-  const coinTex = canvasTex(128, 128, (g) => { g.fillStyle = "#fff"; g.beginPath(); g.arc(64, 64, 64, 0, Math.PI * 2); g.fill(); g.lineWidth = 9; g.strokeStyle = "#9a9a9a"; g.beginPath(); g.arc(64, 64, 50, 0, Math.PI * 2); g.stroke(); g.fillStyle = "#555"; g.font = "800 70px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("$", 64, 68); }).tex;
-  const coinGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.07, 32); coinGeo.rotateX(Math.PI / 2);
+  const coinFace = canvasTex(256, 256);
+  const drawCoin = () => {
+    const g = coinFace.g; g.fillStyle = "#2775ca"; g.fillRect(0, 0, 256, 256);
+    if (hasLogo()) g.drawImage(logo, 0, 0, 256, 256);
+    coinFace.tex.needsUpdate = true;
+  };
+  drawCoin();
+  const coinGeo = new THREE.CylinderGeometry(0.26, 0.26, 0.07, 40); coinGeo.rotateX(Math.PI / 2); coinGeo.rotateZ(Math.PI / 2); // stands the logo upright on the near face
   const SPEND = 30, OVER = 16, COINS = SPEND + OVER, TRAIL = 14;
-  const coins = new THREE.InstancedMesh(coinGeo, [new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial({ map: coinTex }), new THREE.MeshBasicMaterial({ map: coinTex })], COINS);
+  const coinMat = () => new THREE.MeshBasicMaterial({ map: coinFace.tex, toneMapped: false });
+  const coins = new THREE.InstancedMesh(coinGeo, [new THREE.MeshBasicMaterial({ color: "#1c5a9e", toneMapped: false }), coinMat(), coinMat()], COINS);
+  const paidTint = new THREE.Color("#ffffff"), bouncedTint = new THREE.Color("#ff7a80");
   coins.frustumCulled = false; scene.add(coins);
   const blue = new THREE.Color("#2f9bff").multiplyScalar(1.5), red = new THREE.Color("#ff4550").multiplyScalar(1.5);
   const trailPos = new Float32Array(COINS * TRAIL * 3), trailCol = new Float32Array(COINS * TRAIL * 3);
@@ -247,11 +317,11 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
     const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     dist = wide ? Math.max(13.5, 9.4 / (2 * tan * camera.aspect * 0.58)) : Math.max(15, 6.6 / (2 * tan * camera.aspect));
     // move the stage right of the words on a wide screen, and below them on a phone
-    camera.setViewOffset(w, h, wide ? -w * 0.215 : 0, wide ? 0 : -h * 0.1, w, h);
+    camera.setViewOffset(w, h, wide ? -w * 0.19 : 0, wide ? 0 : -h * 0.1, w, h);
     camera.updateProjectionMatrix();
     uPx.value = (h * dpr) / (2 * tan);
-    if (wide) shopAt.set(3.45, 1.75, -1.2); else shopAt.set(1.1, 3.0, -1.2);
-    floor.position.y = wide ? -3.3 : -4.4; tag.position.y = wide ? -1.8 : 1.15;
+    if (wide) shopAt.set(3.25, 1.75, -1.2); else shopAt.set(1.4, 2.95, -1.2);
+    floor.position.y = wide ? -3.3 : -4.4; tag.position.set(wide ? 0 : -2.75, wide ? 1.55 : 0.1, 0); // above the cafe on a wide screen, beside it on a phone: never behind the card
     render();
   };
 
@@ -273,6 +343,10 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
     return u;
   };
   let p = 0, time = 0, mx = 0, my = 0;
+  const repaint = () => { if (gone) return; drawn = ""; tagText = ""; boardText = ""; drawCoin(); drawName(); render(); };
+  document.fonts?.ready.then(repaint);
+  logo.onload = repaint;
+  fetch("/api/coin-logos").then((r) => r.json()).then((l: Record<string, string>) => { if (l.USDC && !gone) logo.src = l.USDC; }).catch(() => {});
   const onMove = (e: PointerEvent) => { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; };
   addEventListener("pointermove", onMove);
 
@@ -294,20 +368,19 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
     shop.position.copy(shopAt);
     const shopIn = out(win(p, 0.23, 0.3)) * (1 - win(p, 0.78, 0.83));
     shop.scale.setScalar(Math.max(0.001, shopIn)); shop.visible = shopIn > 0;
-    ring1.rotation.set(Math.sin(time * 0.9) * 0.25, Math.sin(time * 0.7) * 0.45, 0); ring2.rotation.z = -time * 1.4 - p * 14;
-    core.scale.setScalar(2.2 + Math.sin(time * 6) * (p > 0.35 && p < 0.48 ? 0.5 : 0.08));
+    cafe.rotation.y = -0.22 + Math.sin(time * 0.7) * 0.06 + mx * 0.2;
+    drawBoard(s.declined ? "DECLINED" : s.used > 19.9 ? "PAID" : "OPEN");
     uShield.value = shieldOn; wireMat.opacity = shieldOn * 0.75; shield.visible = wire.visible = shieldOn > 0;
     shield.scale.setScalar(1.5 - 0.5 * shieldOn); wire.scale.copy(shield.scale); wire.rotation.y = time * 0.25 + p * 3;
     uHit.value = s.declined ? (win(p, 0.6, 0.73) * 5) % 1 : 0;
-    (ring1.material as THREE.MeshBasicMaterial).color.copy(s.declined ? red : blue);
     hitAt.copy(shopAt).addScaledVector(hitDir, SR);
 
     for (let i = 0; i < COINS; i++) {
       const u = coinAt(i, p, V), bounced = i >= SPEND && u > 0.55;
-      M.position.copy(V); M.rotation.set(u * 7 + i, u * 11 + i * 0.7, i);
-      M.scale.setScalar(u ? Math.min(1, u * 7, (1 - u) * 7) * (0.8 + hash(i) * 0.5) : 0);
+      M.position.copy(V); M.rotation.set(Math.sin(u * 9 + i) * 0.45, Math.sin(u * 7 + i * 0.7) * 0.7, Math.sin(i * 2.3) * 0.25);
+      M.scale.setScalar(u ? Math.min(1, u * 7, (1 - u) * 7) * (0.75 + hash(i) * 0.45) : 0);
       M.updateMatrix(); coins.setMatrixAt(i, M.matrix);
-      const c = bounced ? red : blue; coins.setColorAt(i, c);
+      const c = bounced ? red : blue; coins.setColorAt(i, bounced ? bouncedTint : paidTint);
       for (let t = 0; t < TRAIL; t++) {
         const o = (i * TRAIL + t) * 3, on = u && coinAt(i, p - t * 0.0022, V);
         if (on) { trailPos.set([V.x, V.y, V.z], o); const f = 1 - t / TRAIL; trailCol.set([c.r * f * 0.6, c.g * f * 0.6, c.b * f * 0.6], o); }
@@ -355,7 +428,7 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
   return {
     set(v) { p = v; if (still) render(); },
     dispose() {
-      renderer.setAnimationLoop(null); io.disconnect(); ro.disconnect(); removeEventListener("pointermove", onMove);
+      gone = true; renderer.setAnimationLoop(null); io.disconnect(); ro.disconnect(); removeEventListener("pointermove", onMove);
       scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose()); });
       textures.forEach((t) => t.dispose()); scene.environment?.dispose(); pmrem.dispose(); renderer.dispose();
     },
