@@ -1,4 +1,4 @@
-// The hero object: a dark green metal SWITCH card, rendered with three.js. One coin travels from the hero to the pinned "engrave" section,
+// The hero object: a lavender-metal SWITCH card, rendered with three.js. One coin travels from the hero to the pinned "engrave" section,
 // the brief types itself onto its face as you scroll, it flips to show the terms engraved on the back, then it leaves.
 // On load it drops in from above, tumbling and bouncing. On the way down the page it opens into its layers.
 import * as THREE from "three";
@@ -29,7 +29,7 @@ function guilloche(g: CanvasRenderingContext2D, cx: number, cy: number, rx: numb
   for (let k = 0; k < n; k++) {
     g.save(); g.translate(cx, cy); g.rotate((k * Math.PI) / n);
     g.beginPath(); g.ellipse(0, 0, rx, ry + (k % 3) * 6, 0, 0, Math.PI * 2);
-    g.strokeStyle = `rgba(150, 232, 188, ${a * 0.6 + 0.05 * (k % 2)})`; g.stroke(); g.restore();
+    g.strokeStyle = `rgba(88, 84, 112, ${a + 0.12 * (k % 2)})`; g.stroke(); g.restore();
   }
 }
 
@@ -67,53 +67,51 @@ export function initScene(root: HTMLElement, canvas: HTMLCanvasElement): Scene |
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95; renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.03).texture; scene.environmentIntensity = 0.22;
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100); camera.position.set(0, 0, 16);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x86d9b2, 0.55));
-  const key = new THREE.DirectionalLight(0xffffff, 1.05); key.position.set(-9, 7, 3.5); scene.add(key);
-  const rim = new THREE.DirectionalLight(0xbdffdb, 0.7); rim.position.set(6, -2, -4); scene.add(rim);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xb9aef0, 0.55));
+  const key = new THREE.DirectionalLight(0xffffff, 2.3); key.position.set(-9, 7, 3.5); scene.add(key);
+  const rim = new THREE.DirectionalLight(0xd2c8ff, 1.4); rim.position.set(6, -2, -4); scene.add(rim);
 
   const face = (paint: (g: CanvasRenderingContext2D, arg: never) => void) => {
     const c = document.createElement("canvas"); c.width = W; c.height = H;
     const g = c.getContext("2d")!;
     const tex = new THREE.CanvasTexture(c); tex.anisotropy = 8; tex.colorSpace = THREE.SRGBColorSpace;
     const draw = (arg?: unknown) => {
-      g.save();
-      const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, "#031710"); bg.addColorStop(0.5, "#0a3a29"); bg.addColorStop(1, "#02100a");
-      g.fillStyle = bg; g.fillRect(0, 0, W, H);
+      g.save(); g.fillStyle = "#d9d6e6"; g.fillRect(0, 0, W, H);
       guilloche(g, W * 0.72, H * 0.5, 520, 150, 56, 0.16); guilloche(g, W * 0.3, H * 0.62, 300, 90, 28, 0.12);
       g.restore();
-      g.lineWidth = 6; g.strokeStyle = "#d8bd74"; rr(g, 14, 14, W - 28, H - 28, 44); g.stroke();
-      g.lineWidth = 2; g.strokeStyle = "rgba(216, 189, 116, 0.45)"; rr(g, 30, 30, W - 60, H - 60, 32); g.stroke();
+      g.lineWidth = 6; g.strokeStyle = "#f6f6f8"; rr(g, 14, 14, W - 28, H - 28, 44); g.stroke();
+      g.lineWidth = 2; g.strokeStyle = "#8a8a92"; rr(g, 30, 30, W - 60, H - 60, 32); g.stroke();
       (paint as (g: CanvasRenderingContext2D, a: unknown) => void)(g, arg);
       tex.needsUpdate = true;
     };
     return { tex, draw };
   };
   const front = face((g, txt: string) => {
-    mark(g, 118, 120, 0.62, "#e6c878");
-    g.fillStyle = "#f1fff7"; g.textAlign = "left"; g.textBaseline = "middle"; g.font = `600 44px ${fam}`; g.fillText("SWITCH", 176, 120);
+    mark(g, 118, 120, 0.62, "#4e4968");
+    g.fillStyle = "#4e4968"; g.textAlign = "left"; g.textBaseline = "middle"; g.font = `600 44px ${fam}`; g.fillText("SWITCH", 176, 120);
     g.font = `500 24px ${monoFam}`; g.textAlign = "right"; g.fillText("BLEND V2 · TESTNET", W - 72, 120);
-    g.fillStyle = "#f1fff7"; g.textAlign = "left"; g.textBaseline = "alphabetic";
+    g.fillStyle = "#3a3650"; g.textAlign = "left"; g.textBaseline = "alphabetic";
     if (txt) { g.font = `600 46px ${fam}`; wrap(g, txt, 236, 262, W - 236 - 72, 58); }
     else { g.font = `600 78px ${fam}`; g.fillText("Pool A → Pool B", 236, 292); }
-    g.font = `500 24px ${monoFam}`; g.fillStyle = "#a9ddc3"; g.fillText("ONE TRANSACTION · ATOMIC MIGRATION", 72, H - 92);
+    g.font = `500 24px ${monoFam}`; g.fillStyle = "#5a5676"; g.fillText("ONE TRANSACTION · ATOMIC MIGRATION", 72, H - 92);
     g.textAlign = "right"; g.fillText("UNAUDITED", W - 72, H - 92);
   });
   const back = face((g, lines: string[]) => {
-    g.fillStyle = "#020b07"; g.fillRect(0, 86, W, 120);
-    g.fillStyle = "#e6c878"; g.textAlign = "left"; g.textBaseline = "middle"; g.font = `500 26px ${monoFam}`; g.fillText("YOUR MOVE", 72, 262);
-    g.fillStyle = "#f1fff7"; g.font = `600 58px ${fam}`; lines.forEach((l, i) => g.fillText(l, 72, 330 + i * 70));
-    g.fillStyle = "#e8f6ee"; rr(g, 72, H - 130, W - 144, 56, 12); g.fill();
-    g.fillStyle = "#10372a"; g.font = `600 22px ${monoFam}`; g.textAlign = "center"; g.fillText("SIGNED ONCE · CHECKED ON CHAIN · ALL OR NOTHING", W / 2, H - 102);
+    g.fillStyle = "#2c2842"; g.fillRect(0, 86, W, 120);
+    g.fillStyle = "#3a3650"; g.textAlign = "left"; g.textBaseline = "middle"; g.font = `500 26px ${monoFam}`; g.fillText("YOUR MOVE", 72, 262);
+    g.font = `600 58px ${fam}`; lines.forEach((l, i) => g.fillText(l, 72, 330 + i * 70));
+    g.fillStyle = "#f4f2fb"; rr(g, 72, H - 130, W - 144, 56, 12); g.fill();
+    g.fillStyle = "#55555e"; g.font = `600 22px ${monoFam}`; g.textAlign = "center"; g.fillText("SIGNED ONCE · CHECKED ON CHAIN · ALL OR NOTHING", W / 2, H - 102);
   });
   const idleText = () => front.draw("");
   idleText(); back.draw(TERMS);
   document.fonts?.ready.then(() => { idleText(); back.draw(TERMS); shown = -1; });
 
-  const TINT = new THREE.Color("#ffffff");
-  const faceMat = (map: THREE.Texture) => new THREE.MeshPhysicalMaterial({ color: TINT, map, bumpMap: map, bumpScale: 2.2, metalness: 0.3, roughness: 0.42, clearcoat: 0.45, clearcoatRoughness: 0.2, specularIntensity: 0.5, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.22 });
-  const edgeMat = new THREE.MeshPhysicalMaterial({ color: "#c9a95a", metalness: 1, roughness: 0.28 });
+  const TINT = new THREE.Color("#BBB0EF");
+  const faceMat = (map: THREE.Texture) => new THREE.MeshPhysicalMaterial({ color: TINT, map, bumpMap: map, bumpScale: 2.2, metalness: 1, roughness: 0.3, envMapIntensity: 0.5, clearcoat: 0.6, clearcoatRoughness: 0.2, iridescence: 0.3, iridescenceIOR: 1.4 });
+  const edgeMat = new THREE.MeshPhysicalMaterial({ color: TINT, metalness: 1, roughness: 0.28 });
   const CW = 1.6, CH = CW * H / W, D = 0.045, R = 0.09;
   const shape = new THREE.Shape();
   shape.moveTo(-CW / 2 + R, -CH / 2); shape.lineTo(CW / 2 - R, -CH / 2); shape.quadraticCurveTo(CW / 2, -CH / 2, CW / 2, -CH / 2 + R);
@@ -135,14 +133,14 @@ export function initScene(root: HTMLElement, canvas: HTMLCanvasElement): Scene |
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; return tex;
   };
   const chipTex = paint2(120, 92, (g) => {
-    g.fillStyle = "#e0c272"; rr(g, 0, 0, 120, 92, 16); g.fill(); g.lineWidth = 3; g.strokeStyle = "#7d6228"; rr(g, 1.5, 1.5, 117, 89, 15); g.stroke();
+    g.fillStyle = "#c9c2e8"; rr(g, 0, 0, 120, 92, 16); g.fill(); g.lineWidth = 3; g.strokeStyle = "#8a85a8"; rr(g, 1.5, 1.5, 117, 89, 15); g.stroke();
     g.beginPath(); g.moveTo(0, 46); g.lineTo(120, 46); g.moveTo(40, 0); g.lineTo(40, 92); g.moveTo(80, 0); g.lineTo(80, 92); g.stroke();
   });
-  const chipMat = faceMat(chipTex); chipMat.transparent = true; chipMat.color.setScalar(1); chipMat.emissiveMap = chipTex;
+  const chipMat = faceMat(chipTex); chipMat.transparent = true; chipMat.color.setScalar(1);
   const chip = new THREE.Mesh(new THREE.PlaneGeometry((120 / W) * CW, (92 / H) * CH), chipMat);
   chip.position.set((132 / W - 0.5) * CW, (0.5 - 274 / H) * CH, fz + 0.004); coin.add(chip);
-  const glassMat = new THREE.MeshBasicMaterial({ color: "#2f8f68", transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
-  const rimMat = new THREE.LineBasicMaterial({ color: "#b8943f", transparent: true, opacity: 0, toneMapped: false });
+  const glassMat = new THREE.MeshBasicMaterial({ color: "#9a90d8", transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  const rimMat = new THREE.LineBasicMaterial({ color: "#8a85a8", transparent: true, opacity: 0, toneMapped: false });
   const glass = new THREE.Group();
   glass.add(new THREE.Mesh(faceGeo, glassMat), new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(shape.getPoints(24)), rimMat));
   coin.add(glass);
@@ -164,7 +162,7 @@ export function initScene(root: HTMLElement, canvas: HTMLCanvasElement): Scene |
   const rand = (a: number, b: number) => a + Math.random() * (b - a);
   /** A random outward velocity: mostly sideways and up, some straight at the viewer. */
   const throwOut = (min: number, max: number) => { const a = Math.random() * Math.PI * 2, v = rand(min, max); return new THREE.Vector3(Math.cos(a) * v, rand(0.5, max * 0.85), Math.sin(a) * v * 0.55); };
-  const tones = [new THREE.Color("#e0b23f"), new THREE.Color("#1f8a62"), new THREE.Color("#0d5a40"), new THREE.Color("#ff9d3c")];
+  const tones = [new THREE.Color("#e0b23f"), new THREE.Color("#8e83e0"), new THREE.Color("#8a85a8"), new THREE.Color("#ff9d3c")];
   const clouds = ([[520, 0.1], [130, 0.24]] as const).map(([n, size]) => {
     const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), vel = Array.from({ length: n }, () => throwOut(2, 11));
     for (let i = 0; i < n; i++) { const c = tones[i % 4]; col.set([c.r, c.g, c.b], i * 3); }
@@ -179,20 +177,20 @@ export function initScene(root: HTMLElement, canvas: HTMLCanvasElement): Scene |
     return { m, vel: throwOut(2.5, 9), spin: rand(4, 14), size: rand(1.6, 3.4) };
   });
   const rubbleGeo = new THREE.TetrahedronGeometry(0.11);
-  const rubbleMats = ["#0d5a40", "#062b1d", "#c9a44c"].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.4, flatShading: true }));
+  const rubbleMats = ["#d9d6e6", "#8a85a8", "#c9a44c"].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.4, flatShading: true }));
   const rubble = Array.from({ length: 90 }, (_, i) => {
     const m = new THREE.Mesh(rubbleGeo, rubbleMats[i % 3]); boom.add(m);
     return { m, vel: throwOut(2, 10), spin: rand(3, 12), size: rand(0.5, 2.4) };
   });
   const dust = Array.from({ length: 18 }, (_, i) => {
-    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft, color: i % 2 ? "#a99773" : "#6f9a85", transparent: true, opacity: 0, depthWrite: false }));
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft, color: i % 2 ? "#a99773" : "#9a93bd", transparent: true, opacity: 0, depthWrite: false }));
     boom.add(m);
     return { m, dir: (i % 2 ? 1 : -1) * rand(0.6, 5.5), rise: rand(0.1, 1.1), size: rand(1, 2.4) };
   });
   const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft, color: "#ffc25a", transparent: true, opacity: 0, depthWrite: false, depthTest: false, toneMapped: false }));
   boom.add(flash);
   // shockwaves: three along the floor, one facing you
-  const waves = ["#c9a44c", "#1f7a58", "#d97b32", "#2a9a70"].map((color, i) => {
+  const waves = ["#c9a44c", "#6a5ce0", "#d97b32", "#8e83e0"].map((color, i) => {
     const m = new THREE.Mesh(new THREE.RingGeometry(i === 3 ? 0.95 : 0.84, 1, 96), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
     boom.add(m);
     return m;
@@ -225,7 +223,7 @@ export function initScene(root: HTMLElement, canvas: HTMLCanvasElement): Scene |
   };
 
   const sc = document.createElement("canvas"); sc.width = sc.height = 256;
-  { const g = sc.getContext("2d")!; const gr = g.createRadialGradient(128, 128, 8, 128, 128, 128); gr.addColorStop(0, "rgba(8,62,42,.42)"); gr.addColorStop(1, "rgba(8,62,42,0)"); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); }
+  { const g = sc.getContext("2d")!; const gr = g.createRadialGradient(128, 128, 8, 128, 128, 128); gr.addColorStop(0, "rgba(50,38,120,.42)"); gr.addColorStop(1, "rgba(50,38,120,0)"); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); }
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false }));
   scene.add(shadow);
 
