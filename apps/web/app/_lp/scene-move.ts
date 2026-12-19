@@ -1,5 +1,6 @@
 // The one-transaction move as a 3D scene, driven by the section's scroll timeline:
-// two pools with glass tanks (USDC owed, XLM locked), the router's rings between them, and the real coins flying.
+// two pools with glass tanks (USDC owed, XLM locked), the router machine between them, and the real coins flying.
+// Coins the router is holding stack up on top of it; when every check passes, a lid drops and seals it.
 // The numbers stay in the HTML cards beside it; this draws only what moves. Transparent, so the panel colour shows through.
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -60,7 +61,7 @@ export function initMove(host: HTMLElement, canvas: HTMLCanvasElement, fonts: { 
   let gone = false;
   fetch("/api/coin-logos").then((r) => r.json()).then((l: Record<string, string>) => { if (gone) return; if (l.USDC) images.USDC.src = l.USDC; if (l.XLM) images.XLM.src = l.XLM; }).catch(() => {});
   const coinGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.12, 40); coinGeo.rotateX(Math.PI / 2); coinGeo.rotateZ(Math.PI / 2); // logo upright on the near face
-  const coinMats = (i: number) => { const f = () => new THREE.MeshBasicMaterial({ map: faces[i], toneMapped: false }); return [metal(i ? "#8d88a6" : "#1d5c9f", 0.35), f(), f()]; };
+  const coinMats = (i: number) => { const f = () => new THREE.MeshBasicMaterial({ map: faces[i], toneMapped: false }); return [new THREE.MeshBasicMaterial({ color: i ? "#b9b4d0" : "#4a97e8", toneMapped: false }), f(), f()]; };
 
   // ----- the two pools -----
   const TUBE = 4.3, FLOOR = -2.9;
@@ -92,29 +93,63 @@ export function initMove(host: HTMLElement, canvas: HTMLCanvasElement, fonts: { 
   };
   const A = pool("POOL A", "#2c2842"), B = pool("POOL B", "#6a5ce0");
 
-  // ----- the router: two rings round a core, and nothing ever crosses the mark on it -----
+  // ----- the router: a six-sided machine with a screen, standing on the same floor as the pools -----
   const router = new THREE.Group(); scene.add(router);
   const under = shadow(scene, 6, FLOOR - 0.34);
-  const ringMats = [metal("#b9b1ee", 0.18), metal("#e7e3f7", 0.22)];
-  const rings = [[2.15, 0.17], [1.72, 0.09]].map(([r, w], i) => add(new THREE.Mesh(new THREE.TorusGeometry(r, w, 20, 120), ringMats[i]), router));
-  const ticks = Array.from({ length: 36 }, (_, i) => { const m = add(new THREE.Mesh(new RoundedBoxGeometry(0.06, 0.22, 0.06, 2, 0.02), metal("#8d86c9", 0.4)), rings[0], Math.cos((i / 36) * Math.PI * 2) * 2.45, Math.sin((i / 36) * Math.PI * 2) * 2.45); m.rotation.z = (i / 36) * Math.PI * 2 - Math.PI / 2; return m; });
-  const core = add(new THREE.Group(), router);
-  add(new THREE.Mesh(new RoundedBoxGeometry(1.5, 1.5, 0.45, 5, 0.22), ceramic("#4b3fc0")), core);
-  const markTex = paint(256, 256, (g) => {
-    g.strokeStyle = "#fff"; g.lineWidth = 22; g.lineCap = "round"; g.lineJoin = "round";
-    g.beginPath(); g.moveTo(58, 96); g.lineTo(192, 96); g.moveTo(154, 58); g.lineTo(194, 96); g.lineTo(154, 134); g.stroke();
-    g.beginPath(); g.moveTo(198, 164); g.lineTo(64, 164); g.moveTo(102, 126); g.lineTo(62, 164); g.lineTo(102, 202); g.stroke();
-  }).tex;
-  add(new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), new THREE.MeshBasicMaterial({ map: markTex, transparent: true, toneMapped: false })), core, 0, 0, 0.24);
-  const label = paint(384, 96, (c) => { c.fillStyle = "rgba(255,255,255,.92)"; c.beginPath(); c.roundRect(48, 14, 288, 68, 34); c.fill(); c.fillStyle = "#3a3650"; c.textAlign = "center"; c.textBaseline = "middle"; c.font = `600 34px ${fonts.mono}`; c.fillText("ROUTER", 192, 50); });
-  add(new THREE.Sprite(new THREE.SpriteMaterial({ map: label.tex, depthWrite: false, toneMapped: false })), router, 0, -2.9, 0.6).scale.set(2.6, 0.65, 1);
-  // the check that draws itself once everything has passed, and the wave it sends out
-  const tickCurve = new THREE.CurvePath<THREE.Vector3>();
-  tickCurve.add(new THREE.LineCurve3(new THREE.Vector3(-0.85, 0.05, 0), new THREE.Vector3(-0.25, -0.55, 0)));
-  tickCurve.add(new THREE.LineCurve3(new THREE.Vector3(-0.25, -0.55, 0), new THREE.Vector3(0.95, 0.7, 0)));
-  const check = add(new THREE.Mesh(new THREE.TubeGeometry(tickCurve, 80, 0.17, 14), new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#ffffff", emissiveIntensity: 0.55, roughness: 0.3 })), router, 0, 0, 0.75);
-  const checkCount = check.geometry.index!.count;
-  const wave = add(new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 96), new THREE.MeshBasicMaterial({ color: GREEN, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })), router);
+  /** A six-sided slab with one face to the front. */
+  const hex = (r: number, h: number, mat: THREE.Material, y: number, into: THREE.Object3D = router, edge?: string) => {
+    const geo = new THREE.CylinderGeometry(r, r, h, 6); geo.rotateY(Math.PI / 6);
+    const m = add(new THREE.Mesh(geo, mat), into, 0, y);
+    if (edge) m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: edge, toneMapped: false })));
+    return m;
+  };
+  const flat = (color: string, metalness = 0.55, roughness = 0.32) => new THREE.MeshStandardMaterial({ color, metalness, roughness, flatShading: true });
+  hex(2.05, 0.3, flat("#f2effb", 0.05, 0.4), 0.15);
+  hex(2.12, 0.1, flat("#6a5ce0", 0.3), 0.05);
+  hex(1.72, 0.2, flat("#c9c5da", 1, 0.3), 0.4);
+  const body = hex(1.55, 2.4, flat("#2b2560"), 1.7, router, "#8f85e8");
+  const collar = hex(1.72, 0.3, flat("#d9d6e8", 1, 0.26), 3.05);
+  hex(1.25, 0.08, flat("#17142f", 0.3, 0.5), 3.23); // the tray the coins stack on
+  // the screen: what the router is doing right now
+  const screen = paint(448, 640);
+  add(new THREE.Mesh(new RoundedBoxGeometry(1.44, 2.02, 0.12, 4, 0.06), flat("#0c0a1d", 0.4, 0.3)), router, 0, 1.7, 1.33);
+  add(new THREE.Mesh(new THREE.PlaneGeometry(1.32, 1.886), new THREE.MeshBasicMaterial({ map: screen.tex, toneMapped: false })), router, 0, 1.7, 1.4);
+  let shown = "";
+  const drawScreen = (step: number, sealed: boolean) => {
+    const id = sealed ? "sealed" : String(step);
+    if (id === shown) return;
+    shown = id;
+    const g = screen.g;
+    const bg = g.createLinearGradient(0, 0, 0, 640); bg.addColorStop(0, sealed ? "#0f5a3c" : "#2a2270"); bg.addColorStop(1, sealed ? "#07301f" : "#120e33");
+    g.fillStyle = bg; g.fillRect(0, 0, 448, 640);
+    g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillStyle = sealed ? "#a8ecc9" : "#b6adf5";
+    g.font = `600 34px ${fonts.mono}`; g.fillText("ROUTER", 224, 74);
+    g.strokeStyle = "#ffffff"; g.lineWidth = 26; g.lineCap = "round"; g.lineJoin = "round";
+    if (sealed) { // a closed padlock
+      g.beginPath(); g.arc(224, 228, 62, Math.PI, 0); g.lineTo(286, 282); g.moveTo(162, 228); g.lineTo(162, 282); g.stroke();
+      g.fillStyle = "#ffffff"; g.beginPath(); g.roundRect(124, 270, 200, 148, 30); g.fill();
+      g.fillStyle = "#0f5a3c"; g.beginPath(); g.arc(224, 332, 22, 0, Math.PI * 2); g.fill(); g.fillRect(214, 340, 20, 40);
+    } else { // the SWITCH arrows
+      g.beginPath(); g.moveTo(108, 250); g.lineTo(332, 250); g.moveTo(276, 194); g.lineTo(334, 250); g.lineTo(276, 306); g.stroke();
+      g.beginPath(); g.moveTo(340, 368); g.lineTo(116, 368); g.moveTo(172, 312); g.lineTo(114, 368); g.lineTo(172, 424); g.stroke();
+    }
+    g.fillStyle = "#ffffff"; g.font = `700 82px ${fonts.sans}`; g.fillText(sealed ? "SEALED" : ["BORROW", "REPAY", "MOVE", "VERIFY"][step], 224, 516);
+    for (let i = 0; i < 4; i++) { g.fillStyle = sealed ? "#7dffbd" : i <= step ? "#b6adf5" : "rgba(255,255,255,.18)"; g.beginPath(); g.roundRect(48 + i * 92, 560, 76, 18, 9); g.fill(); }
+    screen.tex.needsUpdate = true;
+  };
+  drawScreen(0, false);
+  // light bars on the two angled faces: they run upward while money is moving
+  const bars = [-1, 1].flatMap((side) => Array.from({ length: 5 }, (_, i) => {
+    const mat = new THREE.MeshBasicMaterial({ color: "#8f85e8", transparent: true, toneMapped: false });
+    const m = add(new THREE.Mesh(new RoundedBoxGeometry(0.92, 0.13, 0.05, 2, 0.02), mat), router, side * Math.sin(Math.PI / 3) * 1.36, 0.9 + i * 0.4, Math.cos(Math.PI / 3) * 1.36);
+    m.rotation.y = (side * Math.PI) / 3;
+    return { mat, i };
+  }));
+  // the lid that seals it once everything has passed
+  const lid = add(new THREE.Group(), router);
+  hex(1.72, 0.34, flat("#2b2560"), 0, lid, "#7dffbd");
+  hex(1.2, 0.2, flat("#d9d6e8", 1, 0.26), 0.27, lid);
+  hex(0.55, 0.3, flat("#2fae74", 0.4, 0.3), 0.52, lid);
 
   // ----- the four flights: a ribbon that draws itself and a string of coins along it -----
   const PER = 9, GAP = 0.075, SPAN = 1.65; // coins in a string, the space between them, and how far one flow runs
@@ -135,12 +170,12 @@ export function initMove(host: HTMLElement, canvas: HTMLCanvasElement, fonts: { 
     narrow = w < 700; width = 10 * camera.aspect;
     const x = narrow ? width * 0.3 : width * 0.205, s = Math.min(narrow ? 1 : 1.14, width / (narrow ? 17 : 25)), y = narrow ? 1.7 : 0.35;
     A.g.position.set(-x, y, 0); B.g.position.set(x, y, 0); A.g.scale.setScalar(s); B.g.scale.setScalar(s);
-    router.position.set(0, y + (narrow ? 0.2 : 0.35) * s, 0); router.scale.setScalar(narrow ? s * 0.72 : s);
+    router.position.set(0, y + (FLOOR - 0.3) * s, 0); router.scale.setScalar(narrow ? s * 0.92 : s * 1.22); // the machine is the hero of this stage
     under.position.set(0, y + (FLOOR - 0.34) * s, 0); under.scale.setScalar(s);
     coinSize = s * (narrow ? 0.95 : 0.9);
     // flights start and end at the mouths of the tanks
     const mouth = (p: ReturnType<typeof pool>, k: number) => new THREE.Vector3(p.g.position.x + p.tanks[k].x * s, y + (p.tanks[k].base + TUBE + 0.15) * s, 0);
-    const hub = router.position.clone(); hub.z = -0.9; // behind the core: coins and lines dive under it, not across it
+    const hub = new THREE.Vector3(0, router.position.y + 3.55 * router.scale.y, 0); // into the top, never across the screen
     const arc = (i: number, from: THREE.Vector3, to: THREE.Vector3, lift: number, depth: number) => {
       const c = flights[i].curve;
       c.v0.copy(from); c.v3.copy(to);
@@ -149,10 +184,10 @@ export function initMove(host: HTMLElement, canvas: HTMLCanvasElement, fonts: { 
       flights[i].ribbon.geometry.dispose();
       flights[i].ribbon.geometry = new THREE.TubeGeometry(c, 90, 0.05 * s, 8);
     };
-    arc(0, mouth(B, 0), hub, 2.6, 1.2);   // borrow: Pool B to the router
-    arc(1, hub, mouth(A, 0), 2.6, 1.2);   // repay: router to Pool A
-    arc(2, mouth(A, 1), hub, -2.4, 4);    // collateral out, swinging low and close
-    arc(3, hub, mouth(B, 1), -2.4, 4);    // and into Pool B
+    arc(0, mouth(B, 0), hub, 2.5, 0.8);   // borrow: Pool B to the router
+    arc(1, hub, mouth(A, 0), 2.5, 0.8);   // repay: router to Pool A
+    arc(2, mouth(A, 1), hub, 1.2, 2.2);   // collateral out, lower and nearer
+    arc(3, hub, mouth(B, 1), 1.2, 2.2);   // and into Pool B
     render();
   };
 
@@ -185,17 +220,16 @@ export function initMove(host: HTMLElement, canvas: HTMLCanvasElement, fonts: { 
     }));
     B.rim.material.emissive.set(passed > 0.5 ? GREEN : "#6a5ce0"); B.rim.material.color.set(passed > 0.5 ? GREEN : "#6a5ce0");
 
-    // router: the rings turn like a gyroscope while money moves, then lock flat and turn green
-    const loose = 1 - passed;
-    rings[0].rotation.set(Math.sin(spin * 0.5) * 0.28 * loose, Math.sin(spin * 0.35) * 0.45 * loose, -spin * 0.25);
-    rings[1].rotation.set(Math.sin(spin * 1.1) * 0.55 * loose, Math.sin(spin * 0.7) * 0.45 * loose, 0); // tilts, but never far enough to pass over the core
-    ringMats[0].color.set("#b9b1ee").lerp(new THREE.Color(GREEN), passed);
-    (core.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial>).material.color.set("#4b3fc0").lerp(new THREE.Color("#1f9a63"), passed);
-    core.rotation.y = Math.sin(time * 0.7) * 0.22 * loose + mx * 0.3;
-    core.scale.setScalar(1 + (busy ? Math.sin(time * 9) * 0.035 : 0));
-    core.children[1].visible = passed < 0.5;
-    check.visible = passed > 0.02; check.geometry.setDrawRange(0, Math.floor((checkCount * out3(win(t, 3.3, 3.7))) / 3) * 3);
-    const u = win(t, 3.45, 4.2); wave.visible = u > 0 && u < 1; wave.scale.setScalar(2 + out3(u) * 5); wave.material.opacity = (1 - u) * 0.8;
+    // router: the screen says the step, the bars run while money moves, the lid drops when it has all passed
+    drawScreen(t >= 3 ? 3 : t >= 2 ? 2 : t >= 1 ? 1 : 0, passed > 0.6);
+    bars.forEach(({ mat, i }) => {
+      mat.color.set("#8f85e8").lerp(new THREE.Color("#4fe39c"), passed);
+      mat.opacity = passed > 0.5 ? 1 : busy ? 0.25 + 0.75 * Math.max(0, Math.sin(time * 7 - i * 1.25)) : 0.35;
+    });
+    const fall = smooth(win(t, 3.2, 3.55)), thud = t > 3.55 && t < 3.85 ? Math.sin(win(t, 3.55, 3.85) * Math.PI * 3) * (1 - win(t, 3.55, 3.85)) : 0;
+    lid.visible = fall > 0; lid.position.y = 3.37 + (1 - fall) * 1.7; lid.rotation.set((1 - fall) * 0.55, (1 - fall) * Math.PI * 0.66, 0); // tipped towards you while it falls, so it reads as a lid
+    body.scale.y = 1 - thud * 0.04; collar.position.y = 3.05 - thud * 0.1;
+    router.rotation.y = mx * 0.22 + Math.sin(time * 0.6) * 0.04 * (1 - passed);
 
     // the flights
     const prog = [st.borrow, st.repay, st.out, st.inn];
@@ -209,11 +243,13 @@ export function initMove(host: HTMLElement, canvas: HTMLCanvasElement, fonts: { 
     streams.forEach((mesh, k) => {
       const from = prog[k * 2], to = prog[k * 2 + 1];
       let n = 0;
-      const put = (pos: THREE.Vector3, size: number, i: number, tumble: number) => {
-        M.position.copy(pos); M.scale.setScalar(Math.max(0, size) * coinSize);
-        M.rotation.set(Math.sin(time * 3 + i + tumble) * 0.45, Math.sin(time * 2.4 + i * 0.7 + tumble * 7) * 0.8, Math.sin(i * 2.3) * 0.3);
+      const put = (pos: THREE.Vector3, size: number, i: number, tumble: number, lying = false) => {
+        const k3 = Math.max(0, size) * coinSize; M.position.copy(pos); M.scale.set(k3, k3, lying ? k3 * 0.55 : k3); // stacked coins are thin, so each one reads
+        if (lying) M.rotation.set(-Math.PI / 2, 0, Math.sin(i * 2.3) * 0.5);
+        else M.rotation.set(Math.sin(time * 3 + i + tumble) * 0.45, Math.sin(time * 2.4 + i * 0.7 + tumble * 7) * 0.8, Math.sin(i * 2.3) * 0.3);
         M.updateMatrix(); mesh.setMatrixAt(n++, M.matrix);
       };
+      let held = 0;
       [from, to].forEach((p, leg) => {
         for (let i = 0; i < PER; i++) {
           const u = p * SPAN - i * GAP;
@@ -221,12 +257,11 @@ export function initMove(host: HTMLElement, canvas: HTMLCanvasElement, fonts: { 
           else put(V.set(0, 0, 0), 0, i, 0);
         }
       });
-      // what has arrived at the router and not yet left orbits inside it
+      // what has arrived and not yet left again
+      for (let i = 0; i < PER; i++) if (win(from * SPAN - i * GAP, 0.85, 1) > 0.5 && win(to * SPAN - i * GAP, 0, 0.15) < 0.5) held++;
       for (let i = 0; i < PER; i++) {
-        const held = win(from * SPAN - i * GAP, 0.85, 1) * (1 - win(to * SPAN - i * GAP, 0, 0.15));
-        const a = (i / PER) * Math.PI * 2 + spin * 1.3 + k * Math.PI;
-        V.copy(router.position); V.x += Math.cos(a) * 1.75 * router.scale.x; V.y += Math.sin(a) * 1.75 * router.scale.x; V.z += 0.5 + Math.sin(a * 2) * 0.4;
-        put(V, held * 0.62, i, a);
+        V.set(router.position.x + Math.sin(i * 5.1) * 0.05, router.position.y + (3.34 + i * 0.15) * router.scale.y, router.position.z);
+        put(V, i < held ? 1.5 * (router.scale.x / coinSize) : 0, i, 0, true);
       }
       mesh.instanceMatrix.needsUpdate = true;
     });
@@ -257,7 +292,7 @@ export function initMove(host: HTMLElement, canvas: HTMLCanvasElement, fonts: { 
     dispose() {
       gone = true; renderer.setAnimationLoop(null); io.disconnect(); ro.disconnect(); removeEventListener("pointermove", onMove);
       scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose()); });
-      ticks.length = 0; textures.forEach((x) => x.dispose()); scene.environment?.dispose(); pmrem.dispose(); renderer.dispose();
+      textures.forEach((x) => x.dispose()); scene.environment?.dispose(); pmrem.dispose(); renderer.dispose();
     },
   };
 }
