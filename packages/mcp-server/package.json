@@ -1,0 +1,18 @@
+{
+  "name": "@switch/mcp-server",
+  "version": "0.1.0",
+  "description": "MCP server that lets an AI agent spend from a SWITCH V4 private card on Stellar Testnet (unaudited).",
+  "type": "module",
+  "private": true,
+  "bin": { "switch-mcp": "dist/index.js" },
+  "files": ["dist", "README.md"],
+  "engines": { "node": ">=22" },
+  "scripts": { "build": "npm --prefix ../.. run mcp:build" },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@stellar/stellar-sdk": "17.5.0",
+    "snarkjs": "0.8.1",
+    "zod": "^4.6.7"
+  },
+  "license": "GPL-3.0-only"
+}

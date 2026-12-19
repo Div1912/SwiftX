@@ -42,4 +42,7 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm run sdk:build
       - run: npm test
+      - run: npm run test:v4
+      - run: npm run test:zk
+      - run: npm run mcp:build
       - run: npm run web:build

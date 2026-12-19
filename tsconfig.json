@@ -14,7 +14,7 @@
   "include": [
     "sdk/**/*.ts",
     "apps/cli/**/*.ts",
-    "tests/**/*.ts", "scripts/oracle-anomaly.ts"
+    "tests/**/*.ts", "packages/mcp-server/src/**/*.ts", "scripts/oracle-anomaly.ts"
   ],
   "exclude": [
     "sdk/dist"

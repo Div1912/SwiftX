@@ -563,13 +563,16 @@ The shared demo vault above is read-only for everyone else: its line is **revoke
 
 ## V4: Private ZK spend (Testnet)
 
+V4 has four parts: private spend cards (zero-knowledge), encrypted accounting, an MCP server for AI agents, and an
+HTTP 402 (x402) endpoint the agent pays.
+
 A **sponsor** locks XLM in a vault of their own and hands out private spend cards. A card holder pays a merchant by
 making a BLS12-381 Groth16 proof that an active card with room under its limit authorised exactly this payment. The
 holder signs nothing and needs no Stellar account: a relayer submits the proof and pays the network fee.
 
 - **Public:** amount, recipient, vault, time and the vault's debt. **Private:** the card secret, its limit, what is
   left on it and which card of the set spent. The anonymity set is only as large as the number of cards and spends
-  sharing the vault; this demo has two cards.
+  sharing the vault; this demo has two active cards.
 - **Unaudited, single-contributor trusted setup.** Whoever kept the setup randomness could forge proofs and borrow
   up to the vault's stress floor. Testnet only.
 
@@ -583,11 +586,48 @@ holder signs nothing and needs no Stellar account: a relayer submits the proof a
 
 ### `/api/relay`
 
-Body: `{ vaultId, proof, publicInputs, recipient, maxFinalDebt, txExpiry, memoHash, encryptedMemo? }`. It serves only
+Body: `{ vaultId, proof, publicInputs, recipient, maxFinalDebt, txExpiry, memoHash, encryptedMemo? }`. After a confirmed
+spend it stores the encrypted memo with the transaction hash, debt, borrow APY and stressed health factor. It serves only
 the pinned vault, simulates `zk_spend` before signing, so a refused request costs no gas, and answers
 `{ error: { code, name, message, source } }` with the codes in `sdk/zk-errors.ts`. Rate limits (per IP and per vault)
 are kept in memory, so they reset on restart and are per server instance. It needs `SWITCH_RELAYER_SECRET`, a funded
 account used for nothing else; the most it pays for one submission is 3 XLM.
+
+### Encrypted accounting and the auditor link
+
+The card holder encrypts each invoice memo (vendor, category, invoice id, card, notes, time) to the sponsor with
+X25519 and AES-256-GCM (`sdk/memo.ts`). The SHA-256 of that ciphertext is the `memo_hash` inside the proof, so the
+chain fixes which memo belongs to which payment. The server only ever holds ciphertext.
+
+- **View key:** derived from the sponsor's signature over a fixed message. It stays in the sponsor's browser.
+- **Three-leg statement** (`sdk/statements.ts`, `/app/private` → Statement): the private spend, the Blend borrow behind
+  it (debt, APY, stressed health factor, interest since), and the repayments. Hashes, amounts and memo hashes are
+  re-read from Testnet; APY, health factor and `d_rate` are what the relayer recorded at spend time, because RPC forgets
+  them after about 7 days.
+- **Auditor link** `/audit/<token>#key=…`: no login. The path lists the disclosed transactions; the per-memo keys sit
+  in the URL fragment, which is never sent to a server. It exports a QuickBooks-style CSV and prints to PDF. The expiry
+  date is enforced by the page only: keys someone already copied keep working for those memos.
+
+### Policy Critic and the MCP server
+
+[`packages/mcp-server`](packages/mcp-server/README.md) (`@switch/mcp-server`, stdio, `npm run mcp:build`) exposes
+`switch_check_budget`, `switch_zk_pay`, `switch_pay_x402`, `switch_repay_debt` and `switch_refinance_scan`. The agent is
+configured with a card file only: no XLM, no USDC, no sponsor key. Before any proof is built the deterministic
+**Policy Critic** (`sdk/critic.ts`) checks the merchant allowlist, the single-payment cap, the card balance, the burst
+rate and a positive expected margin. It is a guard in the agent's own process; the contract and circuit enforce the
+hard limits whatever the agent does. Repaying needs a separate revenue account (which does need XLM for its fee).
+
+### x402 endpoint
+
+`GET /api/x402/stellar-alpha` answers `402` with x402 v2 message shapes (`PAYMENT-REQUIRED`, `PAYMENT-SIGNATURE`,
+`PAYMENT-RESPONSE` headers) for 2 test USDC. The scheme is our own, `zk-spend`, not the standard `exact` scheme with a
+facilitator: the client pays first through `/api/relay` and then sends the transaction hash, the memo envelope and a
+claim secret the envelope commits to. The server checks the transaction on Testnet (success, age, vault, recipient,
+amount), the memo hash and the claim secret, so a hash copied from an explorer unlocks nothing, and it accepts each
+hash once.
+
+Spent hashes and memos are stored in Supabase when the `v4_*` tables of `supabase/schema.sql` exist. Without them they
+go to a local file: fine for one machine, **not replay-safe or durable on serverless hosting**.
 
 ### Oracle on Testnet (read this)
 
@@ -598,10 +638,15 @@ constructor argument that accepts an independent secondary SEP-40 feed on Mainne
 
 ### Storage rent
 
-Spend commitments, nullifiers and the tree are written with 500,000 ledgers (about 29 days) of life; anyone can extend
+Soroban state has a time to live. Spend commitments, nullifiers and the tree are written with 500,000 ledgers (about 29 days) of life; anyone can extend
 them, and an archived entry can only be restored, never recreated, so a spent nullifier stays spent. The sponsor paid
 the code rent at deploy. `zk_spend` never renews it (that costs far more than a spend); sponsor calls and `repay` renew
 it once less than 100,000 ledgers remain.
+
+### Licences of the proving tools
+
+`snarkjs` and `circomlib` are **GPL-3.0**. They are used to build the circuit and keys, and `snarkjs` also runs as the
+prover in the browser demo and the MCP server, so anyone distributing those builds has to follow the GPL.
 
 ### V4 Testnet proof (`scripts/v4-zk-proof.ts`, spends sent through `/api/relay`)
 
@@ -615,18 +660,27 @@ it once less than 100,000 ledgers remain.
 | V4-P5 | sponsor revokes the card (one transaction) | [`019b111d…9d32`](https://stellar.expert/explorer/testnet/tx/019b111d94f87da89418c6baea6fabe135761c885d22c81b1ffb351d048b9d32) |
 | V4-P5 | the revoked card's spend reverts `#2 StaleActiveRoot` | [`b699c805…956a`](https://stellar.expert/explorer/testnet/tx/b699c8056a1ea1029ca62a085807cb6f857bf505675fc0fe615a5e11ad07956a) |
 | V4-Repay | `repay` 8 USDC: debt 12.00 to 4.00, health factor 6.86 to 20.58 | [`ccaf213d…adb1`](https://stellar.expert/explorer/testnet/tx/ccaf213d74d04ce1ed5beaab2b583b5d503d4d378791e3aca60c5c6d352fadb1) |
+| V4-P6 | agent (MCP server, card secret only) pays `/api/x402/stellar-alpha` 2 USDC; the endpoint verifies this transaction and releases the data | [`2c85732d…b250`](https://stellar.expert/explorer/testnet/tx/2c85732de8dbce3970f6afed8f18fd69422112efbe205863b713c91f7c12b250) |
+| V4-P6 | the job's client pays the agent 2.50 test USDC (**simulated revenue**, sent by the test-USDC issuer) | [`c310c2ef…59d4`](https://stellar.expert/explorer/testnet/tx/c310c2ef18f81bd59cf826449570e446d365ed13367a378dc6037700417b59d4) |
+| V4-P6 | the agent repays 2.000001 USDC: health factor 13.65 back to 20.48 | [`3b06c4d9…ffc2`](https://stellar.expert/explorer/testnet/tx/3b06c4d90e21b42e4a7b5f3e0606ebb10cd85736828d316418159e51cb14ffc2) |
+| V4-P6 | leftover 0.4 USDC profit sent to the sponsor | [`c6d8c142…ee45`](https://stellar.expert/explorer/testnet/tx/c6d8c1420aef7efe35c0e2f712d758e08ecb6a00aa0c803ad868d5d3c974ee45) |
+| V4-P6 | the same loop with the proof built in a browser | [`3719f089…2464`](https://stellar.expert/explorer/testnet/tx/3719f0898bf1f879c056c41d7131596d69bbfc2471c2006e2907c24c8cbc2464) |
 
 The relayer also refused a replay (#4), a tampered amount (#1), `nullifier + r` (#13), a changed debt cap (#16), a
 spend past the stress floor (#10) and the revoked card (#2), each at zero gas.
 
 **Cost of a confirmed `zk_spend` on Testnet:** 87.5M CPU instructions of the 400M limit, 8.1 MB memory of 41.9 MB,
 23 entries read, 7 written (3,172 bytes), fee 0.105 XLM for the first spend and 0.073 XLM for the second.
+That is **22%** of the instruction limit and **19%** of the memory limit.
 
 ### Run it
 
 ```bash
 npm run web:build && npx next start apps/web -p 3100      # with SWITCH_RELAYER_SECRET in apps/web/.env.local
 npx tsx scripts/v4-zk-proof.ts p2                          # then p3, p4, p5, repay (p1 deploys a fresh vault)
+npm run mcp:build
+npx tsx scripts/v4-agent-x402-proof.ts setup               # card files, view key, revenue account
+npx tsx scripts/v4-agent-x402-proof.ts p6                  # the agent loop on Testnet
 ```
 
 ## SDK (`@switch/sdk`)
@@ -700,6 +754,15 @@ The sponsor cannot change contract authorization, resource limits or debt obliga
 
 `GET` reports the relayer and the pinned vault. `POST` submits a `zk_spend` proof; see [V4](#v4-private-zk-spend-testnet).
 
+### `/api/v4/records`: encrypted spend records
+
+`GET` returns the vault's ciphertext memos and repayments. `POST { kind: "spend" | "repay", hash, memo? }` adds one
+only after the transaction is confirmed to be a call to the pinned vault and, for a memo, its hash matches.
+
+### `/api/x402/stellar-alpha`: paid data (HTTP 402)
+
+See [V4](#v4-private-zk-spend-testnet).
+
 ### `/api/faucet`: test USDC (Testnet only)
 
 `GET` → `{ "available": true, "amount": "500" }` (or `false` when the server has no key). `POST { "wallet": "G…" }` sends **500 test USDC** from the pools' USDC issuer to that wallet and returns `{ hash, amount }`.
@@ -750,15 +813,18 @@ cp apps/web/.env.example apps/web/.env.local
 |---|---|---|
 | `SPONSOR_SECRET_KEY` (a funded Testnet account) | Fee sponsorship for `SwitchRouter.migrate` | The "Gas sponsored" option is disabled; you pay the fee yourself |
 | `USDC_FAUCET_SECRET_KEY` (the pools' test-USDC issuer) | The "Get test USDC" button | The button does not appear |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (schema in `supabase/schema.sql`) | Activity history that follows a wallet across devices | History stays in this browser |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (schema in `supabase/schema.sql`) | Activity history that follows a wallet across devices; durable V4 memos and x402 replay protection | History stays in this browser; V4 records go to a local file |
 
 `.env.local` is git-ignored and every key is read only by a server route. Never use a `NEXT_PUBLIC_` prefix for these.
 
 ### Tests
 
 ```bash
-cargo test --workspace         # 27 contract integration tests: 15 SwitchRouter + 6 CreditPayRouter + 6 DelegatedCreditVault (real Blend V2 pools, no mocked lending)
+cargo test --workspace         # 37 contract integration tests: 15 SwitchRouter + 6 CreditPayRouter + 6 DelegatedCreditVault + 10 PrivateCreditVault (real Blend V2 pools, no mocked lending)
 npm test                       # 22 SDK / sponsor-route / credit-math / delegate unit tests (node:test, no network)
+npm run test:v4                # 11 V4 tests: relayer refusals, memos, statements, critic, x402, MCP (no network)
+npm run test:zk                # 7 circuit and prover tests
+npm run mcp:build              # build @switch/mcp-server
 npx tsc --noEmit               # typecheck
 npm run sdk:build              # build @switch/sdk
 npm run web:build              # production build of the web app
