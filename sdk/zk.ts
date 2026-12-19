@@ -1,5 +1,6 @@
 // SWITCH V4 private spend: card and state trees, witness input, BLS12-381 Groth16 proving and Soroban byte encoding.
 // Not exported from sdk/index.ts (it needs snarkjs). Testnet only, unaudited, single-contributor setup.
+/// <reference path="./snarkjs.d.ts" />
 import { Address, hash } from "@stellar/stellar-sdk";
 import * as snarkjs from "snarkjs";
 import { FR, hashNode, hashTagged } from "./poseidon";

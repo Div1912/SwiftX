@@ -1,6 +1,6 @@
 // The /api/relay payload for PrivateCreditVault.zk_spend: its shape, strict parsing and contract arguments.
 // No snarkjs import, so servers can use it without the prover.
-import { Address, StrKey, hash, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { Address, Networks, StrKey, TransactionBuilder, hash, nativeToScVal, scValToNative, rpc, xdr } from "@stellar/stellar-sdk";
 
 export const PUBLIC_FIELDS = ["active_cards_root", "state_root", "nullifier", "new_state_commit", "recipient_hash", "vault_context_hash"] as const;
 export interface RelayPublicInputs {
@@ -61,4 +61,54 @@ export function zkSpendArgs(r: RelayPayload): xdr.ScVal[] {
     }),
     new Address(r.recipient).toScVal(), i128(BigInt(r.maxFinalDebt)), u32(r.txExpiry), bytes(r.memoHash),
   ];
+}
+
+// ---------- reading a spend back from the chain ----------
+export interface ChainTx { successful: boolean; createdAt: number /* unix seconds */; ledger: number; envelope: string; via: "rpc" | "horizon" }
+const HORIZON = "https://horizon-testnet.stellar.org";
+
+/** A Testnet transaction from Soroban RPC, or from Horizon once it has left the RPC's ~7 day window. */
+export async function fetchTx(server: rpc.Server, txHash: string): Promise<ChainTx | null> {
+  if (!/^[0-9a-f]{64}$/.test(txHash)) return null;
+  const r = await server.getTransaction(txHash);
+  if (r.status !== "NOT_FOUND") return { successful: r.status === "SUCCESS", createdAt: Number(r.createdAt), ledger: r.ledger, envelope: r.envelopeXdr.toXDR("base64"), via: "rpc" };
+  const h = await fetch(`${HORIZON}/transactions/${txHash}`);
+  if (!h.ok) return null;
+  const j = (await h.json()) as { successful: boolean; created_at: string; ledger: number; envelope_xdr: string };
+  return { successful: j.successful, createdAt: Math.floor(Date.parse(j.created_at) / 1000), ledger: j.ledger, envelope: j.envelope_xdr, via: "horizon" };
+}
+
+export interface VaultCall { contract: string; fn: string; args: xdr.ScVal[]; source: string }
+/** The single contract call of a transaction, or null if it is anything else. */
+export function decodeCall(envelope: string): VaultCall | null {
+  const parsed = TransactionBuilder.fromXDR(envelope, Networks.TESTNET);
+  const tx = "innerTransaction" in parsed ? parsed.innerTransaction : parsed;
+  const op = tx.operations[0] as { type: string; func?: { type: string; invokeContract?: { contractAddress: unknown; functionName: { toString(): string }; args: xdr.ScVal[] } } };
+  const call = op?.func?.invokeContract;
+  if (tx.operations.length !== 1 || op.type !== "invokeHostFunction" || !call) return null;
+  return { contract: Address.fromScAddress(call.contractAddress as Parameters<typeof Address.fromScAddress>[0]).toString(), fn: call.functionName.toString(), args: call.args, source: tx.source };
+}
+
+export interface ZkSpendCall { vaultId: string; amount: bigint; recipient: string; memoHash: string; nullifier: string; source: string }
+export function decodeZkSpend(envelope: string): ZkSpendCall | null {
+  const c = decodeCall(envelope);
+  if (!c || c.fn !== "zk_spend" || c.args.length !== 6) return null;
+  const p = scValToNative(c.args[1]) as { amount: bigint; nullifier: bigint };
+  return {
+    vaultId: c.contract, amount: BigInt(p.amount), recipient: String(scValToNative(c.args[2])),
+    memoHash: Buffer.from(scValToNative(c.args[5]) as Uint8Array).toString("hex"), nullifier: BigInt(p.nullifier).toString(16).padStart(64, "0"), source: c.source,
+  };
+}
+
+/** Decoded data of every `name` event a contract emitted in an RPC getTransaction result. */
+export function contractEvents(result: rpc.Api.GetSuccessfulTransactionResponse, contract: string, name: string): { topics: unknown[]; data: unknown }[] {
+  const out: { topics: unknown[]; data: unknown }[] = [];
+  for (const ev of result.events?.contractEventsXdr?.flat() ?? []) {
+    const id = ev.contractId;
+    if (!id || StrKey.encodeContract(id.toXdrObject() as Parameters<typeof StrKey.encodeContract>[0]) !== contract) continue;
+    const body = ev.body.value;
+    if (!body.topics.length || scValToNative(body.topics[0]) !== name) continue;
+    out.push({ topics: body.topics.slice(1).map((t) => scValToNative(t)), data: scValToNative(body.data) });
+  }
+  return out;
 }
