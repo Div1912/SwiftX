@@ -1,0 +1,14 @@
+# Checks that the bytes sdk/zk.ts produces are what a real Soroban host (soroban-sdk 25.3.2) accepts.
+# Deliberately outside the root workspace, so `cargo test --workspace` and the contract tests are unchanged.
+[package]
+name = "switch-zk-soroban-check"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dev-dependencies]
+soroban-sdk = { version = "=25.3.2", features = ["testutils", "hazmat-crypto"] }
+soroban-poseidon = "=25.0.1"
+serde_json = "1"
