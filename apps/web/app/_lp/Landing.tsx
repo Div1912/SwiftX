@@ -217,12 +217,8 @@ export default function Landing() {
           last = p; shared?.set(p);
           const s = sharedState(p);
           box.classList.toggle("bad", s.declined || s.revoked);
-          const ok = p > 0.47 && p < 0.53;
-          ban.className = "l-sx-ban" + (s.declined || s.revoked ? " bad on" : ok ? " on" : "");
-          if (s.revoked) ban.textContent = "Revoked. Nothing can be spent.";
-          else if (s.declined) ban.textContent = "Declined. Over the limit.";
-          else if (ok) ban.textContent = "Paid 20 USDC.";
-          [0.14, 0.47, 0.57, 0.86].forEach((v, i) => logs[i].classList.toggle("on", p > v));
+          ban.textContent = s.revoked ? "The card is revoked. Nothing can be spent." : s.declined ? "Declined: over the limit." : s.paid ? "Approved: 20 USDC paid." : "";
+          [0.14, 0.4, 0.62, 0.89].forEach((v, i) => logs[i].classList.toggle("on", p > v));
           stp.forEach((x, i) => x.classList.toggle("on", i === s.step));
         };
         import("./scene-shared").then((m) => {
@@ -232,7 +228,7 @@ export default function Landing() {
           shared?.set(last);
         });
         cleanups.push(() => { gone = true; shared?.dispose(); shared = null; });
-        if (reduced) { one<HTMLElement>(".l-sx").style.height = "auto"; box.style.position = "relative"; render(0.5); }
+        if (reduced) { one<HTMLElement>(".l-sx").style.height = "auto"; box.style.position = "relative"; render(0.46); }
         else { render(0); ScrollTrigger.create({ trigger: ".l-sx", start: "top top", end: "bottom bottom", onUpdate: (s) => render(s.progress) }); }
         // the cat keeps quiet here: the section explains itself, and the bubble would cover the card
         ScrollTrigger.create({ trigger: ".l-sx", start: "top 60%", end: "bottom 40%", toggleClass: { targets: document.documentElement, className: "l-in-sx" } });
@@ -461,15 +457,15 @@ export default function Landing() {
 
       <section className="l-sx" id="l-shared">
         <div className="l-sx-card">
-          <canvas id="l-sxc" role="img" aria-label="A 50 USDC shared credit card: spent from, stopped at its limit, then revoked" />
+          <canvas id="l-sxc" role="img" aria-label="A shared card on a table: it pays 20 USDC, is declined over its limit, then is cut up when revoked" />
           <div className="l-sx-copy">
             <div className="l-eyebrow l-mono">Shared credit</div>
-            <h2 className="l-h2">Share your credit.<br /><em>Keep the limit.</em></h2>
+            <h2 className="l-h2">Share your credit.<br /><span className="l-soft">Keep the limit.</span></h2>
             <ol className="l-sx-steps">
               <li className="on"><b>1</b><span>Grant<small>50 USDC, for 24 hours.</small></span></li>
-              <li><b>2</b><span>Spend<small>One signature. No collateral of their own.</small></span></li>
+              <li><b>2</b><span>Spend<small>They tap and pay. No collateral of their own.</small></span></li>
               <li><b>3</b><span>Limit holds<small>The contract refuses anything over 50.</small></span></li>
-              <li><b>4</b><span>Revoke<small>One tap and the line is gone.</small></span></li>
+              <li><b>4</b><span>Revoke<small>Cut it off any time. The line is gone.</small></span></li>
             </ol>
             <div className="l-sx-log" id="l-sxlog">
               {V3.map(([what, hash, , bad]) => (
@@ -477,7 +473,7 @@ export default function Landing() {
               ))}
             </div>
           </div>
-          <div className="l-sx-ban" id="l-sxban" aria-live="polite" />
+          <p className="l-sx-say" id="l-sxban" aria-live="polite" />
         </div>
       </section>
 
