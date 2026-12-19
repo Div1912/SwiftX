@@ -261,11 +261,14 @@ export function initScene(root: HTMLElement, canvas: HTMLCanvasElement): Scene |
   const clock = new THREE.Clock();
   // the drop plays only for someone who lands at the top of the page and has not asked for less motion
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches || scrollY > 40;
-  let born = -1;
+  // build every shader before the first frame, so nothing stalls in the middle of the fall or at the hit
+  renderer.compile(scene, camera);
+  let age = 0, last = -1;
   renderer.setAnimationLoop(() => {
     const t = clock.getElapsedTime();
-    if (born < 0) born = t + 0.25;
-    const T = still ? 99 : Math.max(0, t - born);
+    // the drop runs on its own clock that never jumps: a slow frame delays it, it does not skip it
+    age += last < 0 ? 0 : Math.min(t - last, 0.05); last = t;
+    const T = still ? 99 : Math.max(0, age - 0.25);
     const travel = clamp(scrollY / engraveEl.offsetTop);
     const leave = clamp((scrollY - (engraveEl.offsetTop + engraveEl.offsetHeight - innerHeight)) / (innerHeight * 0.7));
     updateEngrave(engraveProgress());
