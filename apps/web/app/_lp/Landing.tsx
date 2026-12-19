@@ -208,17 +208,62 @@ export default function Landing() {
 
       // ----- shared credit: grant, spend, hit the limit, revoke, driven by scroll -----
       {
-        const lg = q<HTMLElement>(".l-v3 .l-lyr"), card = one<HTMLElement>("#l-vc"), tok = one<HTMLElement>("#l-vtok"), ban = one<HTMLElement>("#l-vban");
+        const lg = q<HTMLElement>(".l-v3 .l-lyr"), card = one<HTMLElement>("#l-vc"), ban = one<HTMLElement>("#l-vban");
+        const flip = one<HTMLElement>("#l-vflip"), shield = one<HTMLElement>("#l-shield"), vlock = one<HTMLElement>("#l-vlock"), coins = q<HTMLElement>(".l-v3 .l-vcoin"), orb1 = one<HTMLElement>("#l-orb1"), orb2 = one<HTMLElement>("#l-orb2");
+        // the revoked card, cut into triangles that can fly apart
+        const box = one<HTMLElement>("#l-shards"), cols = 4, rowsN = 3;
+        const pt = (x: number, y: number) => [x * (100 / cols) + (x % cols ? Math.sin(x * 7 + y * 3) * 7 : 0), y * (100 / rowsN) + (y % rowsN ? Math.cos(x * 5 + y * 11) * 9 : 0)];
+        const shards: { n: HTMLElement; x: number; y: number; seed: number }[] = [];
+        box.textContent = "";
+        for (let y = 0; y < rowsN; y++) for (let x = 0; x < cols; x++) {
+          const a = pt(x, y), b = pt(x + 1, y), c = pt(x + 1, y + 1), d = pt(x, y + 1);
+          for (const tri of (x + y) % 2 ? [[a, b, c], [a, c, d]] : [[a, b, d], [b, c, d]]) {
+            const n = card.cloneNode(true) as HTMLElement;
+            n.removeAttribute("id"); n.classList.add("rev");
+            n.querySelector("#l-vsp")!.textContent = "30.00"; n.querySelector("#l-vused")!.textContent = "20.00 USED"; n.querySelector("#l-vpill")!.textContent = "Revoked";
+            (n.querySelector("#l-vbar") as HTMLElement).style.width = "40%";
+            n.querySelectorAll("[id]").forEach((e) => e.removeAttribute("id"));
+            const cx = (tri[0][0] + tri[1][0] + tri[2][0]) / 3, cy = (tri[0][1] + tri[1][1] + tri[2][1]) / 3;
+            n.style.clipPath = `polygon(${tri.map(([u, v]) => `${u}% ${v}%`).join(",")})`;
+            n.style.transformOrigin = `${cx}% ${cy}%`;
+            box.appendChild(n);
+            shards.push({ n, x: (cx - 50) / 50, y: (cy - 50) / 50, seed: Math.sin(shards.length * 12.9898) });
+          }
+        }
+        const out = (x: number) => 1 - Math.pow(1 - x, 3);
         const logs = q("#l-vlog .r"), stp = q(".l-v3-steps li");
         const w2 = (x: number, a: number, b: number) => Math.min(1, Math.max(0, (x - a) / (b - a)));
         const render = (p: number) => {
           const sg = w2(p, 0.27, 0.44), used = 20 * sg * sg * (3 - 2 * sg);
           one("#l-vsp").textContent = (50 - used).toFixed(2); one("#l-vused").textContent = used.toFixed(2) + " USED";
           one<HTMLElement>("#l-vbar").style.width = (used / 50) * 100 + "%"; one("#l-vm").textContent = "+" + used.toFixed(2) + " USDC";
-          const tp = w2(p, 0.27, 0.42); tok.style.opacity = tp > 0 && tp < 1 ? "1" : "0"; tok.style.left = 52 + tp * 40 + "%"; tok.style.top = 38 - tp * 40 + Math.sin(tp * Math.PI) * -10 + "%";
-          const cin = w2(p, 0, 0.1), rej = p > 0.52 && p < 0.7, shake = rej ? Math.sin(p * 260) * 9 * (1 - w2(p, 0.54, 0.68)) : 0, rev = p > 0.8;
-          card.style.opacity = String(cin); card.style.transform = `translateX(${shake}px) translateY(${(1 - cin) * 40}px)`;
-          const wrap3 = card.parentElement!; wrap3.style.transform = `rotateY(${-16 + p * 32}deg) rotateX(${8 - Math.sin(p * Math.PI) * 6}deg)`; card.style.setProperty("--sx", String(-60 + p * 220) + "%");
+          const cin = out(w2(p, 0, 0.17)), rej = p > 0.52 && p < 0.7, shake = rej ? Math.sin(p * 260) * 9 * (1 - w2(p, 0.54, 0.68)) : 0, rev = p > 0.8;
+          // 1. grant: the card flies out of the distance, spinning
+          flip.style.opacity = String(Math.min(1, w2(p, 0, 0.04) + (reduced ? 1 : 0.15)));
+          flip.style.transform = `translate3d(${shake}px, ${(1 - cin) * 160}px, ${(1 - cin) * -900}px) rotateY(${(1 - cin) * -540}deg) rotateX(${(1 - cin) * 55}deg) rotateZ(${(1 - cin) * -18}deg)`;
+          const wrap3 = flip.parentElement!; wrap3.style.transform = `rotateY(${-22 + p * 40}deg) rotateX(${12 - Math.sin(p * Math.PI) * 8}deg)`; card.style.setProperty("--sx", String(-60 + p * 220) + "%");
+          // the limit, orbiting the card
+          [orb1, orb2].forEach((o, i) => { o.style.opacity = String(w2(p, 0.1, 0.2) * (1 - w2(p, 0.8, 0.86))); o.style.transform = `rotateX(${i ? 68 : 80}deg) rotateY(${i ? 24 : -14}deg) rotateZ(${p * (i ? -620 : 900)}deg) scale(${0.6 + out(w2(p, 0.1, 0.24)) * 0.4})`; });
+          orb1.style.setProperty("--used", (used / 50) * 360 + "deg"); orb1.classList.toggle("bad", rej);
+          // 2. spend: coins stream to the merchant. 3. over the limit: they hit the shield and bounce back
+          coins.forEach((c, i) => {
+            const spend = w2(p, 0.27 + i * 0.008, 0.37 + i * 0.008), over = w2(p, 0.52 + i * 0.006, 0.64 + i * 0.006), back = over > 0.5;
+            const u = spend > 0 && spend < 1 ? spend : over > 0 && over < 1 ? (back ? 0.5 - (over - 0.5) : over) * 0.9 : -1;
+            if (u < 0) { c.style.opacity = "0"; return; }
+            const s = Math.sin(i * 7.3), arc = Math.sin(u * Math.PI), lift = innerWidth > 900 ? 1 : 0.4; // keep coins off the heading on phones
+            c.style.opacity = String(Math.min(1, u * 8, (1 - u) * 8) || (back ? 0.9 : 0));
+            c.style.left = 45 + u * 55 + s * 7 * arc + "%"; c.style.top = 55 - u * 62 * (0.4 + lift * 0.6) - arc * (18 + s * 14) * lift + (back ? (over - 0.5) * 120 * Math.abs(s) : 0) + "%";
+            c.style.transform = `translateZ(${60 + arc * (170 + s * 90) * lift}px) rotateY(${u * 900 + i * 40}deg) rotateZ(${s * 30}deg) scale(${1 + arc * 0.35})`;
+            c.classList.toggle("bad", back);
+          });
+          const sh = out(w2(p, 0.5, 0.55)) * (1 - w2(p, 0.68, 0.73));
+          shield.style.opacity = String(sh); shield.style.transform = `translate(-50%, -50%) translateZ(${130 + (1 - sh) * 500}px) rotateY(${-14 + shake}deg) scale(${1.6 - sh * 0.6})`;
+          // 4. revoke: the card shatters
+          const br = out(w2(p, 0.8, 0.95)), broken = p > 0.8;
+          card.style.opacity = broken ? "0" : "1"; box.style.visibility = broken ? "visible" : "hidden";
+          flip.querySelectorAll<HTMLElement>(".l-vedge, .l-vback").forEach((e) => (e.style.opacity = broken ? "0" : "1"));
+          shards.forEach((s) => { s.n.style.transform = `translate3d(${s.x * br * 62 + s.seed * br * 18}px, ${s.y * br * 70 + br * br * 34 * Math.abs(s.seed)}px, ${br * (50 + s.seed * 140)}px) rotateX(${br * s.y * -55 + br * s.seed * 30}deg) rotateY(${br * s.x * 60}deg) rotateZ(${br * s.seed * 24}deg)`; });
+          vlock.style.opacity = String(br); vlock.style.transform = `translate(-50%, -50%) translateZ(${240 - br * 40}px) scale(${2.4 - br * 1.4}) rotateY(${(1 - br) * 180}deg)`;
           card.classList.toggle("rev", rev); card.classList.toggle("bad", rej);
           one("#l-vpill").textContent = rev ? "Revoked" : rej ? "Rejected" : "Active";
           ban.className = "l-vban l-mono" + (rej || rev ? " bad on" : p > 0.42 && p < 0.52 ? " ok on" : "");
@@ -462,7 +507,12 @@ export default function Landing() {
             <ol className="l-v3-steps"><li className="on"><b>1</b>Grant</li><li><b>2</b>Spend</li><li><b>3</b>Limit holds</li><li><b>4</b>Revoke</li></ol>
           </div>
           <div className="l-v3-stage">
-            <div className="l-vc3d"><div className="l-vc" id="l-vc">
+            <div className="l-vc3d">
+            <div className="l-orbit o1" id="l-orb1" aria-hidden="true"><i /></div><div className="l-orbit o2" id="l-orb2" aria-hidden="true"><i /></div>
+            <div className="l-vflip" id="l-vflip">
+            {[1, 2, 3, 4, 5].map((n) => <i key={n} className="l-vedge" style={{ transform: `translateZ(${-n * 2}px)` }} aria-hidden="true" />)}
+            <div className="l-vback" aria-hidden="true"><i /><span className="l-mono">SHARED CREDIT · ENFORCED ON CHAIN</span></div>
+            <div className="l-vc" id="l-vc">
               <div className="sheen" aria-hidden="true" />
               <div className="holo" aria-hidden="true" />
               <div className="tp"><span className="brand"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 9h10M12.5 6l3 3-3 3M19 15H9M11.5 12l-3 3 3 3" /></svg>SWITCH</span><span className="l-vpill l-mono" id="l-vpill">Active</span></div>
@@ -472,8 +522,13 @@ export default function Landing() {
               <div className="bar"><i id="l-vbar" /></div>
               <div className="ft l-mono"><span>DELEGATE<br />GD7N…3SYJ</span><span id="l-vused">0.00 USED</span><span>LIMIT 50<br />VALID 24H</span></div>
               <div className="lock" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="9" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg></div>
-            </div></div>
-            <i className="l-vtok" id="l-vtok" />
+            </div>
+            </div>
+            <div className="l-shards" id="l-shards" aria-hidden="true" />
+            <div className="l-shield" id="l-shield" aria-hidden="true"><b>50</b><span className="l-mono">LIMIT</span></div>
+            <div className="l-vlock" id="l-vlock" aria-hidden="true"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="9" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg></div>
+            {Array.from({ length: 16 }, (_, n) => <i key={n} className="l-vcoin" aria-hidden="true">$</i>)}
+            </div>
             <div className="l-merch"><span className="l-mono">Merchant</span><b id="l-vm">+0.00 USDC</b></div>
             <div className="l-vban l-mono" id="l-vban" />
             <div className="l-vlog" id="l-vlog">
