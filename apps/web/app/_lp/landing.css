@@ -818,3 +818,10 @@ html.l-in-sx .cm-bubble-wrap:not(:has(input)) { display: none; }
   .l-sx-log { display: none; }
   .l-sx-ban { left: 20px; bottom: 24px; transform: translateY(14px); font-size: 15px; padding: 11px 18px; } .l-sx-ban.on { transform: none; }
 }
+
+/* the hero card lands: the page shakes once (translate composes with the transforms already on these) */
+html.l-boom .l-hero-card, html.l-boom .l-nav { animation: l-quake 0.65s linear both; }
+@keyframes l-quake {
+  0% { translate: 0 0; } 8% { translate: -6px 16px; } 18% { translate: 8px -11px; } 28% { translate: -9px 8px; }
+  40% { translate: 7px -6px; } 52% { translate: -5px 4px; } 66% { translate: 3px -2px; } 80% { translate: -1px 1px; } 100% { translate: 0 0; }
+}

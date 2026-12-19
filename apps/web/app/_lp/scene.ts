@@ -157,21 +157,73 @@ export function initScene(root: HTMLElement, canvas: HTMLCanvasElement): Scene |
   const orbit = new THREE.Group(); scene.add(orbit);
   const tokens = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(tokenGeo, [new THREE.MeshBasicMaterial({ color: "#a8863a", toneMapped: false }), tokenFace, tokenFace]); orbit.add(m); return m; });
 
-  // the landing: chips of gold and green, and a ring on the floor
-  const SPARKS = 160;
-  const sPos = new Float32Array(SPARKS * 3), sVel = new Float32Array(SPARKS * 3), sCol = new Float32Array(SPARKS * 3);
-  const tones = [new THREE.Color("#c9a44c"), new THREE.Color("#1f8a62"), new THREE.Color("#0d5a40")];
-  for (let i = 0; i < SPARKS; i++) {
-    const a = Math.random() * Math.PI * 2, v = 1.5 + Math.random() * 4;
-    sVel.set([Math.cos(a) * v, Math.random() * 3.6, Math.sin(a) * v * 0.6], i * 3);
-    const c = tones[i % 3]; sCol.set([c.r, c.g, c.b], i * 3);
-  }
-  const sparkGeo = new THREE.BufferGeometry(); sparkGeo.setAttribute("position", new THREE.BufferAttribute(sPos, 3)); sparkGeo.setAttribute("color", new THREE.BufferAttribute(sCol, 3));
+  // the landing is an explosion: a flash, shockwaves, sparks, flying coins, rubble and dust
   const dot = paint2(64, 64, (g) => { g.fillStyle = "#fff"; g.beginPath(); g.arc(32, 32, 30, 0, Math.PI * 2); g.fill(); });
-  const sparkMat = new THREE.PointsMaterial({ size: 0.11, map: dot, vertexColors: true, transparent: true, depthWrite: false, toneMapped: false });
-  const sparks = new THREE.Points(sparkGeo, sparkMat); sparks.frustumCulled = false; sparks.visible = false; scene.add(sparks);
-  const ringMat = new THREE.MeshBasicMaterial({ color: "#1f7a58", transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.95, 1, 96), ringMat); ring.visible = false; scene.add(ring);
+  const soft = paint2(128, 128, (g) => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(0.4, "rgba(255,255,255,.55)"); r.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = r; g.fillRect(0, 0, 128, 128); });
+  const boom = new THREE.Group(); boom.visible = false; scene.add(boom);
+  const rand = (a: number, b: number) => a + Math.random() * (b - a);
+  /** A random outward velocity: mostly sideways and up, some straight at the viewer. */
+  const throwOut = (min: number, max: number) => { const a = Math.random() * Math.PI * 2, v = rand(min, max); return new THREE.Vector3(Math.cos(a) * v, rand(0.5, max * 0.85), Math.sin(a) * v * 0.55); };
+  const tones = [new THREE.Color("#e0b23f"), new THREE.Color("#1f8a62"), new THREE.Color("#0d5a40"), new THREE.Color("#ff9d3c")];
+  const clouds = ([[520, 0.1], [130, 0.24]] as const).map(([n, size]) => {
+    const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), vel = Array.from({ length: n }, () => throwOut(2, 11));
+    for (let i = 0; i < n; i++) { const c = tones[i % 4]; col.set([c.r, c.g, c.b], i * 3); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    const mat = new THREE.PointsMaterial({ size, map: dot, vertexColors: true, transparent: true, depthWrite: false, toneMapped: false });
+    const points = new THREE.Points(geo, mat); points.frustumCulled = false; boom.add(points);
+    return { pos, vel, geo, mat };
+  });
+  const flung = Array.from({ length: 46 }, () => {
+    const m = new THREE.Mesh(tokenGeo, [new THREE.MeshBasicMaterial({ color: "#a8863a", toneMapped: false }), tokenFace, tokenFace]);
+    boom.add(m);
+    return { m, vel: throwOut(2.5, 9), spin: rand(4, 14), size: rand(1.6, 3.4) };
+  });
+  const rubbleGeo = new THREE.TetrahedronGeometry(0.11);
+  const rubbleMats = ["#0d5a40", "#062b1d", "#c9a44c"].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.4, flatShading: true }));
+  const rubble = Array.from({ length: 90 }, (_, i) => {
+    const m = new THREE.Mesh(rubbleGeo, rubbleMats[i % 3]); boom.add(m);
+    return { m, vel: throwOut(2, 10), spin: rand(3, 12), size: rand(0.5, 2.4) };
+  });
+  const dust = Array.from({ length: 18 }, (_, i) => {
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft, color: i % 2 ? "#a99773" : "#6f9a85", transparent: true, opacity: 0, depthWrite: false }));
+    boom.add(m);
+    return { m, dir: (i % 2 ? 1 : -1) * rand(0.6, 5.5), rise: rand(0.1, 1.1), size: rand(1, 2.4) };
+  });
+  const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft, color: "#ffc25a", transparent: true, opacity: 0, depthWrite: false, depthTest: false, toneMapped: false }));
+  boom.add(flash);
+  // shockwaves: three along the floor, one facing you
+  const waves = ["#c9a44c", "#1f7a58", "#d97b32", "#2a9a70"].map((color, i) => {
+    const m = new THREE.Mesh(new THREE.RingGeometry(i === 3 ? 0.95 : 0.84, 1, 96), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    boom.add(m);
+    return m;
+  });
+  let boomed = false, quakeOff = 0;
+  /** One frame of the explosion, `since` seconds after the card hit at (x, y). */
+  const explode = (since: number, x: number, y: number, s: number) => {
+    const k = s / 3.05, m = since * 0.7, g = 3.6 * m * m, drag = (1 - Math.exp(-m * 2)) / 2; // the debris flies in slow motion
+    clouds.forEach((c) => {
+      c.vel.forEach((v, i) => c.pos.set([x + v.x * drag * 1.5 * k, y + (v.y * drag * 1.5 - g * 0.6) * k, v.z * drag * k], i * 3));
+      c.geo.attributes.position.needsUpdate = true; c.mat.opacity = 1 - clamp((since - 1.1) / 1.3);
+    });
+    [...flung, ...rubble].forEach((q, i) => {
+      q.m.position.set(x + q.vel.x * m * 0.85 * k, y + (q.vel.y * m * 1.1 - g) * k, q.vel.z * m * 0.9 * k);
+      q.m.rotation.set(m * q.spin, m * q.spin * 0.7 + i, i);
+      q.m.scale.setScalar(q.size * k * (1 - clamp((since - 1.7) / 0.7)));
+    });
+    dust.forEach((d) => {
+      const u = clamp(since / 1.5), away = 1 - Math.pow(1 - u, 3);
+      d.m.position.set(x + d.dir * away * k, y + d.rise * away * k, 0.4);
+      d.m.scale.setScalar(d.size * (0.5 + away * 1.6) * k); d.m.material.opacity = 0.5 * (1 - u) * Math.min(1, since * 12);
+    });
+    flash.position.set(x, y + 0.3, 0.8); flash.scale.setScalar((3 + since * 26) * k); flash.material.opacity = 0.8 * Math.exp(-since * 11);
+    waves.forEach((m, i) => {
+      const facing = i === 3, u = clamp((since - i * 0.09) / (facing ? 0.75 : 1.1)), grow = (0.4 + (1 - Math.pow(1 - u, 3)) * (facing ? 7.5 : 4.6 + i * 1.3)) * k;
+      m.position.set(x, facing ? y + s * 0.5 : y - 0.2, facing ? -0.4 : -0.3);
+      m.scale.set(grow, grow * (facing ? 1 : 0.2), 1);
+      (m.material as THREE.MeshBasicMaterial).opacity = u > 0 && u < 1 ? (1 - u) * (facing ? 0.55 : 0.85) : 0;
+    });
+  };
+
   const sc = document.createElement("canvas"); sc.width = sc.height = 256;
   { const g = sc.getContext("2d")!; const gr = g.createRadialGradient(128, 128, 8, 128, 128, 128); gr.addColorStop(0, "rgba(8,62,42,.42)"); gr.addColorStop(1, "rgba(8,62,42,0)"); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); }
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false }));
@@ -225,9 +277,9 @@ export function initScene(root: HTMLElement, canvas: HTMLCanvasElement): Scene |
     // the drop: height follows a bounce, the tumble winds down just after the first hit
     const high = (1 - bounce(clamp(T / DROP))) * (T > HIT ? 3.6 : 8.5) * (1 - k); // a heavy card: small hops
     const tumble = Math.pow(1 - clamp(T / (HIT * 1.9)), 3) * (1 - k);
-    const thud = T > HIT && T < HIT + 0.6 ? Math.exp(-(T - HIT) * 9) * Math.sin((T - HIT) * 38) : 0;
+    const thud = T > HIT && T < HIT + 0.8 ? Math.exp(-(T - HIT) * 6.5) * Math.sin((T - HIT) * 40) : 0;
     coin.position.set(x, y + high, 0);
-    const s = (wide ? Math.min(3.05, (vw * 0.39) / CW) : 1.75) * (1 + 0.025 * pulse); /* narrower windows: a smaller card, clear of the words */ pulse *= 0.9; coin.scale.set(s * (1 + thud * 0.07), s * (1 - thud * 0.1), s);
+    const s = (wide ? Math.min(3.05, (vw * 0.39) / CW) : 1.75) * (1 + 0.025 * pulse); /* narrower windows: a smaller card, clear of the words */ pulse *= 0.9; coin.scale.set(s * (1 + thud * 0.16), s * (1 - thud * 0.22), s);
     const idleY = Math.sin(t * 0.35) * 0.35 + mx * 0.5;
     coin.rotation.set(-0.25 + my * 0.3 + Math.sin(t * 0.5) * 0.05 + Math.sin(k * Math.PI) * 0.6 + out * 2 + tumble * Math.PI * 4, idleY * (1 - k * 0.55) + k * Math.PI * 4 + flip.v + k * 0.42 - tumble * Math.PI * 4, Math.sin(k * Math.PI) * 0.25 + tumble * 1.3);
     coin.visible = T > 0;
@@ -247,18 +299,15 @@ export function initScene(root: HTMLElement, canvas: HTMLCanvasElement): Scene |
     });
 
     const floor = homeY - s * 0.62, since = T - HIT;
-    sparks.visible = !still && since > 0 && since < 1.3 && k < 0.5;
-    if (sparks.visible) {
-      for (let i = 0; i < SPARKS; i++) sPos.set([homeX + sVel[i * 3] * since, floor + sVel[i * 3 + 1] * since - 4.2 * since * since, sVel[i * 3 + 2] * since], i * 3);
-      sparkGeo.attributes.position.needsUpdate = true; sparkMat.opacity = 1 - since / 1.3;
-    }
-    ring.visible = !still && since > 0 && since < 0.9 && k < 0.5;
-    if (ring.visible) { const u = since / 0.9, grow = 0.5 + (1 - Math.pow(1 - u, 3)) * s * 1.35; ring.position.set(homeX, floor - 0.25, -0.5); ring.scale.set(grow, grow * 0.22, 1); ringMat.opacity = (1 - u) * 0.6; }
+    boom.visible = !still && since > 0 && since < 2.45 && k < 0.5;
+    if (boom.visible) explode(since, homeX, floor, s);
+    // the page itself takes the hit
+    if (!still && !boomed && since > 0 && k < 0.5) { boomed = true; document.documentElement.classList.add("l-boom"); quakeOff = window.setTimeout(() => document.documentElement.classList.remove("l-boom"), 700); }
 
     const near = 1 - clamp(high / 8); // the shadow gathers as the card comes down
     shadow.position.set(x, y - s * 0.95, -1); (shadow.material as THREE.MeshBasicMaterial).opacity = (1 - out) * (wide ? 0.9 : 0.35) * near; shadow.scale.setScalar((1 - Math.sin(k * Math.PI) * 0.3) * (0.4 + near * 0.6));
     canvas.style.opacity = leave >= 1 ? "0" : "1";
-    camera.position.x += (mx * 0.6 - camera.position.x) * 0.05; camera.position.y += (-my * 0.4 - camera.position.y) * 0.05; camera.lookAt(0, thud * 0.16, 0);
+    camera.position.x += (mx * 0.6 - camera.position.x) * 0.05; camera.position.y += (-my * 0.4 - camera.position.y) * 0.05; camera.lookAt(thud * 0.22, thud * 0.5, 0);
     renderer.render(scene, camera);
   });
 
@@ -267,7 +316,8 @@ export function initScene(root: HTMLElement, canvas: HTMLCanvasElement): Scene |
       renderer.setAnimationLoop(null);
       removeEventListener("pointermove", onMove); removeEventListener("resize", layout);
       scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose()); });
-      [front.tex, back.tex, chipTex, tokenTex, dot].forEach((x) => x.dispose()); pmrem.dispose(); renderer.dispose();
+      clearTimeout(quakeOff); document.documentElement.classList.remove("l-boom");
+      [front.tex, back.tex, chipTex, tokenTex, dot, soft].forEach((x) => x.dispose()); pmrem.dispose(); renderer.dispose();
     },
   };
 }
