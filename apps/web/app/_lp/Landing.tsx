@@ -9,6 +9,7 @@ import { ThemeToggle } from "../../lib/ThemeToggle";
 import "./landing.css";
 import { sharedState } from "./shared-state";
 import type { SharedScene } from "./scene-shared";
+import type { MoveScene } from "./scene-move";
 
 const sans = Plus_Jakarta_Sans({ subsets: ["latin"], weight: ["300", "400", "500", "600"], variable: "--lp-font", display: "swap" });
 const mono = Geist_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--lp-mono", display: "swap" });
@@ -261,21 +262,18 @@ export default function Landing() {
       // ----- one transaction, four steps, scrubbed by scroll -----
       if (!reduced) {
         const S = { aDebt: 100.1006, aColl: 3000, bDebt: 0, bColl: 0, borrow: 0, repay: 0, out: 0, inn: 0 };
-        const stage = one<HTMLElement>(".l-stage"), svgEl = one<SVGSVGElement>(".l-wires");
-        const wires = { borrow: one<SVGPathElement>("#l-w-borrow"), repay: one<SVGPathElement>("#l-w-repay"), out: one<SVGPathElement>("#l-w-out"), inn: one<SVGPathElement>("#l-w-in") };
-        const toks = { borrow: q<HTMLElement>(".t-borrow"), repay: q<HTMLElement>(".t-repay"), out: q<HTMLElement>(".t-out"), inn: q<HTMLElement>(".t-in") };
-        const lens = { borrow: wires.borrow.getTotalLength(), repay: wires.repay.getTotalLength(), out: wires.out.getTotalLength(), inn: wires.inn.getTotalLength() };
-        const place = (k: keyof typeof wires) => {
-          const w = wires[k], len = lens[k], p = S[k];
-          w.style.strokeDashoffset = String(1 - Math.min(1, p * 1.25));
-          toks[k].forEach((tk, i) => {
-            const u = p - i * 0.07, on = u > 0 && u < 1;
-            if (!on) { tk.style.opacity = "0"; return; }
-            const pt = w.getPointAtLength(u * len), fade = Math.min(1, u * 8, (1 - u) * 8);
-            tk.style.left = pt.x / 10 + "%"; tk.style.top = pt.y / 4 + "%"; tk.style.opacity = String(fade * (1 - i * 0.12)); tk.style.transform = `scale(${1 - i * 0.11})`;
-          });
-        };
-        void svgEl; void stage;
+        let move: MoveScene | null = null, dead = false;
+        const moveState = () => ({ t: now, borrow: S.borrow, repay: S.repay, out: S.out, inn: S.inn, aDebt: S.aDebt / 100.1006, aColl: S.aColl / 3000, bDebt: S.bDebt / 100.1006, bColl: S.bColl / 3000 });
+        let now = 0;
+        import("./scene-move").then((m) => {
+          if (dead) return;
+          const css = getComputedStyle(el);
+          move = m.initMove(one<HTMLElement>("#l-mvc"), one<HTMLCanvasElement>("#l-mvc"), { sans: css.getPropertyValue("--lp-font").trim() || "sans-serif", mono: css.getPropertyValue("--lp-mono").trim() || "monospace" });
+          move?.set(moveState());
+        });
+        cleanups.push(() => { dead = true; move?.dispose(); move = null; });
+        ScrollTrigger.create({ trigger: ".l-mig", start: "top 40%", end: "bottom 60%", toggleClass: { targets: document.documentElement, className: "l-in-mig" } });
+        cleanups.push(() => document.documentElement.classList.remove("l-in-mig"));
         const f = (n: number, p = 2) => n.toLocaleString("en-US", { minimumFractionDigits: p, maximumFractionDigits: p });
         const cache = new Map<string, string>(); const ids = new Map<string, HTMLElement>();
         const gx = (id: string) => { let n = ids.get(id); if (!n) { n = one<HTMLElement>(id); ids.set(id, n); } return n; };
@@ -287,10 +285,10 @@ export default function Landing() {
           sty("#l-aDebtM", `scaleX(${(S.aDebt / 100.1006).toFixed(3)})`); sty("#l-aCollM", `scaleX(${(S.aColl / 3000).toFixed(3)})`);
           sty("#l-bDebtM", `scaleX(${(S.bDebt / 100.1006).toFixed(3)})`); sty("#l-bCollM", `scaleX(${(S.bColl / 3000).toFixed(3)})`);
           pop("#l-aDebt", S.aDebt / 100.1006); pop("#l-aColl", S.aColl / 3000); pop("#l-bDebt", S.bDebt / 100.1006); pop("#l-bColl", S.bColl / 3000);
-          (Object.keys(wires) as (keyof typeof wires)[]).forEach(place);
+          move?.set(moveState());
         };
         paint();
-        const caps = q("#l-mig .l-cap"), gate = one("#l-gate"), A = one("#l-poolA"), B = one("#l-poolB"), brk = one("#l-bracket"), st = q("#l-st4 span");
+        const caps = q("#l-mig .l-cap"), A = one("#l-poolA"), B = one("#l-poolB"), brk = one("#l-bracket"), st = q("#l-st4 span");
         const sw = q<HTMLElement>("#l-mig .l-sw"), lyr = q<HTMLElement>("#l-mig .l-lyr"), slot = one<HTMLElement>("#l-slot");
         let swWidths = sw.map((w) => w.offsetWidth);
         const measureSlot = () => { swWidths = sw.map((w) => w.offsetWidth); };
@@ -313,7 +311,7 @@ export default function Landing() {
         };
         measureSlot(); syncSlot(0);
         gsap.set(caps[0], { autoAlpha: 1 }); gsap.set(sw[0], { autoAlpha: 1 }); gsap.set(lyr[0], { opacity: 1 });
-        const hot = (a: boolean, b: boolean, busy: boolean) => { A.classList.toggle("hot", a); B.classList.toggle("hot", b); gate.classList.toggle("busy", busy); };
+        const hot = (a: boolean, b: boolean) => { A.classList.toggle("hot", a); B.classList.toggle("hot", b); };
         const tl = gsap.timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: "#l-mig", start: "top top", end: "bottom bottom", scrub: true } });
         caps.forEach((c, i) => {
           if (i > 0) tl.fromTo(c, { autoAlpha: 0, y: 20 }, { autoAlpha: 1, y: 0, duration: 0.22 }, i + 0.04);
@@ -332,17 +330,16 @@ export default function Landing() {
         tl.to(S, { inn: 1, duration: 0.8 }, 2.4);
         tl.to(S, { bColl: 3000, duration: 0.7 }, 2.7);
         tl.to(S, { bDebt: 100.1006, duration: 0.45 }, 3.0);
-        tl.to(".l-wires .w.hot", { opacity: 0, duration: 0.3 }, 3.5);
         tl.fromTo(".l-stat", { opacity: 0.3, y: 8 }, { opacity: 1, y: 0, duration: 0.22, stagger: 0.14 }, 3.15);
         tl.fromTo("#l-flash", { opacity: 0 }, { opacity: 0.32, duration: 0.14 }, 3.85).to("#l-flash", { opacity: 0, duration: 0.22 }, 4.0);
         tl.to({}, { duration: 0.3 }, 4.35);
         const total = 4.65;
-        const phases: [number, boolean, boolean, boolean][] = [[0, false, true, true], [1, true, false, true], [2, true, true, true], [3, false, true, false]];
+        const phases: [boolean, boolean][] = [[false, true], [true, false], [true, true], [false, true]];
         tl.eventCallback("onUpdate", () => {
-          paint();
           const t = tl.time(), idx = t >= 3 ? 3 : t >= 2 ? 2 : t >= 1 ? 1 : 0, ph = phases[idx];
+          now = t; paint();
           syncSlot(t);
-          hot(ph[1], ph[2], ph[3] && t < 3.3);
+          hot(ph[0], ph[1]);
           st.forEach((s, i) => s.classList.toggle("on", i === idx));
           { const act = st[idx] as HTMLElement, fr = Math.min(1, Math.max(0, idx === 3 ? (t - 3) / 0.8 : t - idx)), px = act.offsetLeft + fr * act.offsetWidth;
             one<HTMLElement>("#l-st4Bar").style.width = px + "px"; one<HTMLElement>("#l-st4Dot").style.transform = `translate(${px - 5}px, -50%)`;
@@ -351,7 +348,7 @@ export default function Landing() {
             txt("#l-aHf", aOpen ? "1.62" : "—"); txt("#l-bHf", S.bDebt > 50 && S.bColl > 1500 ? "2.00" : "—");
             txt("#l-aSt", aOpen ? (S.aDebt < 100 ? "Closing" : "Position open") : "Closed"); txt("#l-bSt", bOpen ? (S.bDebt > 99.9 && S.bColl > 2999 ? "Position open" : "Opening") : "Empty");
             one("#l-poolA").classList.toggle("done", !aOpen); one("#l-poolB").classList.toggle("done", S.bDebt > 99.9 && S.bColl > 2999); }
-          const sealed = t > 3.8; gate.classList.toggle("ok", t > 3.2); brk.classList.toggle("sealed", sealed);
+          const sealed = t > 3.8; brk.classList.toggle("sealed", sealed);
           txt("#l-brLabel", sealed ? "Sealed · all checks passed" : "One transaction");
         });
         const onResizeSlot = () => { measureSlot(); syncSlot(tl.time()); };
@@ -490,25 +487,17 @@ export default function Landing() {
           {STEP_COPY.map((p, i) => <div key={i} className="l-cap"><div className="l-eyebrow l-mono">Step {i + 1} of 4</div><p>{p}</p></div>)}
           <div className="l-stage">
             <div className="l-bracket" id="l-bracket"><i /><span className="l-mono" id="l-brLabel">One transaction</span></div>
-            <svg className="l-wires" viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true">
-              <path className="w" d="M755 156 C 655 6, 582 36, 542 184" /><path className="w hot" id="l-w-borrow" d="M755 156 C 655 6, 582 36, 542 184" pathLength="1" />
-              <path className="w" d="M458 184 C 418 36, 345 6, 245 156" /><path className="w hot" id="l-w-repay" d="M458 184 C 418 36, 345 6, 245 156" pathLength="1" />
-              <path className="w" d="M245 270 C 345 418, 418 390, 460 248" /><path className="w hot" id="l-w-out" d="M245 270 C 345 418, 418 390, 460 248" pathLength="1" />
-              <path className="w" d="M540 248 C 582 390, 655 418, 755 270" /><path className="w hot" id="l-w-in" d="M540 248 C 582 390, 655 418, 755 270" pathLength="1" />
-            </svg>
+            <canvas id="l-mvc" role="img" aria-label="USDC flies from Pool B through the router to repay Pool A, then the XLM collateral moves across to Pool B" />
             <div className="l-pool a" id="l-poolA"><i className="edge" aria-hidden="true" />
               <div className="ph"><span className="av">A</span><h4>Pool A</h4><span className="role l-mono">source</span></div>
               <div className="l-mono lab">Debt</div><div className="v"><span id="l-aDebt">100.10</span><small>USDC</small></div><div className="m"><i id="l-aDebtM" className="m-debt" style={{ width: "100%" }} /></div>
               <div className="l-mono lab">Collateral</div><div className="v"><span id="l-aColl">3,000</span><small>XLM</small></div><div className="m"><i id="l-aCollM" className="m-coll" style={{ width: "100%" }} /></div>
               <div className="pf"><div className="hf"><span className="l-mono">Health</span><b id="l-aHf">1.62</b></div><div className="stt"><i className="d" /><span id="l-aSt">Position open</span></div></div></div>
-            <div className="l-gate" id="l-gate"><i className="spin" /><span className="gm"><Mark s={68} /><em className="l-mono">Router</em></span></div>
             <div className="l-pool b" id="l-poolB"><i className="edge" aria-hidden="true" />
               <div className="ph"><span className="av">B</span><h4>Pool B</h4><span className="role l-mono">destination</span></div>
               <div className="l-mono lab">Debt</div><div className="v"><span id="l-bDebt">0.00</span><small>USDC</small></div><div className="m"><i id="l-bDebtM" className="m-debt" style={{ width: "100%", transform: "scaleX(0)" }} /></div>
               <div className="l-mono lab">Collateral</div><div className="v"><span id="l-bColl">0</span><small>XLM</small></div><div className="m"><i id="l-bCollM" className="m-coll" style={{ width: "100%", transform: "scaleX(0)" }} /></div>
               <div className="pf"><div className="hf"><span className="l-mono">Health</span><b id="l-bHf">—</b></div><div className="stt"><i className="d" /><span id="l-bSt">Empty</span></div></div></div>
-            {["borrow", "repay"].flatMap((f) => [0, 1, 2, 3, 4, 5].map((n) => <span key={f + n} className={`l-tok u t-${f}`} />))}
-            {["out", "in"].flatMap((f) => [0, 1, 2, 3, 4, 5].map((n) => <span key={f + n} className={`l-tok x t-${f}`} />))}
           </div>
          </div>
          <div className="l-strip">
