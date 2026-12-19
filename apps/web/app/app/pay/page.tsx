@@ -10,7 +10,7 @@ import {
 import { addr, parseUnits, server } from "../../../../../sdk/positions";
 import { CREDIT_ERRORS } from "../../../../../sdk/tx";
 import { POOLS, POOL_B, USDC, XLM, poolLabel, useApp } from "../../../lib/app-context";
-import { short } from "../../../lib/wallet";
+import { short, walletName } from "../../../lib/wallet";
 import { PayeeSearch } from "../../../lib/ids";
 import { getList } from "../../../lib/saved";
 import { ID_SUFFIX } from "../../../../../sdk/names";
@@ -239,7 +239,7 @@ export default function Pay() {
           {scanNote && <div className="alert alert-warn">{scanNote}</div>}
           {problems.map((p) => <div key={p} className="alert alert-bad">{p}</div>)}
           <button className="btn btn-accent wide" onClick={submit} disabled={!ready}>
-            {tx.running ? "Working…" : (payment ?? 0n) === 0n ? "Enter an amount" : onCard ? "Pay with shared card" : credit ? "Pay with cash + credit" : "Pay with Varial"}
+            {tx.running ? "Working…" : (payment ?? 0n) === 0n ? "Enter an amount" : onCard ? "Pay with shared card" : credit ? "Pay with cash + credit" : `Pay with ${walletName(address)}`}
           </button>
           <TxPanel tx={tx} done="Payment confirmed" />
         </section>

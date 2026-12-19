@@ -1,4 +1,5 @@
 "use client";
+import { walletName } from "../../../lib/wallet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { quoteRepay, repayEffect, repayRequests, submitArgs, stressedHfOf, DEFAULT_STRESS, type RepayInput } from "../../../../../sdk/credit";
 import { fmt, parseUnits } from "../../../../../sdk/positions";
@@ -115,7 +116,7 @@ export default function Repay() {
                 <AmountField label="Spend at most (optional)" unit="USDC" value={limitText} onChange={(v) => { setLimitText(v); setEdited(false); tx.reset(); }} hint="For example the amount you just received." />
               </Details>
               {problems.map((p) => <div key={p} className="alert alert-bad">{p}</div>)}
-              <button className="btn btn-accent wide" onClick={submit} disabled={!ready}>{tx.running ? "Working…" : "Repay with Varial"}</button>
+              <button className="btn btn-accent wide" onClick={submit} disabled={!ready}>{tx.running ? "Working…" : `Repay with ${walletName(address)}`}</button>
               <TxPanel tx={tx} done="Repayment confirmed" />
             </>
           )}

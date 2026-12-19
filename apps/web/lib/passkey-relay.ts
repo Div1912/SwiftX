@@ -1,7 +1,9 @@
 // Fee payer for passkey smart wallets (Testnet only). A C-address cannot be a transaction source, so this pays the fee
-// for exactly three things: deploying the canonical passkey wallet, a USDC/XLM transfer out of such a wallet, and
-// claiming its universal ID. The wallet authorizes with its own passkey signature; the relayer authorizes nothing.
-import { Address, BASE_FEE, Keypair, Networks, Operation, StrKey, TransactionBuilder, hash, rpc, xdr } from "@stellar/stellar-sdk";
+// for: deploying the canonical passkey wallet, and calls such a wallet signs to this app's own contracts (tokens, names,
+// pools, routers, credit vaults). The wallet authorizes with its own passkey signature. The one thing the relayer
+// authorizes itself is creating such a wallet's credit vault, with the app's standard limits and that wallet as owner.
+import { Address, BASE_FEE, Keypair, Networks, Operation, StrKey, TransactionBuilder, hash, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { vaultIsPinned } from "../../../sdk/delegate";
 
 export const WALLET_WASM = "97ce047884106b1c6c3bb40b8973cc48db1c4dad95c9e20462bf2c701daa764e";
 /** Passkey Kit's shared public deployer: it only salts wallet addresses, it controls nothing. */
@@ -11,39 +13,44 @@ const MAX_FEE = 30_000_000n; // 3 XLM
 const MAX_BODY = 24_000;
 const WINDOW_MS = 10 * 60 * 1000, PER_IP = 30, DEPLOYS_PER_IP = 5;
 
-export interface PasskeyRelayDeps { key: () => Keypair | null; server: rpc.Server; tokens: string[]; names: string }
+export interface PasskeyRelayDeps { key: () => Keypair | null; server: rpc.Server; apps: string[]; vaultWasm: string; vaultConfig: (sponsor: string) => Promise<string> }
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 const hex = (b: { toBytes?: () => Uint8Array } | Uint8Array) => Buffer.from("toBytes" in b && b.toBytes ? b.toBytes() : (b as Uint8Array)).toString("hex"); // SDK 17 wraps XDR opaques
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- decoded XDR unions, checked field by field
 const who = (a: Any) => Address.fromScAddress(a).toString();
 
-/** Why this call will not be paid for, or null. */
-export function refusal(func: Any, auth: Any[], deps: { tokens: string[]; names: string; relayer: string }): string | null {
-  if (auth.length !== 1) return "exactly one authorization is expected";
+/** Whether to pay. `wallet`, `vault` and `config` must still be checked on chain. */
+export function judge(func: Any, auth: Any[], deps: { apps: string[]; vaultWasm: string; relayer: string }): { why: string } | { wallet?: string; vault?: string; config?: string } {
+  const made = func.type === "hostFunctionTypeCreateContractV2" ? func.createContractV2 : null;
+  if (made?.contractIdPreimage.type === "contractIdPreimageFromAddress" && who(made.contractIdPreimage.fromAddress.address) === deps.relayer) {
+    const config = made.constructorArgs[0];
+    const sponsor = made.constructorArgs.length === 1 ? String((scValToNative(config) as { sponsor?: unknown } | null)?.sponsor ?? "") : "";
+    const ok = StrKey.isValidContract(sponsor) && made.executable.type === "contractExecutableWasm" && hex(made.executable.wasmHash) === deps.vaultWasm
+      && hex(made.contractIdPreimage.fromAddress.salt) === hex(hash(Buffer.from(sponsor)));
+    return ok ? { wallet: sponsor, config: config.toXDR("base64") } : { why: "only a passkey wallet's own credit vault can be created" };
+  }
+  if (auth.length !== 1) return { why: "exactly one authorization is expected" };
   const entry = auth[0];
   const cred = entry.credentials.address ?? entry.credentials.addressV2; // source-account credentials have neither
   const signer = cred ? who(cred.address) : null;
-  if (!signer || signer === deps.relayer) return "the relayer does not authorize anything";
-  const root = entry.rootInvocation;
-  if (root.subInvocations.length) return "nested authorizations are not allowed";
+  if (!signer || signer === deps.relayer) return { why: "the relayer does not authorize anything" };
 
   if (func.type === "hostFunctionTypeCreateContractV2") {
     const c = func.createContractV2;
-    if (signer !== DEPLOYER || c.contractIdPreimage.type !== "contractIdPreimageFromAddress" || who(c.contractIdPreimage.fromAddress.address) !== DEPLOYER) return "only the passkey wallet deployer is allowed";
-    if (c.executable.type !== "contractExecutableWasm" || hex(c.executable.wasmHash) !== WALLET_WASM) return "only the canonical passkey wallet can be deployed";
-    return null;
+    if (c.contractIdPreimage.type !== "contractIdPreimageFromAddress" || who(c.contractIdPreimage.fromAddress.address) !== signer || c.executable.type !== "contractExecutableWasm") return { why: "a wallet can only deploy under its own address" };
+    const wasm = hex(c.executable.wasmHash);
+    if (signer === DEPLOYER) return wasm === WALLET_WASM && !entry.rootInvocation.subInvocations.length ? {} : { why: "only the canonical passkey wallet can be deployed" };
+    return StrKey.isValidContract(signer) && wasm === deps.vaultWasm ? { wallet: signer } : { why: "only a credit line vault can be deployed" };
   }
-  if (func.type !== "hostFunctionTypeInvokeContract") return "unsupported host function";
+  if (func.type !== "hostFunctionTypeInvokeContract") return { why: "unsupported host function" };
+  if (!StrKey.isValidContract(signer)) return { why: "only a passkey wallet's own calls are paid for" };
   const call = func.invokeContract;
-  const contract = who(call.contractAddress), fn = String(call.functionName);
-  if (!(deps.tokens.includes(contract) && fn === "transfer") && !(contract === deps.names && fn === "claim")) return "only a transfer or an ID claim is paid for";
-  const from = call.args[0]?.type === "scvAddress" ? who(call.args[0].address) : "";
-  if (!StrKey.isValidContract(from) || signer !== from) return "the passkey wallet itself must be the sender and the signer";
-  const signed = root.function.contractFn;
+  const contract = who(call.contractAddress);
+  const signed = entry.rootInvocation.function.contractFn;
   const same = (a: Any) => xdr.HostFunction.hostFunctionTypeInvokeContract(a).toXDR("base64");
-  if (!signed || same(signed) !== same(call)) return "the signature is for a different call";
-  return null;
+  if (!signed || same(signed) !== same(call)) return { why: "the signature is for a different call" };
+  return { wallet: signer, vault: deps.apps.includes(contract) ? undefined : contract };
 }
 
 export function createPasskeyRelay(deps: PasskeyRelayDeps) {
@@ -99,14 +106,19 @@ export function createPasskeyRelay(deps: PasskeyRelayDeps) {
       func = xdr.HostFunction.fromXDR(String(b.func), "base64");
       auth = (b.auth ?? []).map((a) => xdr.SorobanAuthorizationEntry.fromXDR(a, "base64"));
     } catch { return fail(400, "invalid transaction data"); }
-    const why = refusal(func, auth, { tokens: deps.tokens, names: deps.names, relayer: k.publicKey() });
-    if (why) return fail(403, why);
-    const deploy = func.type === "hostFunctionTypeCreateContractV2";
+    const verdict = judge(func, auth, { apps: deps.apps, vaultWasm: deps.vaultWasm, relayer: k.publicKey() });
+    if ("why" in verdict) return fail(403, verdict.why);
+    try {
+      if (verdict.wallet && !(await vaultIsPinned(verdict.wallet, WALLET_WASM))) return fail(403, "only passkey wallets are paid for");
+      if (verdict.vault && !(await vaultIsPinned(verdict.vault, deps.vaultWasm))) return fail(403, "this contract is not part of the app");
+      if (verdict.config && verdict.config !== (await deps.vaultConfig(verdict.wallet!))) return fail(403, "a vault must use the app's standard limits");
+    } catch { return fail(403, "could not verify the contracts in this call"); }
+    const deploy = func.type === "hostFunctionTypeCreateContractV2" && !verdict.wallet; // a new passkey wallet
     if (deploy && recent("deploy:" + ip).length >= DEPLOYS_PER_IP) return fail(429, "Too many new wallets from this address, try again later.");
 
     const turn = queue.then(async () => {
       const tx = new TransactionBuilder(await s.getAccount(k.publicKey()), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
-        .addOperation(Operation.invokeHostFunction({ func, auth })).setTimeout(60).build();
+        .addOperation(Operation.invokeHostFunction({ func, auth: verdict.config ? [] : auth })).setTimeout(60).build(); // a vault: the simulation supplies the relayer's own authorization
       const sim = await s.simulateTransaction(tx);
       if (rpc.Api.isSimulationError(sim)) return Response.json({ error: "The network would reject this. Nothing was sent.", detail: sim.error.slice(0, 400) }, { status: 422 });
       const ready = rpc.assembleTransaction(tx, sim).build();

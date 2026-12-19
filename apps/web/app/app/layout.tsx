@@ -10,6 +10,7 @@ import { AppProvider, useApp } from "../../lib/app-context";
 import { Icon } from "../../lib/icons";
 import { ThemeToggle } from "../../lib/ThemeToggle";
 import { short } from "../../lib/wallet";
+import { clearSession } from "../../lib/passkey";
 
 const NAV = [
   { href: "/app", label: "Overview", icon: "home" },
@@ -21,6 +22,27 @@ const NAV = [
   { href: "/app/activity", label: "Activity", icon: "activity" },
 ];
 const isOn = (path: string, href: string) => (href === "/app" ? path === "/app" : path.startsWith(href));
+
+/** A new passkey wallet is empty. Lending needs XLM as collateral, so offer the Testnet faucet. */
+function XlmBanner() {
+  const { address, load, balances } = useApp();
+  const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
+  if (!address.startsWith("C") || !balances || balances.xlm > 0n) return null;
+  async function get() {
+    setBusy(true); setErr(null);
+    try {
+      const r = await fetch(`https://friendbot.stellar.org?addr=${address}`);
+      if (!r.ok) setErr("Friendbot could not fund this wallet right now."); else await load();
+    } catch { setErr("Could not reach friendbot."); } finally { setBusy(false); }
+  }
+  return (
+    <div className="banner" style={{ marginBottom: 20 }}>
+      <span className="banner-ico">X</span>
+      <div><b>Get test XLM</b><p>{err ?? "Your new wallet is empty. Free Testnet XLM lets you use it as collateral to borrow. Network fees are already paid for you."}</p></div>
+      <button className="btn btn-primary btn-sm" disabled={busy} onClick={get}>{busy ? "Sending…" : "Get test XLM"}</button>
+    </div>
+  );
+}
 
 /** One-click USDC trustline: without it a wallet cannot receive the pools' USDC (borrow, pay and credit lines all send USDC). */
 function UsdcBanner() {
@@ -214,10 +236,10 @@ function Shell({ children }: { children: ReactNode }) {
             <span className="net"><i />Stellar Testnet</span>
             <span className="addr" title={address}><span className="dot ok" />{who}</span>
             <ThemeToggle />
-            <Link href="/login?choose=1" className="btn btn-ghost btn-sm">Log out</Link>
+            <Link href="/login?choose=1" onClick={clearSession} className="btn btn-ghost btn-sm">Log out</Link>
           </div>
         </header>
-        <div className="content page" key={path}><UsdcBanner />{children}</div>
+        <div className="content page" key={path}><XlmBanner /><UsdcBanner />{children}</div>
       </div>
       <nav className="tabbar" aria-label="Main">
         {NAV.map((n) => (

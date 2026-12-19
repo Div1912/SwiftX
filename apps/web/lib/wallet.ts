@@ -153,4 +153,6 @@ export const varialSigner: Signer = async (txXdr, opts) => {
 /** Backwards-compatible alias for `varialSigner`. */
 export const freighterSigner: Signer = varialSigner;
 
+/** What the user confirms with. */
+export const walletName = (address: string) => (address.startsWith("C") ? "passkey" : "Varial");
 export const short = (a: string) => `${a.slice(0, 5)}…${a.slice(-4)}`;

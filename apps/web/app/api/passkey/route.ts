@@ -2,6 +2,7 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import deploy from "../../../../cli/testnet.json";
 import { server } from "../../../../../sdk/positions";
+import { readVaultState, vaultConfigScVal } from "../../../../../sdk/delegate";
 import { createPasskeyRelay } from "../../../lib/passkey-relay";
 
 export const runtime = "nodejs";
@@ -13,7 +14,14 @@ function key(): Keypair | null {
   if (!s) return null;
   try { return Keypair.fromSecret(s); } catch { return null; }
 }
-const relay = createPasskeyRelay({ key, server: server(), tokens: [deploy.assets.USDC, deploy.assets.XLM], names: deploy.names.contract });
+// The app's own contracts. Credit line vaults are per wallet, so they are recognised by their pinned WASM instead.
+const apps = [
+  deploy.assets.USDC, deploy.assets.XLM, deploy.names.contract, deploy.pools.A, deploy.pools.B, deploy.private.vault,
+  deploy.router, ...deploy.routes.map((r) => r.router), ...Object.values(deploy.credit.routers),
+];
+// A new vault copies the limits of the published Pool B demo vault; only the owner differs.
+const vaultConfig = async (sponsor: string) => vaultConfigScVal({ ...(await readVaultState(deploy.delegate.vaults.B.vault)).config, sponsor }).toXDR("base64");
+const relay = createPasskeyRelay({ key, server: server(), apps, vaultWasm: deploy.delegate.wasmHash, vaultConfig });
 
 export const GET = (req: Request) => relay.get(req);
 export const POST = (req: Request) => relay.post(req);

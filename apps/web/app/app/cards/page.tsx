@@ -1,17 +1,18 @@
 "use client";
+import { relayer, vaultDeployer } from "../../../lib/passkey";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { StrKey } from "@stellar/stellar-sdk";
 import deploy from "../../../../cli/testnet.json";
 import { DEFAULT_STRESS, hasUsdcTrustline, repayEffect, USDC_CLASSIC } from "../../../../../sdk/credit";
 import {
-  DELEGATE_ERRORS, LINE_DEFAULT_LEDGERS, deployVaultOp, findVaultsFor, lineEvents, vaultAddressFor, vaultExists, depositCall, effectiveLimit, grantCall, lineStatus, lineStress, parsePayLink, payLinkQuery, quoteDelegatedSpend,
+  DELEGATE_ERRORS, LINE_DEFAULT_LEDGERS, deployVaultOp, findVaultsFor, lineEvents, vaultAddressFor, vaultExists, vaultIsPinned, depositCall, effectiveLimit, grantCall, lineStatus, lineStress, parsePayLink, payLinkQuery, quoteDelegatedSpend,
   quoteVaultRepay, readLine, readVaultState, remainingLimit, repayCall, revokeCall, spendCall, spendInput, vaultCapacity, withdrawCall,
   type Call, type LineEvent, type VaultLine, type VaultState,
 } from "../../../../../sdk/delegate";
 import { fmt, parseUnits } from "../../../../../sdk/positions";
 import { loadActivity, poolLabel, useApp, type ActivityItem } from "../../../lib/app-context";
-import { short } from "../../../lib/wallet";
+import { short, walletName } from "../../../lib/wallet";
 import { getList, putSaved } from "../../../lib/saved";
 import { CreditCard } from "../../../lib/CreditCard";
 import { Icon } from "../../../lib/icons";
@@ -42,7 +43,13 @@ const STATUS_TEXT = { none: "No line", revoked: "Cancelled", expired: "Expired",
 export default function Cards() {
   const { address, balances, load } = useApp();
   const [picked, setVaultId] = useState<string | null>(null); // a vault chosen by hand or by a pay link
-  const mine = useMemo(() => (address ? vaultAddressFor(address) : ""), [address]);
+  const [mine, setMine] = useState("");
+  useEffect(() => {
+    if (!address) return;
+    let live = true;
+    vaultDeployer(address).then((d) => live && setMine(vaultAddressFor(address, d))).catch((e) => live && setErr((e as Error).message));
+    return () => { live = false; };
+  }, [address]);
   const [mineState, setMineState] = useState<"checking" | "none" | "ready">("checking");
   const vaultId = picked ?? (mineState === "ready" ? mine : mineState === "none" ? LIVE.vault : "");
   const [vaultInput, setVaultInput] = useState("");
@@ -148,9 +155,9 @@ function MyVault({ state, mine, viewing, vs, address, onPick, onCreated, big }: 
     <section className={big ? "gate" : "card"} style={big ? { gap: 14 } : undefined}>
       {big && <span className="lock-ico"><Icon name="credit" /></span>}
       {big ? <h2>Create your own vault first</h2> : <div className="card-head"><h2>Create your vault</h2><span className="badge">Not created</span></div>}
-      <p className="muted" style={{ margin: 0, maxWidth: 560 }}>A vault is your own safe place on Testnet where your collateral sits and your credit lines live. You sign once to create it, it costs a small network fee, and only your wallet can control it. Then you add collateral and issue lines.</p>
+      <p className="muted" style={{ margin: 0, maxWidth: 560 }}>A vault is your own safe place on Testnet where your collateral sits and your credit lines live. {address.startsWith("C") ? "Creating it is free for you" : "You sign once to create it, it costs a small network fee"}, and only your wallet can control it. Then you add collateral and issue lines.</p>
       <div className="actions" style={{ marginTop: 4 }}>
-        <button className="btn btn-primary" disabled={tx.running || state === "checking"} onClick={() => tx.runOp(deployVaultOp(address, deploy.delegate.wasmHash, vs.config), "open", "Created my credit vault")}>{tx.running ? "Working…" : "Create my vault"}</button>
+        <button className="btn btn-primary" disabled={tx.running || state === "checking"} onClick={async () => tx.runOp(deployVaultOp(address, deploy.delegate.wasmHash, vs.config, await vaultDeployer(address)), "open", "Created my credit vault")}>{tx.running ? "Working…" : "Create my vault"}</button>
       </div>
       <TxPanel tx={tx} done="Vault created" />
       <Details title="Technical details">
@@ -258,7 +265,7 @@ function Sponsor({ vs, isSponsor, address, refresh, balances }: { vs: VaultState
             const d = dText.trim();
             const r = await run(grantCall(vs.vault, { delegate: d, limit: lim, expiryLedger: vs.ledger + days * LEDGERS_PER_DAY, shockBps: BigInt(shock * 100), minStressHf: floor, resetSpent: reset }), "open", `Issued a ${amt(lim, 7, 2)} USDC credit line to ${short(d)}`);
             if (r?.status === "confirmed") { setPanel(null); setList(await track(address, vs.vault, d)); }
-          }}>{tx.running ? "Working…" : "Create line with Varial"}</button>
+          }}>{tx.running ? "Working…" : `Create line with ${walletName(address)}`}</button>
           <TxPanel tx={tx} done="Confirmed" />
           <button className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => setPanel(null)}>Close</button>
         </section>
@@ -321,7 +328,7 @@ function RepayPanel({ vs, address, balances, refresh }: { vs: VaultState; addres
             onMax={() => balances && setRepayText(trim(balances.usdc < debtLine.debt ? balances.usdc : debtLine.debt))} disabled={tx.running} />
           {fx && <Row k="Health after" v={fx.cleared ? "No debt" : hfText(fx.newHf)} strong />}
           {repayBad && <div className="alert alert-bad">{repayAmt === null ? "Amount must be a number like 10" : `You only have ${amt(balances?.usdc ?? 0n, 7)} USDC in your wallet`}</div>}
-          <button className="btn btn-accent wide" disabled={!repayAmt || repayAmt <= 0n || repayBad || tx.running} onClick={() => repayAmt && run(repayCall(vs.vault, address, repayAmt), "repay", `Repaid ${amt(repayAmt, 7, 4)} USDC of shared-vault debt`)}>Repay with Varial</button>
+          <button className="btn btn-accent wide" disabled={!repayAmt || repayAmt <= 0n || repayBad || tx.running} onClick={() => repayAmt && run(repayCall(vs.vault, address, repayAmt), "repay", `Repaid ${amt(repayAmt, 7, 4)} USDC of shared-vault debt`)}>Repay with {walletName(address)}</button>
           <p className="muted" style={{ fontSize: 12.5 }}>Blend refunds anything above what the vault owes straight to you.</p>
         </>
       )}
@@ -421,7 +428,10 @@ function FindLine({ me, own, vault, found, onVault, onDemo }: { me: string; own:
   const saved = [...new Set([...(found ?? []), ...mine])].filter((v) => v !== vault);
   async function find() {
     const x = text.trim();
-    const v = StrKey.isValidEd25519PublicKey(x) ? vaultAddressFor(x) : StrKey.isValidContract(x) ? x : "";
+    // A C-address is either a vault itself or a passkey wallet whose vault we have to work out.
+    const v = StrKey.isValidEd25519PublicKey(x) ? vaultAddressFor(x)
+      : StrKey.isValidContract(x) ? (await vaultIsPinned(x, deploy.delegate.wasmHash)) ? x : vaultAddressFor(x, await relayer().catch(() => undefined))
+      : "";
     if (!v) { setMsg("Paste the wallet address (G…) of the person who gave you the credit line."); return; }
     setBusy(true); setMsg(null);
     try {
@@ -570,7 +580,7 @@ function Delegate({ found, vs, address, me, setViewAs, onVault, refresh, link }:
             <div className="card-head"><h2>Repay what you used</h2></div>
             <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>If you hold USDC you can pay down the vault debt your spending created.</p>
             <AmountField label="Amount" unit="USDC" value={repayText} onChange={setRepayText} disabled={tx.running} />
-            <button className="btn wide" disabled={!repayAmt || repayAmt <= 0n || tx.running} onClick={selfRepay}>Repay with Varial</button>
+            <button className="btn wide" disabled={!repayAmt || repayAmt <= 0n || tx.running} onClick={selfRepay}>Repay with {walletName(address)}</button>
           </section>
       )}
       <section className="card">

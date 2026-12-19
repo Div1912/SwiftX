@@ -1,5 +1,5 @@
 // Build MigrationIntent -> simulate (auth tree) -> sign (Varial or any signer) -> submit -> receipt.
-import { Address, BASE_FEE, Contract, FeeBumpTransaction, Operation, TransactionBuilder, nativeToScVal, rpc, xdr, type Asset } from "@stellar/stellar-sdk";
+import { Address, BASE_FEE, Contract, FeeBumpTransaction, Operation, StrKey, TransactionBuilder, nativeToScVal, rpc, xdr, type Asset } from "@stellar/stellar-sdk";
 import { NET, server } from "./positions";
 
 export interface MigrationIntent {
@@ -141,10 +141,19 @@ export function authTree(entries: xdr.SorobanAuthorizationEntry[]): string[] {
   return out;
 }
 
+/** A smart wallet (C-address) signs authorizations, never transactions. The app registers who builds and pays for them. */
+export interface ContractWallet {
+  source: () => Promise<string>; // the account that pays, used to simulate
+  submit: (func: xdr.HostFunction, auth: xdr.SorobanAuthorizationEntry[], ledger: number) => Promise<{ hash: string }>;
+}
+let contractWallet: ContractWallet | null = null;
+export const setContractWallet = (w: ContractWallet | null) => { contractWallet = w; };
+
 /** Build + simulate any operation (a contract call or a deploy). Returns the assembled tx (ready to sign) and the auth tree to show the user. */
 export async function prepareOp(op: xdr.Operation, sourceAccount: string, errorContract = "", table?: Record<number, string>) {
   const s = server();
-  const source = await s.getAccount(sourceAccount);
+  if (StrKey.isValidContract(sourceAccount) && !contractWallet) throw new Error("sign in with your passkey again");
+  const source = await s.getAccount(StrKey.isValidContract(sourceAccount) ? await contractWallet!.source() : sourceAccount);
   const tx = new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: NET.passphrase })
     .addOperation(op)
     .setTimeout(TX_TIMEOUT_SEC)
@@ -153,7 +162,7 @@ export async function prepareOp(op: xdr.Operation, sourceAccount: string, errorC
   if (rpc.Api.isSimulationError(sim)) throw new Error(`simulation failed: ${explainFrom(sim.error, errorOrigin(sim.events), errorContract, table)}`);
   const prepared = rpc.assembleTransaction(tx, sim).build();
   const validUntil = Number(prepared.timeBounds?.maxTime ?? 0);
-  return { prepared, auth: authTree(sim.result?.auth ?? []), minFee: sim.minResourceFee, validUntil };
+  return { prepared, auth: authTree(sim.result?.auth ?? []), entries: sim.result?.auth ?? [], ledger: sim.latestLedger, minFee: sim.minResourceFee, validUntil };
 }
 
 /** Build + simulate any contract call. */
@@ -195,8 +204,16 @@ export async function executeOp(
   contract?: string,
 ): Promise<Receipt> {
   onStatus("simulating");
-  const { prepared, validUntil } = await prepareOp(op, sourceAccount, contract ?? "", table);
+  const { prepared, validUntil, entries, ledger } = await prepareOp(op, sourceAccount, contract ?? "", table);
   onStatus("signing");
+  if (StrKey.isValidContract(sourceAccount)) {
+    const func = (prepared.operations[0] as unknown as { func: xdr.HostFunction }).func;
+    const { hash } = await contractWallet!.submit(func, entries, ledger); // throws if nothing was sent
+    const p = { hash, validUntil: Math.floor(Date.now() / 1000) + TX_TIMEOUT_SEC, contract };
+    onSubmitted(p);
+    onStatus("submitted");
+    return waitForTx(p, onStatus, table);
+  }
   const signedXdr = await sign(prepared.toXDR(), { networkPassphrase: NET.passphrase });
   if (submit) {
     const { hash } = await submit(signedXdr); // throws before anything is sent: caller can fall back

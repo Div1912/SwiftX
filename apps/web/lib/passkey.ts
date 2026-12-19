@@ -1,8 +1,8 @@
 "use client";
 // Testnet Experimental (Unaudited Passkey Kit). Drives the passkey smart wallet from the app: the bundle in
 // /passkey/kit.js asks the device to sign, /api/passkey pays the fee. Nothing secret is stored in the browser.
-import { Account, Address, BASE_FEE, Networks, Operation, TransactionBuilder, rpc, type xdr } from "@stellar/stellar-sdk";
-import { server } from "../../../sdk/positions";
+import { Address, Networks, TransactionBuilder, type xdr } from "@stellar/stellar-sdk";
+import type { ContractWallet } from "../../../sdk/tx";
 
 export interface PasskeySession { contractId: string; keyId: string }
 const KEY = "switch:passkey-session";
@@ -24,7 +24,7 @@ async function call(path: string, init?: RequestInit) {
 const submit = (func: xdr.HostFunction, auth: (xdr.SorobanAuthorizationEntry | string)[]): Promise<{ hash: string }> =>
   call("/api/passkey", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ func: func.toXDR("base64"), auth: auth.map((a) => (typeof a === "string" ? a : a.toXDR("base64"))) }) });
 
-async function relayer(): Promise<string> {
+export async function relayer(): Promise<string> {
   const j = await call("/api/passkey");
   if (!j.available) throw new Error("Passkey wallets are not set up on this server yet.");
   return j.relayer;
@@ -52,24 +52,24 @@ export async function signInPasskey(): Promise<PasskeySession> {
   return s;
 }
 
-/** One contract call made by the passkey wallet: simulate, sign its authorization with the passkey, submit. */
-export async function invokeAsPasskey(session: PasskeySession, contract: string, fn: string, args: xdr.ScVal[]): Promise<string> {
-  const source = await relayer();
-  const s = server();
-  const probe = new TransactionBuilder(new Account(source, "0"), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
-    .addOperation(Operation.invokeContractFunction({ contract, function: fn, args })).setTimeout(60).build();
-  const sim = await s.simulateTransaction(probe);
-  if (rpc.Api.isSimulationError(sim)) throw new Error(sim.error);
-  const [entry, ...rest] = sim.result?.auth ?? [];
-  type Cred = { address: Parameters<typeof Address.fromScAddress>[0] };
-  const c = entry?.credentials as unknown as { address?: Cred; addressV2?: Cred } | undefined;
-  const cred = c?.address ?? c?.addressV2; // newer networks ask for the address-bound V2 form
-  if (!entry || rest.length || !cred || Address.fromScAddress(cred.address).toString() !== session.contractId) throw new Error("This action needs a signature this wallet cannot give.");
-  const k = await kit();
-  const signed: string = await k.signEntry(session, entry.toXDR("base64"), sim.latestLedger + 60);
-  const func = (probe.operations[0] as unknown as { func: xdr.HostFunction }).func;
-  return (await submit(func, [signed])).hash;
-}
+/** Who creates this wallet's credit vault: the server for a passkey wallet, otherwise the wallet itself. */
+export const vaultDeployer = async (address: string) => (address.startsWith("C") ? relayer() : undefined);
+
+/** The signed-in passkey as the app's wallet: it signs the one authorization a call needs, the server pays the fee. */
+export const passkeyWallet = (session: PasskeySession): ContractWallet => ({
+  source: relayer,
+  submit: async (func, auth, ledger) => {
+    const [entry, ...rest] = auth;
+    type Cred = { address: Parameters<typeof Address.fromScAddress>[0] };
+    const c = entry?.credentials as unknown as { address?: Cred; addressV2?: Cred } | undefined;
+    const cred = c?.address ?? c?.addressV2; // newer networks ask for the address-bound V2 form
+    if (!cred && func.type === "hostFunctionTypeCreateContractV2") return submit(func, []); // a credit vault: the server creates it
+    if (!entry || rest.length || !cred || Address.fromScAddress(cred.address).toString() !== session.contractId) throw new Error("This action needs a signature this wallet cannot give.");
+    const k = await kit();
+    const signed: string = await k.signEntry(session, entry.toXDR("base64"), ledger + 60);
+    return submit(func, [signed]);
+  },
+});
 
 /** A short message for a passkey or network failure. */
 export function friendly(e: unknown, table?: Record<number, string>): string {

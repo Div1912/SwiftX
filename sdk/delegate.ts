@@ -188,16 +188,21 @@ export function vaultConfigScVal(c: VaultConfig): xdr.ScVal {
   return xdr.ScVal.scvMap(fields.map(([k, v]) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val: v })));
 }
 /** The address the owner's vault will have once deployed (computed, nothing is read from the network). */
-export function vaultAddressFor(owner: string): string {
+/** A smart wallet cannot sign a deploy, so the app's fee account (`deployer`) creates its vault at an address fixed by the owner. */
+const vaultSlot = (owner: string, deployer?: string) => deployer
+  ? { address: new Address(deployer), salt: Buffer.from(hash(Buffer.from(owner))) }
+  : { address: new Address(owner), salt: VAULT_SALT };
+export function vaultAddressFor(owner: string, deployer?: string): string {
+  const { address, salt } = vaultSlot(owner, deployer);
   const preimage = xdr.HashIdPreimage.envelopeTypeContractId(new xdr.HashIdPreimageContractId({
     networkId: hash(Buffer.from(NET.passphrase)),
-    contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(new xdr.ContractIdPreimageFromAddress({ address: new Address(owner).toScAddress(), salt: VAULT_SALT })),
+    contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(new xdr.ContractIdPreimageFromAddress({ address: address.toScAddress(), salt })),
   }));
   return StrKey.encodeContract(hash(preimage.toXDR()));
 }
 /** Deploy a new instance of the pinned vault WASM for `owner`, with the same pool and limits as `template` but `owner` as sponsor. */
-export const deployVaultOp = (owner: string, wasmHash: string, template: VaultConfig): xdr.Operation =>
-  Operation.createCustomContract({ address: new Address(owner), wasmHash: Buffer.from(wasmHash, "hex"), salt: VAULT_SALT, constructorArgs: [vaultConfigScVal({ ...template, sponsor: owner })] });
+export const deployVaultOp = (owner: string, wasmHash: string, template: VaultConfig, deployer?: string): xdr.Operation =>
+  Operation.createCustomContract({ ...vaultSlot(owner, deployer), wasmHash: Buffer.from(wasmHash, "hex"), constructorArgs: [vaultConfigScVal({ ...template, sponsor: owner })] });
 /** True when the owner's vault already exists on chain. */
 export const vaultExists = (vault: string): Promise<boolean> => read(vault, "get_config").then(() => true, () => false);
 

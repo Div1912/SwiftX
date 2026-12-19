@@ -41,6 +41,7 @@ export function AgentDemo() {
 
   async function persist(c: CardFile) {
     localStorage.setItem(KEY, JSON.stringify(c)); setCard(c);
+    if (address.startsWith("C")) return; // a passkey wallet cannot encrypt it, so it stays here
     try { if (await putSaved(address, "card", await sealCard(address, JSON.stringify(c)))) localStorage.removeItem(KEY); }
     catch { say("The card is kept in this browser until you let the wallet encrypt it."); }
   }

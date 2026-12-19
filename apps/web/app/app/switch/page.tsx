@@ -4,7 +4,7 @@ import deploy from "../../../../cli/testnet.json";
 import { fmt, NET, parseUnits, type Position } from "../../../../../sdk/positions";
 import { checkRoute, quoteFromPosition, type Quote, type RouteCheck } from "../../../../../sdk/risk";
 import { DEFAULT_MIN_HF, executeMigrate, prepareMigrate, waitForTx, withGuards, type MigrationIntent, type Pending, type Receipt, type Status } from "../../../../../sdk/tx";
-import { varialSigner, short } from "../../../lib/wallet";
+import { varialSigner, short, walletName } from "../../../lib/wallet";
 import { getSaved, putSaved } from "../../../lib/saved";
 import { addActivity, useApp, type Snap } from "../../../lib/app-context";
 import { PageHead, Stepper } from "../../../lib/ui";
@@ -195,7 +195,7 @@ export default function SwitchScreen() {
     if (t === null || m === null || x === null) return setPolicyMsg("Use plain numbers, like 1.25 and 10");
     const p = { ...policy, triggerHf: t, minHfAfter: m, maxBorrowApy: x, ...next };
     setPolicy(p); setPolicyMsg("Saving…"); resetRoute();
-    putSaved(address, "policy", savePolicy(p)).then((ok) => setPolicyMsg(ok ? "Saved" : "Could not reach the database. Kept in this browser until it can."));
+    putSaved(address, "policy", savePolicy(p)).then((ok) => setPolicyMsg(ok ? "Saved" : "Saved in this browser only."));
   }
   function prepareRescue() {
     if (!evalP?.pick || !policy) return;
@@ -356,7 +356,7 @@ export default function SwitchScreen() {
                   : <>· not available on this server. You pay the fee.</>}</span>
             </label>
             <button className="btn btn-accent" style={{ width: "100%" }} onClick={() => execute()} disabled={!ready || !consent || running}>
-              {running ? "Moving…" : sponsorOn && sponsor?.available ? "Move loan with Varial (fee-sponsored)" : "Move loan with Varial"}
+              {running ? "Moving…" : sponsorOn && sponsor?.available ? "Move loan with Varial (fee-sponsored)" : `Move loan with ${walletName(address)}`}
             </button>
             {sponsorErr && (
               <div className="alert alert-warn">Sponsorship failed: {sponsorErr}. Nothing was sent.{" "}

@@ -190,7 +190,7 @@ export default function Overview() {
         <section className="card start">
           <div className="card-head"><h2>Get started in 3 steps</h2></div>
           <ol>
-            <li><b>1</b><div><span>Fund your wallet</span><p>Your wallet holds test XLM already. This is Testnet, so nothing here has real value.</p></div></li>
+            <li><b>1</b><div><span>Fund your wallet</span><p>A new wallet can get free test XLM. This is Testnet, so nothing here has real value.</p></div></li>
             <li><b>2</b><div><span>Deposit collateral</span><p>Supply XLM to a pool. It backs the USDC you borrow.</p></div></li>
             <li><b>3</b><div><span>Borrow and move</span><p>Borrow USDC, then switch pools in one transaction whenever a better rate appears.</p></div></li>
           </ol>

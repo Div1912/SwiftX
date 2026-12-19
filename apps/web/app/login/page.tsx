@@ -3,17 +3,16 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { executeCall } from "../../../../sdk/tx";
+import { setContractWallet, executeCall } from "../../../../sdk/tx";
 import { ID_SUFFIX, NAME_ERRORS, claimArgs, nameOf, type Named } from "../../../../sdk/names";
 import { ThemeToggle } from "../../lib/ThemeToggle";
 import { ClaimId, NAMES } from "../../lib/ids";
-import { clearSession, createPasskeyWallet, friendly, invokeAsPasskey, loadSession, signInPasskey, type PasskeySession } from "../../lib/passkey";
+import { clearSession, createPasskeyWallet, friendly, loadSession, passkeyWallet, signInPasskey, type PasskeySession } from "../../lib/passkey";
 import { connect, currentAddress, short, varialInstallUrl, varialSigner } from "../../lib/wallet";
 import "./onboarding.css";
 
 type Account = { kind: "varial"; address: string } | { kind: "passkey"; address: string; session: PasskeySession };
 const asPasskey = (s: PasskeySession): Account => ({ kind: "passkey", address: s.contractId, session: s });
-const home = (a: Account) => (a.kind === "varial" ? "/app" : "/wallet");
 const HORIZON = "https://horizon-testnet.stellar.org";
 
 const ICONS = {
@@ -46,7 +45,7 @@ export default function Onboarding() {
   async function enter(a: Account) {
     setAccount(a);
     const rec = await nameOf(NAMES, a.address);
-    if (rec) { router.replace(home(a)); return; }
+    if (rec) { router.replace("/app"); return; }
     if (a.kind === "varial") setUnfunded((await fetch(`${HORIZON}/accounts/${a.address}`, { cache: "no-store" })).status === 404);
     setStage("id");
   }
@@ -85,11 +84,9 @@ export default function Onboarding() {
   });
   const claim = (name: string, label: string) => guard(account!.kind === "passkey" ? "Confirm with your passkey…" : "Confirm in Varial…", async () => {
     const a = account!;
-    if (a.kind === "passkey") await invokeAsPasskey(a.session, NAMES, "claim", claimArgs(a.address, name, label));
-    else {
-      const r = await executeCall(NAMES, "claim", claimArgs(a.address, name, label), a.address, varialSigner, undefined, undefined, undefined, NAME_ERRORS);
-      if (r.status !== "confirmed") throw new Error(r.error ?? "The claim did not go through. Nothing changed.");
-    }
+    if (a.kind === "passkey") setContractWallet(passkeyWallet(a.session)); // then the passkey signs instead of Varial
+    const r = await executeCall(NAMES, "claim", claimArgs(a.address, name, label), a.address, varialSigner, undefined, undefined, undefined, NAME_ERRORS);
+    if (r.status !== "confirmed") throw new Error(r.error ?? "The claim did not go through. Nothing changed.");
     setMine({ name, label, owner: a.address });
     setStage("done");
   });
@@ -128,11 +125,11 @@ export default function Onboarding() {
               <h1>Get started</h1>
               <p className="muted">Been here before? Sign in the same way as last time and your ID comes back with it.</p>
               <Choice icon="device" title="Sign in with passkey" sub="Opens the passkey wallet you already made." onClick={existingPasskey} disabled={!!busy} />
-              <Choice icon="wallet" title="Connect Varial wallet" sub="Formerly Freighter. Needed for borrowing, repaying and switching." onClick={varial} disabled={!!busy} />
+              <Choice icon="wallet" title="Connect Varial wallet" sub="Formerly Freighter. Sign with the browser extension." onClick={varial} disabled={!!busy} />
               <p className="ob-or">New to SWITCH?</p>
               <Choice icon="phone" title="Create a new wallet" sub="Face ID, fingerprint or Windows Hello. No seed phrase. It gets its own new ID." onClick={() => newPasskey("device")} disabled={!!busy} />
               <button type="button" className="ob-link" onClick={() => newPasskey("phone")} disabled={!!busy}>Create it with my phone instead</button>
-              <p className="muted ids-none">Passkey wallets are Testnet Experimental (Unaudited Passkey Kit). Today they hold, send and receive; lending actions need Varial.</p>
+              <p className="muted ids-none">Passkey wallets are Testnet Experimental (Unaudited Passkey Kit).</p>
             </>
           )}
 
@@ -160,7 +157,7 @@ export default function Onboarding() {
                 <span className="mono">{short(account.address)}</span>
               </div>
               <button type="button" className="btn wide" onClick={() => { navigator.clipboard?.writeText(`${mine.name}${ID_SUFFIX}`); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? "Copied" : "Copy my ID"}</button>
-              <Link className="btn btn-primary wide" href={home(account)}>{account.kind === "varial" ? "Open SWITCH" : "Open my wallet"}</Link>
+              <Link className="btn btn-primary wide" href="/app">Open SWITCH</Link>
             </>
           )}
 

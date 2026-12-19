@@ -1,9 +1,9 @@
 // Activity history in Supabase (server only: the service role key never reaches the browser).
 // POST {hash, kind, note}: the transaction must be a successful Testnet tx. The wallet it is stored under (the tx source,
-// or the passkey wallet whose money moved when our relayer paid the fee) and the payee are read from the chain, never
+// or the passkey wallet that signed when our relayer paid the fee) and the payee are read from the chain, never
 // from the client, so nobody can write history for another wallet.
 // GET ?wallet=G... or C...: that wallet's saved history. The table has RLS on with no policies, so the public anon key sees nothing.
-import { Keypair } from "@stellar/stellar-sdk";
+import { Address, Keypair, Networks, TransactionBuilder, scValToNative, type xdr } from "@stellar/stellar-sdk";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,6 +19,21 @@ const cfg = () => {
 };
 const WALLET = /^[GC][A-Z2-7]{55}$/;
 const relayer = () => { try { return Keypair.fromSecret(process.env.SWITCH_RELAYER_SECRET ?? "").publicKey(); } catch { return null; } };
+/** The C-address whose authorization the transaction carries. */
+function passkeySigner(envelope: string): string | null {
+  type Cred = { address: Parameters<typeof Address.fromScAddress>[0] };
+  type Op = { auth?: { credentials: { address?: Cred; addressV2?: Cred } }[]; func?: { type: string; createContractV2?: { constructorArgs: xdr.ScVal[] } } };
+  const op = (TransactionBuilder.fromXDR(envelope, Networks.TESTNET) as unknown as { operations: Op[] }).operations[0];
+  if (op?.func?.type === "hostFunctionTypeCreateContractV2") { // a credit vault the server created for its owner
+    const made = op.func.createContractV2!.constructorArgs[0];
+    const owner = made ? String((scValToNative(made) as { sponsor?: unknown } | null)?.sponsor ?? "") : "";
+    if (owner.startsWith("C")) return owner;
+  }
+  const c = op?.auth?.[0]?.credentials;
+  const cred = c?.address ?? c?.addressV2;
+  const who = cred ? Address.fromScAddress(cred.address).toString() : "";
+  return who.startsWith("C") ? who : null;
+}
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 const limited = (ip: string) => {
   const now = Date.now(), v = (hits.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
@@ -53,7 +68,7 @@ export async function POST(req: Request) {
   const tx = await fetch(`${HORIZON}/transactions/${hash}`, { cache: "no-store" });
   if (tx.status === 404) return fail(404, "transaction not found on Testnet");
   if (!tx.ok) return fail(502, "could not read the transaction");
-  const t = (await tx.json()) as { successful?: boolean; source_account?: string; ledger?: number };
+  const t = (await tx.json()) as { successful?: boolean; source_account?: string; ledger?: number; envelope_xdr?: string };
   if (!t.successful) return fail(422, "transaction did not succeed");
   if (!t.source_account || !/^G[A-Z2-7]{55}$/.test(t.source_account)) return fail(422, "transaction has no usable source account");
 
@@ -63,9 +78,9 @@ export async function POST(req: Request) {
   const moves = (o._embedded?.records?.[0]?.asset_balance_changes ?? []).filter((m) => m.type === "transfer");
   let wallet = t.source_account;
   if (wallet === relayer()) {
-    const from = moves.find((m) => m.from?.startsWith("C"))?.from;
-    if (!from) return fail(422, "no wallet money moved in this transaction");
-    wallet = from;
+    const signer = t.envelope_xdr ? passkeySigner(t.envelope_xdr) : null;
+    if (!signer) return fail(422, "no passkey wallet signed this transaction");
+    wallet = signer;
   }
   const payee = kind === "pay" ? (moves.filter((m) => m.from === wallet).pop() ?? moves.filter((m) => m.to !== wallet).pop())?.to : undefined;
 

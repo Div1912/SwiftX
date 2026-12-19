@@ -1,4 +1,5 @@
 "use client";
+import { walletName } from "../../../lib/wallet";
 import { useEffect, useMemo, useState } from "react";
 import { DEFAULT_STRESS, REQUEST, blendRequests, healthOf, projectLines, readMarket, stressedCapacity, stressedHfOf, submitArgs, type BlendRequest, type Market } from "../../../../../sdk/credit";
 import { poolRates } from "../../../../../sdk/discover";
@@ -81,7 +82,7 @@ export default function Borrow() {
             hint={<span className="chips">{[25n, 50n, 75n, 100n].map((p) => <button key={String(p)} type="button" className="chip" onClick={() => pctOf(p)} disabled={!calc || tx.running}>{String(p)}%</button>)}</span>} />
           {problems.map((p) => <div key={p} className="alert alert-bad">{p}</div>)}
           <button className="btn btn-accent wide" onClick={submit} disabled={!ready}>
-            {tx.running ? "Working…" : none ? "Enter an amount" : "Confirm with Varial"}
+            {tx.running ? "Working…" : none ? "Enter an amount" : `Confirm with ${walletName(address)}`}
           </button>
           <TxPanel tx={tx} done="Position updated" />
         </section>

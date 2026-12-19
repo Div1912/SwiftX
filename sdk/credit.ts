@@ -1,7 +1,7 @@
 // SWITCH V2: credit math (stress-adjusted capacity, payment split, Cashflow Shield repay) and Blend action builders
 // (open position, repay). Integer math only: raw token units and 7-decimal oracle/factor scalars, no floats.
 // Everything here is an ESTIMATE for the UI; Blend (and later the credit router) enforce on chain.
-import { Asset, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { StrKey, Asset, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { SCALAR_12, SCALAR_7, addr, ceilDiv, getPosition, getReserve, read, server, type Position } from "./positions";
 import { MAX_ORACLE_AGE } from "./risk";
 
@@ -289,7 +289,7 @@ export const USDC_CLASSIC = { code: "USDC", issuer: "GB42Z67CHDEVXQXUMZLMWHWYWUA
 
 /** True when this G-address can receive the test USDC (it holds a trustline). The issuer itself can always receive it. */
 export async function hasUsdcTrustline(account: string): Promise<boolean> {
-  if (account === USDC_CLASSIC.issuer) return true;
+  if (account === USDC_CLASSIC.issuer || StrKey.isValidContract(account)) return true; // a smart wallet needs no trustline
   const key = xdr.LedgerKey.trustline(new xdr.LedgerKeyTrustLine({ accountId: Keypair.fromPublicKey(account).xdrAccountId(), asset: new Asset(USDC_CLASSIC.code, USDC_CLASSIC.issuer).toTrustLineXDRObject() }));
   return (await server().getLedgerEntries(key)).entries.length > 0;
 }

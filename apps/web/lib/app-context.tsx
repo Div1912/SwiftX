@@ -8,6 +8,8 @@ import { getPosition, type Position } from "../../../sdk/positions";
 import { readRisk, tokenBalance, type Risk } from "../../../sdk/credit";
 import { assess, scanPool, type PoolScan, type Signal } from "../../../sdk/guard";
 import { currentAddress } from "./wallet";
+import { loadSession, passkeyWallet } from "./passkey";
+import { setContractWallet } from "../../../sdk/tx";
 import { nameOf, type Named } from "../../../sdk/names";
 
 export const POOL_A = deploy.pools.A;
@@ -50,8 +52,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [radar, setRadar] = useState<Ctx["radar"]>(null);
   const [sponsor, setSponsor] = useState<Sponsor | null>(null);
 
-  // Auth guard: the app needs a connected Varial (formerly Freighter) wallet on Testnet.
+  // Auth guard: a passkey wallet that signed in on this device, or a connected Varial (formerly Freighter) wallet.
   useEffect(() => {
+    const passkey = loadSession();
+    if (passkey) { setContractWallet(passkeyWallet(passkey)); setAddress(passkey.contractId); return; }
     currentAddress().then((a) => (a ? setAddress(a) : router.replace("/login?choose=1"))).catch(() => router.replace("/login?choose=1"));
   }, [router]);
 
@@ -96,8 +100,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [address]);
 
   useEffect(() => {
+    if (!address) return;
+    if (address.startsWith("C")) { setSponsor({ available: false }); return; } // a passkey wallet's fees are already paid
     fetch("/api/sponsor").then((r) => r.json()).then(setSponsor).catch(() => setSponsor({ available: false }));
-  }, []);
+  }, [address]);
 
   if (!address) return <main className="splash"><span className="brand-mark pulse" /><div className="splash-bar"><i /></div><p>Connecting to your wallet…</p></main>;
   return <C.Provider value={{ address, me, snap, risk, balances, loadErr, load, radar, sponsor }}>{children}</C.Provider>;

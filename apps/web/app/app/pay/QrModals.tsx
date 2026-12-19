@@ -113,7 +113,7 @@ export function ReceiveModal({ address, id, onClose }: { address: string; id?: s
   const amountOk = amount.trim() === "" || (parseUnits(amount, 7) ?? 0n) > 0n;
   const payload = useMemo(() => {
     const a = amount.trim(), l = label.trim();
-    if (!StrKey.isValidEd25519PublicKey(address) || !amountOk || (!a && !l)) return address;
+    if (!(StrKey.isValidEd25519PublicKey(address) || StrKey.isValidContract(address)) || !amountOk || (!a && !l)) return address;
     return `${window.location.origin}/app/pay?${payLinkQuery({ to: address, amount: a || undefined, label: l || undefined })}`;
   }, [address, amount, label, amountOk]);
   const svg = useMemo(() => { try { return qrSvg(payload, 240); } catch { return ""; } }, [payload]);

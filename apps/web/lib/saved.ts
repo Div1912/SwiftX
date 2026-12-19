@@ -15,6 +15,7 @@ async function sign(wallet: string, message: string): Promise<Uint8Array> {
 const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
 
 async function read(wallet: string): Promise<Record<string, string> | null> {
+  if (wallet.startsWith("C")) return null; // a passkey wallet cannot sign a message: its settings stay in this browser
   const get = () => fetch(`/api/data?wallet=${wallet}`, { cache: "no-store" });
   let r = await get();
   if (r.status === 401) {
