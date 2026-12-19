@@ -1,313 +1,349 @@
-// The shared credit story, shot like a product film and driven by scroll progress p (0..1):
-// grant: the card is slid across a slate table. spend: it taps a card machine and a receipt prints.
-// limit: the next tap is declined. revoke: a pair of scissors cuts the card in two.
+// The shared credit story as a real 3D scene, driven by scroll progress p (0..1):
+// grant: thousands of sparks swirl into an emerald card. spend: coins stream to the merchant.
+// limit: a shield closes round the merchant and throws the coins back. revoke: a lock drops and the card shatters.
 import * as THREE from "three";
+import { smooth, win, sharedState } from "./shared-state";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { smooth, win } from "./shared-state";
 
-const lerp = THREE.MathUtils.lerp;
 const out = (t: number) => 1 - Math.pow(1 - t, 3);
-const inOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-/** Small deterministic noise, so the table and paper look the same on every visit. */
 const hash = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
-const CW = 3.4, CH = 2.144, CT = 0.05, CR = 0.14, CUT = 0.3; // card size, and where the scissors cross it
+const W = 1024, H = 646, CW = 5.2, CH = (CW * H) / W, R = 0.28, D = 0.14;
 export interface SharedScene { set: (p: number) => void; dispose: () => void }
 
 export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: { sans: string; mono: string }, still = false): SharedScene | null {
   let renderer: THREE.WebGLRenderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" }); }
   catch { return null; } // no WebGL: the words and the on-chain links are still there
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1; renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  const dpr = Math.min(devicePixelRatio, 1.5);
+  renderer.setPixelRatio(dpr);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#141413");
-  scene.fog = new THREE.Fog("#141413", 17, 34);
+  scene.background = new THREE.Color("#030d0a");
+  scene.fog = new THREE.Fog("#030d0a", 26, 60);
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.45;
-  const camera = new THREE.PerspectiveCamera(30, 1, 1, 100);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.28;
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 120);
+  scene.add(new THREE.HemisphereLight(0xdfffee, 0x04251a, 0.7));
+  const key = new THREE.DirectionalLight(0xffffff, 1.1); key.position.set(-6, 7, 8); scene.add(key);
+  const rim = new THREE.PointLight(0x2bffa4, 26, 30); rim.position.set(4, -1, -3); scene.add(rim);
+  const warm = new THREE.PointLight(0xffd27a, 10, 25); warm.position.set(-5, 3, 3); scene.add(warm);
 
-  // ----- light: a low sun through window blinds, and a cool fill -----
-  scene.add(new THREE.HemisphereLight(0xdfe7ff, 0x3a2e22, 1.05));
-  const sun = new THREE.DirectionalLight(0xffe4bd, 2.1);
-  sun.position.set(-6, 9, -2.5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 9; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
-  Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 30 }); sun.shadow.camera.updateProjectionMatrix();
-  scene.add(sun);
-  const blinds = new THREE.Group();
-  blinds.position.copy(sun.position).multiplyScalar(0.62); blinds.lookAt(sun.position);
-  const slats = new THREE.Group(); slats.rotation.z = 0.6; blinds.add(slats);
-  const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-  for (let i = -4; i <= 4; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(24, 0.3, 0.04), unseen); m.position.y = i * 2.9; m.castShadow = true; slats.add(m); }
-  scene.add(blinds);
-
-  // ----- painted textures -----
   const textures: THREE.Texture[] = [];
-  const paint = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, color = true) => {
+  const canvasTex = (w: number, h: number, paint?: (g: CanvasRenderingContext2D) => void) => {
     const c = document.createElement("canvas"); c.width = w; c.height = h;
     const g = c.getContext("2d")!;
-    const tex = new THREE.CanvasTexture(c); if (color) tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; textures.push(tex);
-    draw(g);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; textures.push(tex);
+    paint?.(g);
     return { g, tex };
   };
-  const slate = paint(1024, 1024, (g) => {
-    g.fillStyle = "#343532"; g.fillRect(0, 0, 1024, 1024);
-    for (let i = 0; i < 90; i++) { const x = hash(i) * 1024, y = hash(i + 100) * 1024, r = 60 + hash(i + 200) * 190; const b = g.createRadialGradient(x, y, 0, x, y, r); const v = hash(i + 300) > 0.5 ? "255,250,240" : "0,0,0"; b.addColorStop(0, `rgba(${v},0.07)`); b.addColorStop(1, `rgba(${v},0)`); g.fillStyle = b; for (const dx of [-1024, 0, 1024]) for (const dy of [-1024, 0, 1024]) { g.save(); g.translate(dx, dy); g.fillRect(x - r, y - r, r * 2, r * 2); g.restore(); } }
-    for (let i = 0; i < 26000; i++) { const v = hash(i + 400) > 0.55 ? "235,230,220" : "8,8,8"; g.fillStyle = `rgba(${v},${0.08 + hash(i + 401) * 0.22})`; const r = 0.6 + Math.pow(hash(i + 402), 4) * 2.4; g.fillRect(hash(i + 403) * 1024, hash(i + 404) * 1024, r, r); }
-    g.strokeStyle = "rgba(225,215,200,0.09)"; g.lineWidth = 1.2;
-    for (let i = 0; i < 7; i++) { let x = hash(i + 500) * 1024, y = hash(i + 501) * 1024; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 24; k++) { x += 14 + hash(i * 31 + k) * 16; y += (hash(i * 57 + k) - 0.5) * 30; g.lineTo(x, y); } g.stroke(); }
-  }).tex;
-  slate.wrapS = slate.wrapT = THREE.RepeatWrapping; slate.repeat.set(3, 3);
-  const table = new THREE.Mesh(new THREE.PlaneGeometry(48, 48), new THREE.MeshStandardMaterial({ map: slate, bumpMap: slate, bumpScale: 0.6, roughness: 0.78, metalness: 0.05 }));
-  table.rotation.x = -Math.PI / 2; table.receiveShadow = true; scene.add(table);
 
-  // ----- the card: brushed green metal, printed and embossed -----
-  const brushed = paint(512, 512, (g) => { g.fillStyle = "#808080"; g.fillRect(0, 0, 512, 512); for (let i = 0; i < 3200; i++) { const v = Math.floor(70 + hash(i + 9) * 130); g.fillStyle = `rgba(${v},${v},${v},0.5)`; g.fillRect(hash(i + 10) * 560 - 48, hash(i + 11) * 512, 20 + hash(i + 12) * 150, 1); } }, false).tex;
-  const W = 1024, H = 646;
-  const faceCanvas = paint(W, H, () => {}), bumpCanvas = paint(W, H, () => {}, false);
-  const drawCard = () => {
-    const g = faceCanvas.g, b = bumpCanvas.g;
-    const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, "#0c3a2a"); bg.addColorStop(0.55, "#125039"); bg.addColorStop(1, "#08281d");
-    g.fillStyle = bg; g.fillRect(0, 0, W, H); b.fillStyle = "#000"; b.fillRect(0, 0, W, H);
-    g.strokeStyle = "rgba(222,196,126,0.16)"; g.lineWidth = 2;
-    for (let i = 0; i < 16; i++) { g.beginPath(); g.arc(W * 1.04, H * -0.1, 150 + i * 34, 0, Math.PI * 2); g.stroke(); }
-    const word = (t: string, x: number, y: number, font: string, color: string, align: CanvasTextAlign = "left", raise = false) => {
-      g.textAlign = b.textAlign = align; g.font = b.font = font;
-      if (raise) { g.fillStyle = "rgba(0,0,0,0.55)"; g.fillText(t, x + 2, y + 3); b.fillStyle = "#fff"; b.fillText(t, x, y); }
-      g.fillStyle = color; g.fillText(t, x, y);
-    };
-    word("SWITCH", 66, 108, `700 52px ${fonts.sans}`, "#e8d7a2");
-    word("SHARED CREDIT", W - 66, 104, `500 26px ${fonts.mono}`, "#d5e6dc", "right");
-    word("5000  0050  2400  3584", 66, 424, `600 62px ${fonts.mono}`, "#e9ecea", "left", true);
-    [["DELEGATE", "GD7N…3SYJ", 66], ["LIMIT", "50 USDC", 450], ["VALID", "24 HOURS", 730]].forEach(([label, value, x]) => {
-      word(label as string, x as number, 500, `600 24px ${fonts.mono}`, "#9cc7b2"); word(value as string, x as number, 552, `700 40px ${fonts.mono}`, "#f4f6f5");
-    });
-    g.strokeStyle = "#e9ecea"; g.lineWidth = 7; g.lineCap = "round";
-    for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(250, 250, 18 + i * 18, -0.7, 0.7); g.stroke(); }
-    faceCanvas.tex.needsUpdate = bumpCanvas.tex.needsUpdate = true;
+  // ----- the card face, redrawn only when a number on it changes -----
+  const face = canvasTex(W, H);
+  let drawn = "";
+  const drawFace = (left: number, used: number, status: string) => {
+    const key = left.toFixed(2) + status;
+    if (key === drawn) return;
+    drawn = key;
+    const g = face.g, bad = status !== "ACTIVE";
+    g.clearRect(0, 0, W, H); g.save(); g.beginPath(); g.roundRect(0, 0, W, H, (R / CW) * W); g.clip();
+    const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, "#06281c"); bg.addColorStop(0.5, "#0f5a3f"); bg.addColorStop(1, "#04190f");
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    g.lineWidth = 1.4;
+    for (let k = 0; k < 44; k++) { g.save(); g.translate(W * 0.82, H * 0.34); g.rotate((k * Math.PI) / 44); g.beginPath(); g.ellipse(0, 0, 480, 120 + (k % 3) * 8, 0, 0, Math.PI * 2); g.strokeStyle = `rgba(150,235,190,${0.07 + 0.05 * (k % 2)})`; g.stroke(); g.restore(); }
+    g.lineWidth = 5; g.strokeStyle = bad ? "#ff5d5d" : "#d8bd74"; g.beginPath(); g.roundRect(14, 14, W - 28, H - 28, 42); g.stroke();
+    g.textBaseline = "alphabetic"; g.textAlign = "left"; g.fillStyle = "#eafff3";
+    g.font = `700 46px ${fonts.sans}`; g.fillText("SWITCH", 68, 108);
+    g.font = `500 22px ${fonts.mono}`; g.fillStyle = "#9fd9bd"; g.fillText("SHARED CREDIT LINE", 70, 144);
+    g.textAlign = "right"; g.font = `600 26px ${fonts.mono}`; g.fillStyle = bad ? "#ff8a8a" : "#7dffbd"; g.fillText("● " + status, W - 68, 108);
+    const gold = g.createLinearGradient(70, 200, 200, 300); gold.addColorStop(0, "#fbeab0"); gold.addColorStop(0.5, "#d4b05c"); gold.addColorStop(1, "#9c7a2e");
+    g.fillStyle = gold; g.beginPath(); g.roundRect(70, 196, 132, 100, 18); g.fill();
+    g.strokeStyle = "rgba(70,45,0,.55)"; g.lineWidth = 2.5; g.beginPath(); g.moveTo(70, 246); g.lineTo(202, 246); g.moveTo(114, 196); g.lineTo(114, 296); g.moveTo(158, 196); g.lineTo(158, 296); g.stroke();
+    g.textAlign = "left"; g.fillStyle = "#ffffff"; g.font = `700 128px ${fonts.sans}`; g.fillText(left.toFixed(2), 66, 446);
+    const tw = g.measureText(left.toFixed(2)).width; g.font = `500 36px ${fonts.sans}`; g.fillStyle = "#bfe9d4"; g.fillText("USDC left", 88 + tw, 446);
+    g.fillStyle = "rgba(255,255,255,.18)"; g.beginPath(); g.roundRect(70, 478, W - 140, 14, 7); g.fill();
+    g.fillStyle = bad ? "#ff6b6b" : "#e6c878"; if (used > 0.05) { g.beginPath(); g.roundRect(70, 478, (W - 140) * (used / 50), 14, 7); g.fill(); }
+    g.font = `500 25px ${fonts.mono}`; g.fillStyle = "#cdeedd"; g.fillText("DELEGATE  GD7N…3SYJ", 70, 566);
+    g.textAlign = "right"; g.fillText("LIMIT 50 · 24H", W - 68, 566);
+    g.restore(); face.tex.needsUpdate = true;
   };
-  drawCard();
-  const backTex = paint(W, H, (g) => { g.fillStyle = "#0c3426"; g.fillRect(0, 0, W, H); g.fillStyle = "#070908"; g.fillRect(0, 70, W, 130); g.fillStyle = "#d9d6cc"; g.fillRect(66, 250, 640, 84); }).tex;
-
-  const faceMat = new THREE.MeshPhysicalMaterial({ map: faceCanvas.tex, bumpMap: bumpCanvas.tex, bumpScale: 1.4, roughnessMap: brushed, roughness: 0.62, metalness: 0.55, clearcoat: 0.35, clearcoatRoughness: 0.25 });
-  const backMat = new THREE.MeshPhysicalMaterial({ map: backTex, roughness: 0.45, metalness: 0.4 });
-  const edgeMat = new THREE.MeshStandardMaterial({ color: "#b59a5c", metalness: 1, roughness: 0.34 });
-
-  // the outline, split down the cut line: flush it is one card, after the cut it is two
-  const outline = new THREE.Shape(), x0 = -CW / 2, y0 = -CH / 2;
-  outline.moveTo(x0 + CR, y0); outline.lineTo(-x0 - CR, y0); outline.quadraticCurveTo(-x0, y0, -x0, y0 + CR); outline.lineTo(-x0, -y0 - CR);
-  outline.quadraticCurveTo(-x0, -y0, -x0 - CR, -y0); outline.lineTo(x0 + CR, -y0); outline.quadraticCurveTo(x0, -y0, x0, -y0 - CR);
-  outline.lineTo(x0, y0 + CR); outline.quadraticCurveTo(x0, y0, x0 + CR, y0);
-  const ring = outline.getPoints(10);
-  const cutAt = (y: number) => CUT + (y / CH) * 0.14;
-  const half = (side: 1 | -1) => {
-    const inside = (p: THREE.Vector2) => (p.x - cutAt(p.y)) * side >= 0;
-    const pts: THREE.Vector2[] = [];
-    for (let i = 0; i < ring.length; i++) {
-      const a = ring[i], b = ring[(i + 1) % ring.length];
-      if (inside(a)) pts.push(a.clone());
-      if (inside(a) !== inside(b)) { const fa = a.x - cutAt(a.y), fb = b.x - cutAt(b.y); pts.push(a.clone().lerp(b, fa / (fa - fb))); }
-    }
-    return new THREE.Shape(pts);
-  };
-  const SIZE = 0.82; // a real card next to a real machine
-  const noCap = new THREE.MeshBasicMaterial({ visible: false });
-  const card = new THREE.Group(); card.scale.setScalar(SIZE); scene.add(card);
-  const halves = ([-1, 1] as const).map((side) => {
-    const s = half(side), g = new THREE.Group();
-    const body = new THREE.ExtrudeGeometry(s, { depth: CT, bevelEnabled: false }); body.translate(0, 0, -CT / 2);
-    const top = new THREE.ShapeGeometry(s);
-    const p = top.attributes.position, uv = top.attributes.uv;
-    for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) - x0) / CW, (p.getY(i) - y0) / CH);
-    const meshes = [new THREE.Mesh(body, [noCap, edgeMat]), new THREE.Mesh(top, faceMat), new THREE.Mesh(top, backMat)]; // gold on the sides only: a gold cap under the face would flicker through it
-    meshes[1].position.z = CT / 2 + 0.001; meshes[2].position.z = -CT / 2 - 0.001; meshes[2].rotation.y = Math.PI;
-    meshes.forEach((m) => { m.castShadow = m.receiveShadow = true; g.add(m); });
-    g.rotation.x = -Math.PI / 2; // lying on the table, top edge away from us
-    card.add(g);
-    return g;
+  drawFace(50, 0, "ACTIVE");
+  document.fonts?.ready.then(() => { drawn = ""; render(); });
+  const back = canvasTex(W, H, (g) => {
+    g.beginPath(); g.roundRect(0, 0, W, H, (R / CW) * W); g.clip();
+    const bg = g.createLinearGradient(W, 0, 0, H); bg.addColorStop(0, "#0d4a34"); bg.addColorStop(1, "#04150e");
+    g.fillStyle = bg; g.fillRect(0, 0, W, H); g.fillStyle = "#010806"; g.fillRect(0, 96, W, 130);
+    g.fillStyle = "#d8bd74"; g.textAlign = "center"; g.font = `600 28px monospace`; g.fillText("ENFORCED ON CHAIN", W / 2, H - 80);
   });
-  const chipTex = paint(256, 200, (g) => {
-    const gr = g.createLinearGradient(0, 0, 256, 200); gr.addColorStop(0, "#f4e3a8"); gr.addColorStop(0.5, "#c8a24c"); gr.addColorStop(1, "#efd990");
-    g.fillStyle = gr; g.fillRect(0, 0, 256, 200); g.strokeStyle = "rgba(92,66,12,0.75)"; g.lineWidth = 4;
-    g.beginPath(); g.roundRect(78, 56, 100, 88, 22); g.moveTo(0, 66); g.lineTo(78, 80); g.moveTo(0, 134); g.lineTo(78, 120); g.moveTo(256, 66); g.lineTo(178, 80); g.moveTo(256, 134); g.lineTo(178, 120); g.moveTo(128, 0); g.lineTo(128, 56); g.moveTo(128, 144); g.lineTo(128, 200); g.stroke();
-  }).tex;
-  const gold = new THREE.MeshStandardMaterial({ map: chipTex, metalness: 1, roughness: 0.3 });
-  const chip = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.024, 0.36, 3, 0.012), gold);
-  chip.position.set(x0 + 0.46, CT / 2 + 0.012, -0.2); chip.castShadow = true; halves[0].parent!.add(chip);
 
-  // ----- the card machine -----
-  const terminal = new THREE.Group(); scene.add(terminal);
-  const solid = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, into: THREE.Object3D = terminal) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; into.add(m); return m; };
-  const plastic = new THREE.MeshPhysicalMaterial({ color: "#d9d6cf", roughness: 0.42, clearcoat: 0.3, clearcoatRoughness: 0.4 });
-  const rubber = new THREE.MeshStandardMaterial({ color: "#1b1c1d", roughness: 0.62 });
-  const keyMat = new THREE.MeshStandardMaterial({ color: "#35373a", roughness: 0.5 });
-  solid(new RoundedBoxGeometry(2.14, 0.4, 3.45, 6, 0.17), plastic, 0, 0.2, 0);
-  solid(new RoundedBoxGeometry(1.86, 0.04, 2.02, 4, 0.02), rubber, 0, 0.4, -0.5);
-  const screen = paint(480, 540, () => {});
-  const lcd = new THREE.Mesh(new THREE.PlaneGeometry(1.68, 1.89), new THREE.MeshBasicMaterial({ map: screen.tex, toneMapped: false, fog: false }));
-  lcd.rotation.x = -Math.PI / 2; lcd.position.set(0, 0.422, -0.5); terminal.add(lcd);
-  const glassSheen = new THREE.Mesh(new THREE.PlaneGeometry(1.68, 1.89), new THREE.MeshPhysicalMaterial({ color: "#000000", roughness: 0.08, metalness: 0, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false }));
-  glassSheen.rotation.x = -Math.PI / 2; glassSheen.position.set(0, 0.424, -0.5); terminal.add(glassSheen);
-  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) solid(new RoundedBoxGeometry(0.44, 0.09, 0.2, 3, 0.04), keyMat, (c - 1) * 0.55, 0.42, 0.74 + r * 0.29);
-  ["#b9413c", "#c79a3a", "#3f8f5f"].forEach((color, i) => solid(new RoundedBoxGeometry(0.44, 0.09, 0.16, 3, 0.035), new THREE.MeshStandardMaterial({ color, roughness: 0.45 }), (i - 1) * 0.55, 0.42, 1.6));
-  solid(new RoundedBoxGeometry(1.45, 0.06, 0.1, 2, 0.02), rubber, 0, 0.4, -1.63); // printer slot
-  const ledMat = new THREE.MeshStandardMaterial({ color: "#222", emissive: "#000000", roughness: 0.3 });
-  solid(new THREE.SphereGeometry(0.05, 16, 12), ledMat, 0.82, 0.41, 0.58);
-  const TERM = new THREE.Vector3(1.85, 0, -0.05), TERM_YAW = -0.12;
-  terminal.position.copy(TERM); terminal.rotation.y = TERM_YAW;
+  // ----- the card -----
+  const rig = new THREE.Group(); scene.add(rig);
+  const card = new THREE.Group(); rig.add(card);
+  const shape = new THREE.Shape(), x0 = -CW / 2, y0 = -CH / 2;
+  shape.moveTo(x0 + R, y0); shape.lineTo(-x0 - R, y0); shape.quadraticCurveTo(-x0, y0, -x0, y0 + R); shape.lineTo(-x0, -y0 - R);
+  shape.quadraticCurveTo(-x0, -y0, -x0 - R, -y0); shape.lineTo(x0 + R, -y0); shape.quadraticCurveTo(x0, -y0, x0, -y0 - R);
+  shape.lineTo(x0, y0 + R); shape.quadraticCurveTo(x0, y0, x0 + R, y0);
+  const body = new THREE.ExtrudeGeometry(shape, { depth: D, bevelEnabled: false, curveSegments: 16 }); body.translate(0, 0, -D / 2);
+  const edge = new THREE.MeshBasicMaterial({ color: "#8a7338", toneMapped: false });
+  card.add(new THREE.Mesh(body, edge));
+  const faceGeo = new THREE.ShapeGeometry(shape, 16);
+  { const p = faceGeo.attributes.position, uv = faceGeo.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) - x0) / CW, (p.getY(i) - y0) / CH); }
+  // unlit: no light can wash out the card's own numbers
+  const faceMat = (map: THREE.Texture) => new THREE.MeshBasicMaterial({ map, color: new THREE.Color().setScalar(0.82), fog: false, toneMapped: false });
+  const front = new THREE.Mesh(faceGeo, faceMat(face.tex)); front.position.z = D / 2 + 0.002; card.add(front);
+  const rear = new THREE.Mesh(faceGeo, faceMat(back.tex)); rear.position.z = -D / 2 - 0.002; rear.rotation.y = Math.PI; card.add(rear);
 
-  let shownScreen = "";
-  const drawScreen = (state: "idle" | "ask20" | "ok" | "ask40" | "no" | "dead") => {
-    if (state === shownScreen) return;
-    shownScreen = state;
-    const g = screen.g, bg = state === "ok" ? "#0f3d2a" : state === "no" || state === "dead" ? "#47161a" : "#10161c";
-    g.fillStyle = bg; g.fillRect(0, 0, 480, 540); g.textAlign = "center"; g.textBaseline = "alphabetic";
-    const t = (s: string, y: number, size: number, color = "#f2f4f3", weight = 600, mono = false) => { g.fillStyle = color; g.font = `${weight} ${size}px ${mono ? fonts.mono : fonts.sans}`; g.fillText(s, 240, y); };
-    t("SWITCH PAY", 58, 24, "#8b9a94", 500, true);
-    const mark = (color: string, draw: () => void) => { g.strokeStyle = color; g.lineWidth = 14; g.lineCap = "round"; g.lineJoin = "round"; g.beginPath(); g.arc(240, 190, 78, 0, Math.PI * 2); g.stroke(); g.beginPath(); draw(); g.stroke(); };
-    if (state === "ok") { mark("#6fe0a4", () => { g.moveTo(204, 192); g.lineTo(230, 220); g.lineTo(280, 164); }); t("Approved", 348, 54); t("20.00 USDC", 420, 44); t("30.00 left of 50", 478, 26, "#a9d7bf", 500); }
-    else if (state === "no") { mark("#ff8b86", () => { g.moveTo(208, 158); g.lineTo(272, 222); g.moveTo(272, 158); g.lineTo(208, 222); }); t("Declined", 348, 54); t("40.00 USDC", 420, 44); t("Only 30.00 left", 478, 26, "#f0b7b4", 500); }
-    else if (state === "dead") { mark("#ff8b86", () => { g.moveTo(186, 244); g.lineTo(294, 136); }); t("Card revoked", 348, 50); t("Nothing can be spent", 420, 30, "#f0b7b4", 500); }
-    else if (state === "idle") { t("Ready", 280, 56); t("Testnet USDC", 340, 28, "#8b9a94", 500); }
-    else { t(state === "ask20" ? "20.00" : "40.00", 250, 112, "#ffffff", 700); t("USDC", 302, 30, "#8b9a94", 500); t("Tap card", 420, 40); g.strokeStyle = "#8b9a94"; g.lineWidth = 5; for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(220, 472, 12 + i * 14, -0.75, 0.75); g.stroke(); } }
-    screen.tex.needsUpdate = true;
-  };
-
-  // ----- receipts: thermal paper that leaves the slot, curls down onto the table -----
-  const PW = 1.34, PL = 2.0, SEG = 40;
-  const receiptTex = (title: string, amount: string, note: string, hashText: string, color: string) => paint(402, 600, (g) => {
-    g.fillStyle = "#f3f0e8"; g.fillRect(0, 0, 402, 600);
-    for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(90,80,60,${hash(i + 700) * 0.09})`; g.fillRect(hash(i + 701) * 402, hash(i + 702) * 600, 2, 2); }
-    g.textAlign = "center"; g.fillStyle = "#23221f";
-    const t = (s: string, y: number, size: number, weight = 500) => { g.font = `${weight} ${size}px ${fonts.mono}`; g.fillText(s, 201, y); };
-    const rule = (y: number) => { g.fillRect(30, y, 342, 2); };
-    t("SWITCH PAY", 62, 34, 700); t("STELLAR TESTNET", 96, 19); rule(122);
-    g.fillStyle = color; t(title, 188, 46, 700); g.fillStyle = "#23221f"; t(amount, 262, 50, 700); t(note, 306, 21); rule(338);
-    t("DELEGATE  GD7N…3SYJ", 386, 20); t("LIMIT  50.00 USDC", 420, 20); t("TX  " + hashText, 454, 20); rule(486);
-    for (let x = 60, i = 0; x < 342; i++) { const w = 2 + Math.floor(hash(i + 800) * 3) * 2; g.fillRect(x, 512, w, 52); x += w + 3; }
-  }).tex;
-  const receipt = (tex: THREE.Texture) => {
-    const geo = new THREE.PlaneGeometry(PW, 1, 1, SEG);
-    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, side: THREE.DoubleSide }));
-    mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh);
-    return mesh;
-  };
-  let paid = receipt(receiptTex("APPROVED", "20.00 USDC", "30.00 LEFT OF 50", "a2003add…", "#1d6b46"));
-  let refused = receipt(receiptTex("DECLINED", "40.00 USDC", "OVER THE LIMIT (#4)", "cbb136af…", "#a32a2a"));
-  const slot = new THREE.Vector3(0, 0.43, -1.64).applyAxisAngle(THREE.Object3D.DEFAULT_UP, TERM_YAW).add(TERM);
-  /** Lay a receipt: `out_` of it has printed, `torn` (0..1) has moved it off to its resting place. */
-  const feed = (mesh: THREE.Mesh, printed: number, torn: number, rest: THREE.Vector3, restYaw: number) => {
-    mesh.visible = printed > 0.01;
-    if (!mesh.visible) return;
-    const len = printed * PL, pos = mesh.geometry.attributes.position, uv = mesh.geometry.attributes.uv;
-    const at = slot.clone().lerp(rest, torn), yaw = lerp(TERM_YAW, restYaw, torn), c = Math.cos(yaw), s = Math.sin(yaw);
-    for (let j = 0; j <= SEG; j++) {
-      const v = 1 - j / SEG, d = v * len; // v = 1 at the leading edge
-      const hang = Math.max(0.012, slot.y - d * d * 0.75) + Math.sin(d * 4) * 0.012 * (d / PL);
-      const y = lerp(hang, 0.012 + Math.sin(v * 5) * 0.006, torn) + Math.sin(torn * Math.PI) * 0.7;
-      for (let i = 0; i < 2; i++) {
-        const k = j * 2 + i, x = (i - 0.5) * PW;
-        pos.setXYZ(k, at.x + x * c - d * s, y, at.z - x * s - d * c);
-        uv.setXY(k, i, 1 - printed + v * printed); // the top of the receipt comes out first
-      }
+  // the same face cut into triangles, for the moment it is revoked
+  const COLS = 14, ROWS = 9;
+  const pos: number[] = [], uvs: number[] = [], cen: number[] = [], rnd: number[] = [], bary: number[] = [];
+  const pt = (i: number, j: number): [number, number] => [
+    x0 + (i / COLS) * CW + (i % COLS ? (hash(i * 31 + j) - 0.5) * (CW / COLS) * 0.8 : 0),
+    y0 + (j / ROWS) * CH + (j % ROWS ? (hash(j * 57 + i) - 0.5) * (CH / ROWS) * 0.8 : 0)];
+  let tri = 0;
+  for (let i = 0; i < COLS; i++) for (let j = 0; j < ROWS; j++) {
+    const a = pt(i, j), b = pt(i + 1, j), c = pt(i + 1, j + 1), d = pt(i, j + 1);
+    for (const t of [[a, b, c], [a, c, d]]) {
+      const cx = (t[0][0] + t[1][0] + t[2][0]) / 3, cy = (t[0][1] + t[1][1] + t[2][1]) / 3, r = [hash(tri), hash(tri + 999), hash(tri + 1999), hash(tri + 2999)];
+      t.forEach(([x, y], k) => { pos.push(x, y, D / 2); uvs.push((x - x0) / CW, (y - y0) / CH); cen.push(cx, cy, D / 2); rnd.push(...r); bary.push(k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0); });
+      tri++;
     }
-    pos.needsUpdate = true; uv.needsUpdate = true; mesh.geometry.computeVertexNormals();
+  }
+  const shardGeo = new THREE.BufferGeometry();
+  shardGeo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); shardGeo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  shardGeo.setAttribute("aCenter", new THREE.Float32BufferAttribute(cen, 3)); shardGeo.setAttribute("aRand", new THREE.Float32BufferAttribute(rnd, 4));
+  shardGeo.setAttribute("aBary", new THREE.Float32BufferAttribute(bary, 3)); shardGeo.computeVertexNormals();
+  const uBreak = { value: 0 };
+  const shardMat = new THREE.MeshStandardMaterial({ map: face.tex, color: 0x000000, emissive: 0xffffff, emissiveMap: face.tex, emissiveIntensity: 0.82, roughness: 1, side: THREE.DoubleSide, alphaTest: 0.5, toneMapped: false });
+  shardMat.onBeforeCompile = (s) => {
+    s.uniforms.uBreak = uBreak;
+    s.vertexShader = "attribute vec3 aCenter; attribute vec4 aRand; attribute vec3 aBary; uniform float uBreak; varying vec3 vBary;\n" + s.vertexShader
+      .replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
+        vec3 ax = normalize(aRand.xyz - 0.5 + 0.001); float an = uBreak * (aRand.w * 9.0 + 2.0); float cs = cos(an), sn = sin(an), oc = 1.0 - cs;
+        mat3 Rm = mat3(oc*ax.x*ax.x+cs, oc*ax.x*ax.y+ax.z*sn, oc*ax.z*ax.x-ax.y*sn, oc*ax.x*ax.y-ax.z*sn, oc*ax.y*ax.y+cs, oc*ax.y*ax.z+ax.x*sn, oc*ax.z*ax.x+ax.y*sn, oc*ax.y*ax.z-ax.x*sn, oc*ax.z*ax.z+cs);
+        objectNormal = Rm * objectNormal;`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+        vec3 dir = normalize(vec3(aCenter.xy * 0.55 + (aRand.xy - 0.5) * 1.8, (aRand.z - 0.3) * 2.6));
+        transformed = Rm * (position - aCenter) * (1.0 - uBreak * 0.25) + aCenter + dir * uBreak * (2.0 + aRand.w * 6.0);
+        transformed.y -= uBreak * uBreak * aRand.x * 2.5; vBary = aBary;`);
+    s.fragmentShader = "uniform float uBreak; varying vec3 vBary;\n" + s.fragmentShader.replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+        float ed = 1.0 - smoothstep(0.0, 0.07, min(min(vBary.x, vBary.y), vBary.z));
+        totalEmissiveRadiance += vec3(3.0, 0.45, 0.25) * ed * step(0.001, uBreak);`);
   };
+  const shards = new THREE.Mesh(shardGeo, shardMat); shards.visible = false; shards.frustumCulled = false; rig.add(shards);
 
-  // ----- scissors -----
-  const scissors = new THREE.Group(); scene.add(scissors);
-  const steel = new THREE.MeshStandardMaterial({ color: "#cfd2d4", metalness: 1, roughness: 0.22 });
-  const grip = new THREE.MeshPhysicalMaterial({ color: "#1a1b1d", roughness: 0.35, clearcoat: 0.6 });
-  const blade = (side: 1 | -1) => {
-    const g = new THREE.Group(), s = new THREE.Shape();
-    // drawn pointing away (+y); the straight edge is the cutting edge
-    s.moveTo(0, 2.35); s.quadraticCurveTo(side * 0.1, 1.9, side * 0.24, 0.3); s.lineTo(side * 0.17, -0.12); s.lineTo(-side * 0.14, -0.72); s.lineTo(-side * 0.34, -0.66); s.lineTo(-side * 0.02, 0.05); s.lineTo(0, 0.4); s.closePath();
-    const geo = new THREE.ExtrudeGeometry(s, { depth: 0.045, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.016, bevelSegments: 2 }); geo.rotateX(-Math.PI / 2);
-    solid(geo, steel, 0, side > 0 ? 0 : 0.05, 0, g);
-    const loop = new THREE.TorusGeometry(0.34, 0.095, 16, 48); loop.scale(1, 1.3, 1); loop.rotateX(-Math.PI / 2);
-    const h = solid(loop, grip, -side * 0.46, 0.03, 1.05, g); h.rotation.y = -side * 0.28;
-    scissors.add(g);
-    return g;
+  // ----- sparks that become the card -----
+  const N = 7000, to = new Float32Array(N * 3), from = new Float32Array(N * 3), delay = new Float32Array(N), col = new Float32Array(N * 3);
+  const mint = new THREE.Color("#4dffae"), gold = new THREE.Color("#ffd477"), tmpC = new THREE.Color();
+  for (let i = 0; i < N; i++) {
+    const rim_ = i % 4 === 0, s = hash(i * 3 + 1), t = hash(i * 7 + 2), side = i % 16 >> 2;
+    to.set(rim_ ? (side < 2 ? [x0 + s * CW, side ? y0 : -y0, D / 2] : [side === 2 ? x0 : -x0, y0 + t * CH, D / 2]) : [x0 + s * CW, y0 + t * CH, D / 2], i * 3);
+    const th = hash(i + 11) * Math.PI * 2, ph = Math.acos(2 * hash(i + 23) - 1), r = 6 + hash(i + 37) * 9;
+    from.set([r * Math.sin(ph) * Math.cos(th), r * Math.cos(ph) * 0.6, r * Math.sin(ph) * Math.sin(th)], i * 3);
+    delay[i] = hash(i + 51); tmpC.copy(rim_ ? gold : mint).multiplyScalar(0.6 + hash(i + 71)); col.set([tmpC.r, tmpC.g, tmpC.b], i * 3);
+  }
+  const uT = { value: 0 }, uTime = { value: 0 }, uFade = { value: 1 }, uPx = { value: 800 };
+  const sparkGeo = new THREE.BufferGeometry();
+  sparkGeo.setAttribute("position", new THREE.BufferAttribute(to, 3)); sparkGeo.setAttribute("aFrom", new THREE.BufferAttribute(from, 3));
+  sparkGeo.setAttribute("aDelay", new THREE.BufferAttribute(delay, 1)); sparkGeo.setAttribute("aCol", new THREE.BufferAttribute(col, 3));
+  const sparks = new THREE.Points(sparkGeo, new THREE.ShaderMaterial({
+    uniforms: { uT, uTime, uFade, uPx }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute vec3 aFrom; attribute float aDelay; attribute vec3 aCol; uniform float uT, uTime, uPx; varying vec3 vC;
+      void main() { float t = clamp((uT - aDelay * 0.45) / 0.55, 0.0, 1.0); t = t * t * (3.0 - 2.0 * t);
+        float sw = (1.0 - t) * 3.4 + uTime * 0.12 * (1.0 - t); vec3 a = aFrom; a.xz = mat2(cos(sw), -sin(sw), sin(sw), cos(sw)) * a.xz;
+        vec4 mv = modelViewMatrix * vec4(mix(a, position, t), 1.0); gl_Position = projectionMatrix * mv;
+        gl_PointSize = (0.035 + aDelay * 0.04) * uPx / -mv.z; vC = aCol; }`,
+    fragmentShader: `uniform float uFade; varying vec3 vC; void main() { float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; gl_FragColor = vec4(vC, (1.0 - d * 2.0) * uFade); }`,
+  }));
+  sparks.frustumCulled = false; rig.add(sparks);
+
+  // ----- room: drifting dust, a moving floor grid, a glow behind the card -----
+  const dustPos = new Float32Array(1400 * 3);
+  for (let i = 0; i < 1400; i++) dustPos.set([(hash(i + 5) - 0.5) * 44, (hash(i + 6) - 0.4) * 22, (hash(i + 7) - 0.65) * 30], i * 3);
+  const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
+  const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: "#7dffc4", size: 0.05, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+  scene.add(dust);
+  const uScroll = { value: 0 }, uTint = { value: new THREE.Color("#17b377") };
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShaderMaterial({
+    uniforms: { uScroll, uTint }, transparent: true, depthWrite: false,
+    vertexShader: `varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform float uScroll; uniform vec3 uTint; varying vec3 vW;
+      void main() { vec2 c = vW.xz * 0.55 + vec2(0.0, uScroll); vec2 g = abs(fract(c - 0.5) - 0.5) / fwidth(c); float l = 1.0 - min(min(g.x, g.y), 1.0);
+        float f = 1.0 - smoothstep(4.0, 30.0, length(vW.xz)); gl_FragColor = vec4(uTint, l * f * 0.6); }`,
+  }));
+  floor.rotation.x = -Math.PI / 2; scene.add(floor);
+  const glowTex = canvasTex(256, 256, (g) => { const r = g.createRadialGradient(128, 128, 0, 128, 128, 128); r.addColorStop(0, "rgba(255,255,255,.55)"); r.addColorStop(0.45, "rgba(255,255,255,.14)"); r.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = r; g.fillRect(0, 0, 256, 256); }).tex;
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: "#11a06a", transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  glow.position.set(0, 0, -5); glow.scale.set(18, 13, 1); glow.material.opacity = 0.6; scene.add(glow);
+
+  // ----- the merchant, and the limit shield round it -----
+  const shop = new THREE.Group(); scene.add(shop);
+  const ringMat = (color: string, boost: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(boost) });
+  const ring1 = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.045, 12, 80), ringMat("#4db8ff", 1.8));
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.018, 8, 80, Math.PI * 1.5), ringMat("#4db8ff", 1.1));
+  const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: "#3aa8ff", transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const tagC = canvasTex(512, 128);
+  let tagText = "";
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagC.tex, transparent: true, depthWrite: false }));
+  tag.position.y = -1.8; tag.scale.set(2.2, 0.55, 1);
+  const drawTag = (v: number) => {
+    const t = "+" + v.toFixed(2);
+    if (t === tagText) return;
+    tagText = t;
+    const g = tagC.g; g.clearRect(0, 0, 512, 128); g.textAlign = "center";
+    g.fillStyle = "#ffffff"; g.font = `700 60px ${fonts.sans}`; g.fillText(t + " USDC", 256, 66);
+    g.fillStyle = "#8fbcd8"; g.font = `500 28px ${fonts.mono}`; g.fillText("MERCHANT", 256, 110);
+    tagC.tex.needsUpdate = true;
   };
-  const blades = [blade(1), blade(-1)];
-  solid(new THREE.CylinderGeometry(0.075, 0.075, 0.16, 24), steel, 0, 0.05, 0, scissors);
+  shop.add(ring1, ring2, core, tag);
+  const uShield = { value: 0 }, uHit = { value: 0 }, hitDir = new THREE.Vector3(-0.7, -0.45, 0.55).normalize();
+  const SR = 1.5;
+  const shield = new THREE.Mesh(new THREE.SphereGeometry(SR, 48, 32), new THREE.ShaderMaterial({
+    uniforms: { uShield, uHit, uDir: { value: hitDir } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: `varying vec3 vN, vV, vP; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = -mv.xyz; vP = normalize(position); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform float uShield, uHit; uniform vec3 uDir; varying vec3 vN, vV, vP;
+      void main() { float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2);
+        float a = acos(clamp(dot(vP, uDir), -1.0, 1.0)); float wave = smoothstep(0.14, 0.0, abs(a - uHit * 2.6)) * (1.0 - uHit) * step(0.001, uHit);
+        gl_FragColor = vec4(vec3(1.0, 0.22, 0.24) * (f * 1.5 + wave * 2.5 + 0.05), uShield); }`,
+  }));
+  const wireMat = new THREE.LineBasicMaterial({ color: new THREE.Color("#ff4d55").multiplyScalar(1.6), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  const wire = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(SR * 1.01, 2), 1), wireMat);
+  shop.add(shield, wire);
+
+  // ----- coins -----
+  const coinTex = canvasTex(128, 128, (g) => { g.fillStyle = "#fff"; g.beginPath(); g.arc(64, 64, 64, 0, Math.PI * 2); g.fill(); g.lineWidth = 9; g.strokeStyle = "#9a9a9a"; g.beginPath(); g.arc(64, 64, 50, 0, Math.PI * 2); g.stroke(); g.fillStyle = "#555"; g.font = "800 70px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("$", 64, 68); }).tex;
+  const coinGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.07, 32); coinGeo.rotateX(Math.PI / 2);
+  const SPEND = 30, OVER = 16, COINS = SPEND + OVER, TRAIL = 14;
+  const coins = new THREE.InstancedMesh(coinGeo, [new THREE.MeshBasicMaterial(), new THREE.MeshBasicMaterial({ map: coinTex }), new THREE.MeshBasicMaterial({ map: coinTex })], COINS);
+  coins.frustumCulled = false; scene.add(coins);
+  const blue = new THREE.Color("#2f9bff").multiplyScalar(1.5), red = new THREE.Color("#ff4550").multiplyScalar(1.5);
+  const trailPos = new Float32Array(COINS * TRAIL * 3), trailCol = new Float32Array(COINS * TRAIL * 3);
+  const trailGeo = new THREE.BufferGeometry(); trailGeo.setAttribute("position", new THREE.BufferAttribute(trailPos, 3)); trailGeo.setAttribute("color", new THREE.BufferAttribute(trailCol, 3));
+  const trails = new THREE.Points(trailGeo, new THREE.PointsMaterial({ size: 0.16, map: glowTex, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  trails.frustumCulled = false; scene.add(trails);
+
+  // ----- shockwaves and the lock -----
+  const wave = (color: string) => { const m = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 96), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.1), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); scene.add(m); return m; };
+  const waves = [wave("#46ffb0"), wave("#ff4550"), wave("#ffc16b")];
+  const lock = new THREE.Group(); scene.add(lock);
+  const lockMat = new THREE.MeshStandardMaterial({ color: "#e0313f", metalness: 0.85, roughness: 0.22, emissive: "#6a0812" });
+  const lockBody = new THREE.Mesh(new RoundedBoxGeometry(1.7, 1.35, 0.55, 4, 0.2), lockMat);
+  const shackle = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.14, 16, 48, Math.PI), lockMat); shackle.position.y = 0.95;
+  const leg = new THREE.CylinderGeometry(0.14, 0.14, 0.36, 16);
+  const legL = new THREE.Mesh(leg, lockMat), legR = new THREE.Mesh(leg, lockMat); legL.position.set(-0.55, 0.78, 0); legR.position.set(0.55, 0.78, 0);
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.16, 32), new THREE.MeshBasicMaterial({ color: "#2a0206" })); hole.position.z = 0.29;
+  lock.add(lockBody, shackle, legL, legR, hole);
+
+  // no bloom: nothing on this stage can flare. Glows are drawn where they are wanted, as soft sprites.
 
   // ----- layout -----
-  const REST = new THREE.Vector3(-1.5, CT / 2 + 0.005, 0.5), REST_YAW = 0.14;
-  const TAP = new THREE.Vector3(1.65, 0.62, 1.45);
-  let wide = true, fit = 1, p = 0;
+  let wide = true, dist = 14;
+  const shopAt = new THREE.Vector3();
   const layout = () => {
     const w = host.clientWidth || 1, h = host.clientHeight || 1;
     renderer.setSize(w, h, false);
     wide = w > 900;
     camera.aspect = w / h;
-    const reach = 2 * 11 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
-    fit = Math.max(1, wide ? 7.4 / (reach * 0.58) : 7.2 / reach);
-    // the table sits right of the words on a wide screen, and below them on a phone
-    camera.setViewOffset(w, h, wide ? -w * 0.2 : 0, wide ? -h * 0.05 : -h * 0.13, w, h);
+    const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    dist = wide ? Math.max(13.5, 9.4 / (2 * tan * camera.aspect * 0.58)) : Math.max(15, 6.6 / (2 * tan * camera.aspect));
+    // move the stage right of the words on a wide screen, and below them on a phone
+    camera.setViewOffset(w, h, wide ? -w * 0.215 : 0, wide ? 0 : -h * 0.1, w, h);
     camera.updateProjectionMatrix();
-    scene.fog = new THREE.Fog("#141413", 17 * fit, 34 * fit);
+    uPx.value = (h * dpr) / (2 * tan);
+    if (wide) shopAt.set(3.45, 1.75, -1.2); else shopAt.set(1.1, 3.0, -1.2);
+    floor.position.y = wide ? -3.3 : -4.4; tag.position.y = wide ? -1.8 : 1.15;
     render();
   };
 
   // ----- one frame -----
-  const look = new THREE.Vector3();
-  let time = 0, mx = 0, my = 0;
+  const M = new THREE.Object3D(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), V = new THREE.Vector3(), hitAt = new THREE.Vector3();
+  const bez = (u: number, out_: THREE.Vector3) => out_.set(0, 0, 0).addScaledVector(A, (1 - u) * (1 - u)).addScaledVector(B, 2 * u * (1 - u)).addScaledVector(C, u * u);
+  /** Where coin i is at scroll position p, or false when it is not in flight. */
+  const coinAt = (i: number, p: number, pos_: THREE.Vector3) => {
+    const over = i >= SPEND, k = over ? i - SPEND : i;
+    const u = over ? win(p, 0.545 + k * 0.009, 0.645 + k * 0.009) : win(p, 0.27 + k * 0.0052, 0.37 + k * 0.0052);
+    if (u <= 0 || u >= 1) return 0;
+    const a = hash(i + 3) - 0.5, b = hash(i + 9) - 0.5;
+    A.set(1.2 + a * 1.2, -0.2 + b * 1.1, 0.5);
+    C.copy(over ? hitAt : shopAt);
+    B.copy(A).lerp(C, 0.5); B.x += a * 3.4; B.y += 1.2 + b * 2.4; B.z += 3.2 + hash(i + 17) * 2.4;
+    if (!over) bez(smooth(u), pos_);
+    else if (u < 0.55) bez(smooth(u / 0.55), pos_);
+    else { const v = (u - 0.55) / 0.45; pos_.copy(C).addScaledVector(hitDir, v * (2.2 + a * 2)); pos_.x += a * v * 3; pos_.y -= v * v * (3 + b * 2); pos_.z += v * 1.5; }
+    return u;
+  };
+  let p = 0, time = 0, mx = 0, my = 0;
   const onMove = (e: PointerEvent) => { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; };
   addEventListener("pointermove", onMove);
-  // camera: scroll position, yaw, height angle, distance, and the spot on the table it looks at
-  const PATH = [
-    [0, -0.5, 0.72, 13.5, -0.6, 0.3], [0.2, -0.14, 0.96, 11.4, -0.4, 0.1], [0.37, 0.16, 0.86, 11.6, 0.5, -0.4],
-    [0.5, 0.04, 1.08, 12, 0.1, -0.7], [0.63, 0.22, 0.84, 11.4, 0.7, -0.6], [0.83, -0.2, 0.92, 10.6, -0.8, 0.4], [1, -0.06, 1.12, 12, -0.3, -0.2],
-  ];
 
   function render() {
-    // the card: slid onto the table, carried to the machine twice, then left where it lies
-    const slide = out(win(p, 0.01, 0.17));
-    const go = inOut(win(p, 0.27, 0.35)) - inOut(win(p, 0.372, 0.445)) + inOut(win(p, 0.525, 0.59)) - inOut(win(p, 0.612, 0.69));
-    const arc = Math.sin(Math.PI * go);
-    card.position.lerpVectors(REST, TAP, go);
-    card.position.x -= (1 - slide) * 6.5; card.position.z += (1 - slide) * 1.6;
-    card.position.y += arc * 1.15 + (go > 0.98 ? Math.sin(win(p, 0.355, 0.375) * Math.PI) * -0.07 + Math.sin(win(p, 0.595, 0.615) * Math.PI) * -0.07 : 0);
-    card.rotation.set(arc * 0.22, lerp(REST_YAW, TERM_YAW, go) - (1 - slide) * 1.1, -arc * 0.16 + go * 0.05);
+    const s = sharedState(p);
+    const grant = win(p, 0.0, 0.17), solid = smooth(win(p, 0.14, 0.19)), brk = out(win(p, 0.815, 0.99)), drop = win(p, 0.755, 0.815);
+    const shieldOn = smooth(win(p, 0.505, 0.55)) * (1 - smooth(win(p, 0.73, 0.77)));
+    const hits = win(p, 0.6, 0.73), shake = s.declined ? Math.sin(p * 900) * 0.07 * (1 - hits * 0.7) : 0;
+    drawFace(s.left, s.used, s.revoked ? "REVOKED" : s.declined ? "DECLINED" : "ACTIVE");
+    drawTag(s.used);
 
-    // the cut
-    const cut = out(win(p, 0.855, 0.925));
-    halves.forEach((h, i) => { const side = i ? 1 : -1; h.position.set(side * cut * 0.2, i ? Math.sin(win(p, 0.855, 0.91) * Math.PI) * 0.22 : 0, i ? cut * 0.1 : -cut * 0.04); h.rotation.z = -side * cut * 0.11; });
-    chip.position.x = x0 + 0.46 - cut * 0.2;
-    const arrive = out(win(p, 0.755, 0.835)), leave = inOut(win(p, 0.915, 0.985));
-    const shut = inOut(win(p, 0.842, 0.872)), open = 0.36 * (1 - shut) + 0.02 + leave * 0.3;
-    scissors.visible = arrive > 0 && leave < 1;
-    const cx = Math.cos(REST_YAW), sx = Math.sin(REST_YAW), back = 1.34 + (1 - arrive) * 6 + leave * 6 - smooth(win(p, 0.83, 0.865)) * 0.2;
-    scissors.position.set(REST.x + CUT * SIZE * cx + back * sx, 0.1 + (1 - arrive) * 0.8 + leave * 0.8, REST.z - CUT * SIZE * sx + back * cx);
-    scissors.rotation.y = REST_YAW + 0.03;
-    blades[0].rotation.y = -open; blades[1].rotation.y = open;
+    uT.value = still ? 1 : grant; uTime.value = time; uFade.value = 1 - smooth(win(p, 0.15, 0.215)); sparks.visible = uFade.value > 0;
+    const spin = 1 - out(win(p, 0.12, 0.26));
+    rig.position.set(shake, (wide ? -0.15 : 0) + Math.sin(time * 0.8) * 0.09, 0);
+    rig.rotation.set(-0.1 + Math.sin(time * 0.5) * 0.03 + my * 0.12, spin * -1.1 + Math.sin(time * 0.35) * 0.07 + mx * 0.25 + Math.sin(p * Math.PI * 3) * 0.14, -0.04 + shake * 0.3);
+    card.visible = solid > 0 && brk === 0; card.scale.setScalar(0.9 + solid * 0.1);
+    shards.visible = brk > 0; uBreak.value = brk;
 
-    // the machine
-    const declined = p > 0.597 && p < 0.755, revoked = p > 0.87, ok = p > 0.357 && p < 0.525;
-    drawScreen(revoked ? "dead" : declined ? "no" : ok ? "ok" : p > 0.525 && p <= 0.597 ? "ask40" : p > 0.21 && p <= 0.357 ? "ask20" : "idle");
-    ledMat.emissive.set(ok ? "#35d27c" : declined || revoked ? "#ff4038" : "#000000"); ledMat.emissiveIntensity = 2;
-    terminal.position.x = TERM.x + (p > 0.6 && p < 0.64 ? Math.sin(p * 1100) * 0.045 * (1 - win(p, 0.6, 0.64)) : 0);
+    shop.position.copy(shopAt);
+    const shopIn = out(win(p, 0.23, 0.3)) * (1 - win(p, 0.78, 0.83));
+    shop.scale.setScalar(Math.max(0.001, shopIn)); shop.visible = shopIn > 0;
+    ring1.rotation.set(Math.sin(time * 0.9) * 0.25, Math.sin(time * 0.7) * 0.45, 0); ring2.rotation.z = -time * 1.4 - p * 14;
+    core.scale.setScalar(2.2 + Math.sin(time * 6) * (p > 0.35 && p < 0.48 ? 0.5 : 0.08));
+    uShield.value = shieldOn; wireMat.opacity = shieldOn * 0.75; shield.visible = wire.visible = shieldOn > 0;
+    shield.scale.setScalar(1.5 - 0.5 * shieldOn); wire.scale.copy(shield.scale); wire.rotation.y = time * 0.25 + p * 3;
+    uHit.value = s.declined ? (win(p, 0.6, 0.73) * 5) % 1 : 0;
+    (ring1.material as THREE.MeshBasicMaterial).color.copy(s.declined ? red : blue);
+    hitAt.copy(shopAt).addScaledVector(hitDir, SR);
 
-    feed(paid, inOut(win(p, 0.375, 0.47)), inOut(win(p, 0.5, 0.575)), new THREE.Vector3(-1.75, 0, -0.85), 0.42);
-    feed(refused, inOut(win(p, 0.615, 0.71)), 0, slot, TERM_YAW);
-    slats.position.y = p * 2.9; // the afternoon moves on
+    for (let i = 0; i < COINS; i++) {
+      const u = coinAt(i, p, V), bounced = i >= SPEND && u > 0.55;
+      M.position.copy(V); M.rotation.set(u * 7 + i, u * 11 + i * 0.7, i);
+      M.scale.setScalar(u ? Math.min(1, u * 7, (1 - u) * 7) * (0.8 + hash(i) * 0.5) : 0);
+      M.updateMatrix(); coins.setMatrixAt(i, M.matrix);
+      const c = bounced ? red : blue; coins.setColorAt(i, c);
+      for (let t = 0; t < TRAIL; t++) {
+        const o = (i * TRAIL + t) * 3, on = u && coinAt(i, p - t * 0.0022, V);
+        if (on) { trailPos.set([V.x, V.y, V.z], o); const f = 1 - t / TRAIL; trailCol.set([c.r * f * 0.6, c.g * f * 0.6, c.b * f * 0.6], o); }
+        else trailCol.set([0, 0, 0], o);
+      }
+    }
+    coins.instanceMatrix.needsUpdate = true; if (coins.instanceColor) coins.instanceColor.needsUpdate = true;
+    trailGeo.attributes.position.needsUpdate = true; trailGeo.attributes.color.needsUpdate = true;
 
-    let j = 0; while (j < PATH.length - 2 && p > PATH[j + 1][0]) j++;
-    const a = PATH[j], b = PATH[j + 1], f = smooth(win(p, a[0], b[0]));
-    const [, yaw, high, dist, tx, tz] = a.map((v, i) => lerp(v, b[i], f));
-    const drift = still ? 0 : Math.sin(time * 0.25) * 0.012; // a hand-held breath
-    const ya = yaw + mx * 0.06 + drift, el = high - my * 0.04, d = dist * fit;
-    look.set(wide ? tx : tx * 0.6 + 0.2, 0, tz);
-    camera.position.set(look.x + Math.sin(ya) * Math.cos(el) * d, Math.sin(el) * d, look.z + Math.cos(ya) * Math.cos(el) * d);
-    camera.lookAt(look);
+    [[0.17, 0.29], [0.815, 0.93], [0.47, 0.53]].forEach(([a, b], i) => {
+      const u = win(p, a, b), m = waves[i];
+      m.visible = u > 0 && u < 1; m.scale.setScalar((i === 2 ? 0.8 : 1.5) + out(u) * (i === 2 ? 2.2 : 9));
+      if (i === 2) m.position.copy(shopAt); else m.position.set(0, 0, 0.4);
+      (m.material as THREE.MeshBasicMaterial).opacity = (1 - u) * 0.45;
+    });
+    const land = out(drop);
+    lock.visible = drop > 0;
+    lock.position.set(0, (wide ? -0.15 : 0) + (1 - land) * 7 + brk * 0.1, 1.1 + brk * 1.2);
+    lock.rotation.set(0, (1 - land) * Math.PI * 3 + Math.sin(time * 0.8) * 0.2, (1 - land) * 0.6);
+    lock.scale.setScalar(1 + Math.sin(win(p, 0.815, 0.87) * Math.PI) * 0.35);
+
+    const bad = s.declined || s.revoked;
+    glow.material.color.set(bad ? "#a3202c" : "#11a06a"); rim.color.set(bad ? "#ff3b45" : "#2bffa4"); uTint.value.set(bad ? "#c02b38" : "#17b377");
+    uScroll.value = p * 14 + time * 0.12; dust.rotation.y = time * 0.015 + p * 0.5;
+
+    // the camera circles as you scroll
+    const path: [number, number, number, number][] = [[0, -0.55, 0.3, 1.5], [0.2, -0.16, 0.08, 1], [0.36, 0.3, 0.12, 1.04], [0.52, 0.02, 0.05, 1], [0.66, -0.3, 0.1, 0.98], [0.82, 0.04, 0.02, 0.9], [1, 0.2, 0.16, 1.12]];
+    let j = 0; while (j < path.length - 2 && p > path[j + 1][0]) j++;
+    const [a0, y1, ph1, d1] = path[j], [a1, y2, ph2, d2] = path[j + 1], f = smooth(win(p, a0, a1));
+    const yaw = y1 + (y2 - y1) * f + mx * 0.08, pitch = ph1 + (ph2 - ph1) * f - my * 0.05, d = dist * (d1 + (d2 - d1) * f);
+    camera.position.set(Math.sin(yaw) * Math.cos(pitch) * d + shake, Math.sin(pitch) * d + shake * 0.6, Math.cos(yaw) * Math.cos(pitch) * d);
+    camera.lookAt(0, 0, 0);
     renderer.render(scene, camera);
   }
 
   const clock = new THREE.Clock();
-  document.fonts?.ready.then(() => { drawCard(); shownScreen = ""; render(); });
-  renderer.compile(scene, camera);
   const ro = new ResizeObserver(layout); ro.observe(host); layout();
   const io = new IntersectionObserver(([e]) => {
     if (still) return;
