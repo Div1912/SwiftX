@@ -8,7 +8,7 @@
 
 SWITCH is a credit layer on top of **Blend V2**. It moves a whole loan (debt and collateral) to a better pool in **one atomic transaction with no upfront repayment capital**, lets you **pay anyone in USDC by borrowing the shortfall in the same transaction**, and lets you **give a wallet you trust a capped credit line** that it can spend with one signature and no collateral of its own. Every guarantee is enforced by Soroban contracts, not by the app.
 
-[![CI](https://github.com/Div1912/SwiftX/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/SwiftX/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Contract tests](https://img.shields.io/badge/contract_tests-27-brightgreen) &nbsp;•&nbsp; ![Unit tests](https://img.shields.io/badge/unit_tests-22-brightgreen)
+[![CI](https://github.com/Div1912/SwiftX/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/SwiftX/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Contract tests](https://img.shields.io/badge/contract_tests-37-brightgreen) &nbsp;•&nbsp; ![Unit tests](https://img.shields.io/badge/unit_tests-40-brightgreen)
 
 ### 🔗 [Live demo: https://swift-six-peach.vercel.app/](https://swift-six-peach.vercel.app/)
 
@@ -16,14 +16,14 @@ SWITCH is a credit layer on top of **Blend V2**. It moves a whole loan (debt and
 
 > **Testnet only, unaudited.** Do not use real funds. Everything below was executed on Stellar Testnet, and every claim links to a real transaction or to a test you can run.
 
-[**Live demo**](https://swift-six-peach.vercel.app/) · [The problem](#the-problem) · [The solution](#the-solution) · [Features](#features) · [Product tour](#product-tour) · [Architecture](#architecture) · [Contracts](#smart-contracts-soroban) · [Proof](#testnet-proof-real-transactions) · [Run it](#getting-started)
+[**Live demo**](https://swift-six-peach.vercel.app/) · [The problem](#the-problem) · [The solution](#the-solution) · [Stellar tools](#stellar-tools-used) · [Features](#features) · [Product tour](#product-tour) · [Architecture](#architecture) · [Contracts](#smart-contracts-soroban) · [Proof](#testnet-proof-real-transactions) · [Run it](#getting-started)
 
 </div>
 
 ## Table of Contents
 
 1. [The problem](#the-problem)
-2. [The solution](#the-solution)
+2. [The solution](#the-solution) and [Stellar tools used](#stellar-tools-used)
 3. [Features](#features)
 4. [Product tour (screenshots of every page)](#product-tour)
 5. [Architecture](#architecture)
@@ -46,13 +46,23 @@ SWITCH is a credit layer on top of **Blend V2**. It moves a whole loan (debt and
 
 ## The problem
 
-Blend V2 lending pools on Stellar are **isolated**: every pool has its own assets, risk settings, oracle and interest rate. Once you have a loan, three real problems show up.
+**Borrowing on Stellar is easy to start and hard to manage.** A Blend V2 loan lives in one isolated pool, with that pool's interest rate, oracle and risk. Leaving it, spending the credit it gives you, or sharing that credit with someone takes spare cash, several transactions, or handing over your keys.
 
-| # | Problem | What it costs today |
+### Who this hurts
+
+| Who | What happens to them | What they have to do today |
 |---|---|---|
-| 1 | **A better rate exists on another pool, but moving is painful.** | To move you must repay the old debt, withdraw the collateral, open a new position and re-approve everything. That needs spare cash equal to the whole debt and several transactions. Most borrowers just stay and overpay. |
-| 2 | **Your pool becomes risky and you need out fast.** (stale or manipulated oracle, utilization spike, falling health factor) | An exit also needs repayment cash and many steps, at the worst possible moment. In February 2026 the YieldBlox DAO Blend V2 pool lost more than $10 million to an oracle-related drain: a shallow-market price feed was manipulated. A fresh price is not always a trustworthy price. |
-| 3 | **Your borrowing power is stuck in your own wallet.** | To pay someone you must borrow, wait, then send, in separate steps. To let a teammate, a family member or an agent spend against your collateral you would have to hand over keys or move assets, and you could not cap or cancel it. On top of that, new users hit friction before they can do anything: trustlines, the right test USDC, a funded wallet. |
+| **A borrower paying too much** | Another pool now charges far less than theirs. | Find cash equal to the **whole debt**, repay, withdraw collateral, deposit again and borrow again. Without that cash they stay and overpay. |
+| **A borrower whose pool turns risky** | The price feed goes stale or is manipulated, or their health factor is falling. | The same long exit, with the same spare cash, at the worst possible moment. |
+| **Someone who holds XLM and needs to pay in USDC** | They do not want to sell their XLM. | Borrow in one step, wait, then send in another. |
+| **A family, a small team or a software agent that needs to spend** | One person has the collateral, another has to make the payment. | Hand over keys or send money up front, with no limit, no expiry and no way to take it back. |
+| **A first-time user** | They have never used a crypto wallet. | Install an extension, save a seed phrase, add a trustline, find test tokens and copy 56-character addresses. |
+
+*An illustration:* someone owes 1,000 USDC at 15% a year while another pool charges 3%. Staying costs about 120 USDC a year more, and moving by hand needs 1,000 USDC they do not have. Real rates change all the time.
+
+### Why it matters
+
+Pool risk is not theoretical. On 22 February 2026 the YieldBlox DAO pool on Blend V2 lost more than $10 million after one trade in a very thin market moved the price its oracle reported ([BlockSec's analysis](https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain)). It was a pool configuration failure, not a flaw in Blend's core contracts, and a price that is fresh is not always a price you can trust. SWITCH cannot undo such a loss. It helps a borrower see a warning and move while a verified exit still exists.
 
 Blend V2 held about $103M TVL and $12M of active loans when the design spec was written (DeFiLlama, 16 Dec 2026). TVL is not the addressable market, and no demand numbers are claimed here.
 
@@ -65,7 +75,7 @@ SWITCH turns each of those problems into **one signature**, and puts the safety 
 | 1 and 2: move a loan, or evacuate | **Switch pool.** The *destination* pool lends the repayment (a Blend flash loan), the old debt is repaid, the collateral is released and re-deposited on the new pool, all in a single atomic Soroban call. No spare cash needed. | All or nothing. The router reverts unless the destination oracle is fresh, valid and near an independent reference, the source debt is exactly 0, nothing is left in the router, and your health factor and debt caps hold. |
 | 3a: spend what you could borrow | **Pay.** Pays any address in USDC. Wallet cash is used first; any shortfall is borrowed in the **same transaction** by `CreditPayRouter`. | The router has no custody. It reverts unless the recipient got exactly the amount, your collateral is unchanged, debt is under your signed cap and health survives a price shock. |
 | 3b: let someone else spend | **Credit lines.** You lock XLM in your own vault and issue a capped, expiring USDC line to a wallet. That wallet pays with one signature and owns no collateral, no USDC and no trustline. | Every spend is checked on chain against the limit, expiry, oracle and a stressed health factor. You can cancel any time. Cancelling takes effect on the next ledger. |
-| Onboarding friction | **One-click Add USDC** (trustline) and **Get test USDC** (faucet), shown only when needed. | Faucet is Testnet-only, rate limited, capped by balance, and the issuer key never leaves the server. |
+| First-time friction | **Passkey sign-in** (no extension, no seed phrase, fees paid for you), a **`name@switch` ID** instead of a long address, and one-click test funds. | The passkey never leaves your device. The fee server pays only for this app's contracts. The passkey stack is unaudited. |
 | Trust | **Testnet proof page** and on-chain history. | Nothing is listed as done unless the chain confirms it. Failed guards are shown as real reverted transactions. |
 
 The switch flow, in one picture:
@@ -84,6 +94,27 @@ Borrower signs ONE transaction
 - **No upfront capital:** in the real Testnet runs the borrower's wallet held 0 free USDC at the start.
 - **Destination-first:** the new pool funds the repayment, so a failing *source* oracle does not block an evacuation.
 - **Verified, never "safe":** a route is shown only if it passes independent checks. SWITCH never labels a pool "safe" or "risk-free". If a move cannot be verified, the app shows *why* it is blocked.
+
+## Stellar tools used
+
+| Stellar tool | What SWITCH uses it for | Where |
+|---|---|---|
+| **Soroban smart contracts** (`soroban-sdk` 25.3.2) | The router, flash receiver, pay router, credit vaults, name registry and oracle adapter. All safety checks run here | [`contracts/`](./contracts) |
+| **Soroban authorization** (`require_auth`, `authorize_as_current_contract`) | One signature covers the exact nested calls of a loan move | [`contracts/switch-router`](./contracts/switch-router) |
+| **Blend V2** pools, including `flash_loan` | Lending, borrowing, and the flash loan that moves a loan with no spare cash | [`contracts/blend-wasm`](./contracts/blend-wasm) |
+| **Reflector oracle** through a SEP-40 adapter | Real Testnet prices for the pools | [`contracts/reflector-adapter`](./contracts/reflector-adapter) |
+| **Stellar JavaScript SDK** (`@stellar/stellar-sdk` 17) | Building, simulating, signing and decoding transactions | [`sdk/`](./sdk) |
+| **Soroban RPC** | Simulation, submission, ledger reads, and `getEvents` for history and pool discovery | [`sdk/tx.ts`](./sdk/tx.ts), [`sdk/history.ts`](./sdk/history.ts) |
+| **Horizon** | Checking saved activity against the chain and finding a passkey wallet again | `/api/activity`, `/api/passkey` |
+| **Varial** (formerly Freighter, `@stellar/varial-sdk`) | Wallet sign-in and signing | [`apps/web/lib/wallet.ts`](./apps/web/lib/wallet.ts) |
+| **Smart wallets with passkeys** (Passkey Kit, contract accounts with secp256r1) | Sign in with Face ID, fingerprint or Windows Hello. The wallet is a contract (C-address) | [`apps/web/passkey`](./apps/web/passkey) |
+| **Fee-bump transactions** | Sponsoring the fee of a loan move | `/api/sponsor` |
+| **Stellar Asset Contract and classic assets** | XLM as collateral, USDC as debt, one-click trustline | app banners |
+| **Soroban BLS12-381 and Poseidon host functions** | Verifying a zero-knowledge proof on chain for private spends | [`contracts/private-credit-vault`](./contracts/private-credit-vault) |
+| **SEP-7** payment links and **SEP-53** message signing | Scanning payment QR codes, and proving wallet ownership for saved settings | [`apps/web/lib/qr.ts`](./apps/web/lib/qr.ts), `/api/data` |
+| **stellar-cli** 30.1, **Friendbot** and **Stellar Expert** | Building and deploying, free test XLM, and a public link for every proof | scripts and this README |
+
+---
 
 ## Features
 
@@ -116,7 +147,7 @@ Borrower signs ONE transaction
 - **Two ways to sign in:** a passkey (Face ID, fingerprint, Windows Hello or your phone) that creates a smart wallet, or the Varial (formerly Freighter) extension. No passwords. Testnet only.
 - **Universal ID (`name@switch`):** chosen during onboarding and stored on chain by the `SwitchNames` contract. Only the owner can claim it, and it is never released or re-pointed. The ID and display name are public.
 - **One-word payee search:** type part of a name or ID. People you paid before rank first and near misses are offered as "Did you mean?". Nothing is chosen until you tap it.
-- **Passkey wallet (Testnet Experimental, Unaudited Passkey Kit):** at `/wallet`, get test USDC, receive by QR or ID and send to a name. The app pays the network fee. Lending actions still need Varial.
+- **Passkey smart wallet (Testnet Experimental, Unaudited Passkey Kit):** a passkey user gets the whole app: borrow, repay, pay, move a loan and issue credit lines. The app pays the network fee. Saved rules, tracked lines and the private card file stay in the browser for these wallets, because a passkey cannot sign a message.
 - **One-click Add USDC:** a banner on every app page when the wallet has no trustline for the pools' USDC. One Freighter approval creates it.
 - **One-click Get test USDC:** a Testnet faucet banner when the wallet has the trustline and little USDC.
 
@@ -131,7 +162,7 @@ Borrower signs ONE transaction
 
 ## Product tour
 
-Connect Freighter (the wallet is the login), then use the sidebar: **Overview, Borrow, Repay, Pay, Switch pool, Credit lines, Activity, Proof.**
+Sign in with a passkey or Varial (formerly Freighter), then use the sidebar: **Overview, Borrow, Repay, Pay, Switch pool, Credit lines, Activity, Proof.**
 
 ### 1. Landing page
 
@@ -189,7 +220,7 @@ The line appears on the spender's wallet without any manual linking. If several 
 
 ### 10. One-click Add USDC
 
-If the wallet cannot yet hold the pools' USDC, a banner appears on every app page. One click, one Freighter approval, and it is done. (A second banner offers free test USDC once the trustline exists.)
+If the wallet cannot yet hold the pools' USDC, a banner appears on every app page. One click, one wallet approval, and it is done. (A second banner offers free test USDC once the trustline exists.)
 
 <img width="900" alt="Add USDC banner" src="./assets/screenshots/10-add-usdc.jpg" />
 
@@ -241,7 +272,7 @@ graph TD
     end
 
     subgraph External
-        FRE["Freighter wallet"]
+        FRE["Varial wallet or passkey"]
         REF["Reflector oracle feed"]
         RPC["Soroban RPC + Horizon"]
         DB["Supabase (optional)"]
@@ -282,7 +313,7 @@ graph TD
 
 ```mermaid
 sequenceDiagram
-    participant U as Borrower (Freighter)
+    participant U as Borrower (wallet)
     participant R as SwitchRouter
     participant X as FlashReceiver
     participant B as Pool B (destination)
@@ -744,7 +775,7 @@ Example from the web app on the live Testnet pools (see screenshot 6 in the prod
 
 ### `/api/passkey`: fee payer for passkey wallets
 
-A C-address cannot be a transaction source, so the server pays the fee with `SWITCH_RELAYER_SECRET`. It pays only for deploying the canonical passkey wallet, a USDC or XLM `transfer` signed by that wallet, and its `SwitchNames.claim`. It refuses source-account authorization, so the relayer can never authorize anything itself. Fees are capped at 3 XLM and requests are rate limited in memory. `GET ?keyId=` finds an existing wallet so a passkey can sign in on a new browser.
+A C-address cannot be a transaction source, so the server pays the fee with `SWITCH_RELAYER_SECRET`. It pays for deploying the canonical passkey wallet and for calls that such a wallet signs to this app's own contracts (tokens, `SwitchNames`, the pools, the routers, and credit vaults running the pinned WASM). The one thing the server authorizes itself is creating a passkey wallet's credit vault, with the app's standard limits and that wallet as owner. Fees are capped at 3 XLM and requests are rate limited in memory. `GET ?keyId=` finds an existing wallet so a passkey can sign in on a new browser.
 
 ### `/api/sponsor`: fee sponsorship
 
@@ -805,11 +836,15 @@ Pay, Borrow, Repay and Switch confirmations are also saved in a Supabase table (
 
 ## Getting started
 
+### Try it without installing anything
+
+Open the [live demo](https://swift-six-peach.vercel.app/), choose **Create a new wallet** (a passkey, no extension needed), pick your `name@switch` ID, then use **Get test XLM** and **Get test USDC**. You can now borrow, repay, pay a name and move your loan to the other pool.
+
 ### Prerequisites
 
-- Node.js 20+ and npm
-- [Freighter](https://www.freighter.app/) wallet set to **Testnet**
-- Rust + `stellar-cli` 30.1 (only to build or test the contracts)
+- Node.js 22 or newer (CI uses 24) and npm
+- A modern browser with passkey support, or the [Varial](https://www.freighter.app/) (formerly Freighter) extension set to **Testnet**
+- Only for the contracts: Rust and `stellar-cli` 30.1
 
 ### Run the web app
 
@@ -817,23 +852,30 @@ Pay, Borrow, Repay and Switch confirmations are also saved in a Supabase table (
 git clone https://github.com/Div1912/SwiftX.git
 cd SwiftX
 npm install
-npm run web          # http://localhost:3000  (landing → /login → /app, /proof)
+cp apps/web/.env.example apps/web/.env.local   # add the keys you want, see below
+npm run web                                    # http://localhost:3000
 ```
 
-### Optional: server features (all Testnet, all server-side only)
+The first run also installs and bundles the passkey package in `apps/web/passkey`. Without any key you can still connect Varial and borrow, repay, pay, move a loan and use credit lines.
 
-```bash
-cp apps/web/.env.example apps/web/.env.local
-# then fill in only what you want:
-```
+### Server keys (all Testnet, all server-side only)
 
 | Variable | Enables | Without it |
 |---|---|---|
-| `SPONSOR_SECRET_KEY` (a funded Testnet account) | Fee sponsorship for `SwitchRouter.migrate` | The "Gas sponsored" option is disabled; you pay the fee yourself |
-| `USDC_FAUCET_SECRET_KEY` (the pools' test-USDC issuer) | The "Get test USDC" button | The button does not appear |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (schema in `supabase/schema.sql`) | Activity history and saved settings that follow a wallet across devices; durable V4 memos and x402 replay protection | They stay in the browser until a database is set; V4 records go to a local file |
+| `SWITCH_RELAYER_SECRET` (any funded Testnet account) | **Passkey wallets** and private (ZK) spends: this account pays their fees | Passkey sign-in says it is not set up. Use Varial |
+| `SPONSOR_SECRET_KEY` (a funded Testnet account) | Fee sponsorship for loan moves signed with Varial | The "Gas sponsored" option is disabled and you pay the fee yourself |
+| `USDC_FAUCET_SECRET_KEY` (the issuer of the pools' test USDC, held by this deployment) | The "Get test USDC" button | The button does not appear |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (schema in `supabase/schema.sql`) | History and saved settings that follow a wallet across devices, and durable V4 records | They stay in the browser, and V4 records go to a local file |
+| `COINGECKO_API_KEY` (free demo key) | Token logos on the wallet card | Plain fallback icons |
 
-`.env.local` is git-ignored and every key is read only by a server route. Never use a `NEXT_PUBLIC_` prefix for these.
+To make a funded Testnet account for the first two:
+
+```bash
+stellar keys generate switch-relayer --network testnet --fund
+stellar keys secret switch-relayer
+```
+
+You can also create and fund one in [Stellar Lab](https://lab.stellar.org/account/create). `.env.local` is git-ignored and every key is read only by a server route. Never use a `NEXT_PUBLIC_` prefix for these.
 
 ### Tests
 
@@ -899,6 +941,7 @@ SwiftX/
 │   ├── credit-pay-router/    # V2: borrow + pay in one transaction (166 lines, 6 tests)
 │   ├── delegated-credit-vault/ # V3: sponsor vault with capped delegate credit lines (218 lines, 6 tests)
 │   ├── switch-names/         # universal IDs: name@switch
+│   ├── private-credit-vault/ # V4: private spends proven with zero knowledge (10 tests)
 │   ├── mock-oracle/          # Controllable oracle for tests and the first pools
 │   └── blend-wasm/           # Pinned Blend V2 pool WASM (contractimport!)
 ├── sdk/                      # @switch/sdk (shared by web app and CLI)
@@ -907,10 +950,10 @@ SwiftX/
 │   └── package.json  tsconfig.build.json  README.md
 ├── apps/
 │   ├── cli/                  # switch.ts (inspect, quote, compare, watch, history) + testnet.json
-│   └── web/                  # Next.js 16, React 19, plain useState, Freighter only
+│   └── web/                  # Next.js 16, React 19, plain useState, Varial or passkey
 │       ├── app/
 │       │   ├── page.tsx + _lp/       # Landing
-│       │   ├── login/page.tsx        # Connect Freighter (Testnet check)
+│       │   ├── login/page.tsx        # Sign in (passkey or Varial) and pick name@switch
 │       │   ├── app/                  # Guarded app shell: layout.tsx (sidebar, Add USDC / Get test USDC banners)
 │       │   │   ├── page.tsx          #   Overview
 │       │   │   ├── borrow/  repay/  pay/  switch/
@@ -921,7 +964,7 @@ SwiftX/
 │       │       ├── sponsor/route.ts  # Fee-bump sponsorship
 │       │       ├── activity/route.ts # Saved history (Supabase, optional)
 │       │       └── faucet/route.ts   # Test USDC faucet
-│       └── lib/                      # wallet.ts (Freighter), app-context.tsx, ui.tsx, CreditCard.tsx, icons.tsx
+│       └── lib/                      # wallet.ts (Varial), passkey.ts, passkey-relay.ts, app-context.tsx, ui.tsx, CreditCard.tsx, icons.tsx
 ├── scripts/
 │   ├── proof-failures.ts     # Sends the on-purpose reverting migrations
 │   ├── credit-proof.ts       # V2 Testnet proofs (pay, repay, reverts)
@@ -965,7 +1008,7 @@ What SWITCH cannot do:
 - **Scope:** full migration of one debt asset plus one collateral asset between two pinned, compatible Blend V2 pools. Partial migration, swaps and multiple assets are deliberately not built.
 - **One router per pool pair.** Pool discovery finds many pools, but only pairs with a deployed SWITCH router can be selected (today: A2 → B2).
 - **Reference oracle on Testnet:** the deviation check compares pool B's oracle with the router's configured reference oracle. It is exercised against a separate reference in the contract tests (#8, #12); a production setup needs a genuinely independent reference feed, not two contracts reading the same market.
-- **Passkey wallets only hold, send and receive in the web app.** The Passkey Kit stack is unaudited. Borrow, repay, switch and credit lines still need Varial, and a passkey (C-address) wallet cannot take over a G-address loan. A lost passkey means a lost wallet: there is no recovery.
+- **Passkey wallets are experimental.** The Passkey Kit stack is unaudited. A lost passkey means a lost wallet: there is no recovery. A passkey (C-address) wallet cannot take over a loan opened by a Varial (G-address) wallet, and its saved rules and card file stay in one browser. The flows were tested with a virtual authenticator.
 - **IDs are first come, first served.** Display names are not verified, so check the ID and address before paying someone new.
 - **"Gasless" is not claimed.** The receipt says *Fee-Sponsored* and shows the real fee payer and the XLM charged; sponsorship does not cover reserves, trustlines or the debt itself.
 - **Event-based discovery has a 7-day window.** Credit lines and per-line history come from RPC events, which public Testnet keeps for about 7 days. Older lines can still be opened by typing the issuer's wallet address.
@@ -995,7 +1038,8 @@ What SWITCH cannot do:
 - [x] Hosted demo deployment (Vercel, Testnet)
 - [ ] Independent reference oracle feed and more pool pairs
 - [ ] Partial migration (needs dual-health verification on both pools)
-- [ ] Passkey login in the web app
+- [x] Passkey sign-in with the whole app, and `name@switch` universal IDs
+- [ ] Passkey wallet recovery
 - [ ] Independent audit and mainnet
 
 ---
