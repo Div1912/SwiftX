@@ -122,7 +122,7 @@ export function createPasskeyRelay(deps: PasskeyRelayDeps) {
       const sim = await s.simulateTransaction(tx);
       if (rpc.Api.isSimulationError(sim)) return Response.json({ error: "The network would reject this. Nothing was sent.", detail: sim.error.slice(0, 400) }, { status: 422 });
       const ready = rpc.assembleTransaction(tx, sim).build();
-      if (BigInt(ready.fee) > MAX_FEE) return fail(422, "The fee is above the relayer's cap.");
+      if (BigInt(ready.fee) > MAX_FEE) return fail(422, `The network fee (${(Number(ready.fee) / 1e7).toFixed(2)} XLM) is above the relayer's cap.`);
       ready.sign(k);
       const sent = await s.sendTransaction(ready);
       if (sent.status === "ERROR" || sent.status === "TRY_AGAIN_LATER") return fail(502, "The network refused the transaction. Try again.");
