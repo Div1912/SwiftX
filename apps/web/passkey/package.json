@@ -1,0 +1,10 @@
+{
+  "name": "switch-passkey-browser",
+  "private": true,
+  "type": "module",
+  "description": "Testnet Experimental (Unaudited Passkey Kit). Kept separate because it needs @stellar/stellar-sdk 16; bundled into apps/web/public/passkey/kit.js.",
+  "dependencies": {
+    "@stellar/stellar-sdk": "16.4.1",
+    "passkey-kit": "0.20.1"
+  }
+}

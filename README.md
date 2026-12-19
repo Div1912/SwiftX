@@ -113,7 +113,10 @@ Borrower signs ONE transaction
 - **Pay links:** a link prefills recipient, amount and label.
 
 **Wallet and onboarding**
-- **Freighter is the login:** no accounts, no passwords, must be on Testnet.
+- **Two ways to sign in:** a passkey (Face ID, fingerprint, Windows Hello or your phone) that creates a smart wallet, or the Varial (formerly Freighter) extension. No passwords. Testnet only.
+- **Universal ID (`name@switch`):** chosen during onboarding and stored on chain by the `SwitchNames` contract. Only the owner can claim it, and it is never released or re-pointed. The ID and display name are public.
+- **One-word payee search:** type part of a name or ID. People you paid before rank first and near misses are offered as "Did you mean?". Nothing is chosen until you tap it.
+- **Passkey wallet (Testnet Experimental, Unaudited Passkey Kit):** at `/wallet`, get test USDC, receive by QR or ID and send to a name. The app pays the network fee. Lending actions still need Varial.
 - **One-click Add USDC:** a banner on every app page when the wallet has no trustline for the pools' USDC. One Freighter approval creates it.
 - **One-click Get test USDC:** a Testnet faucet banner when the wallet has the trustline and little USDC.
 
@@ -387,6 +390,16 @@ Network: **Stellar Testnet** (`Test SDF Network ; September 2015`). Click an ID 
 | SwitchRouter v2 (older, mock-oracle pools) | [`CCAAPKSOQRXCZB72XIQJWTGEJ3GT3DIZCPEBSHRDEBYJRCRPHEUI5CX6`](https://stellar.expert/explorer/testnet/contract/CCAAPKSOQRXCZB72XIQJWTGEJ3GT3DIZCPEBSHRDEBYJRCRPHEUI5CX6) |
 | FlashReceiver v2 | [`CCHLB5RZYVYHZ72IABDGWUYQHT4MBUQD3MSVWPHU3VGXRCVMUPMYILFD`](https://stellar.expert/explorer/testnet/contract/CCHLB5RZYVYHZ72IABDGWUYQHT4MBUQD3MSVWPHU3VGXRCVMUPMYILFD) |
 | Reference oracle (mock, v2) | [`CCKOV2W2MK7LTUHZXTIYKLN2V22C7V45YQ5HHBRJLGFAHHXVSRMUNEWC`](https://stellar.expert/explorer/testnet/contract/CCKOV2W2MK7LTUHZXTIYKLN2V22C7V45YQ5HHBRJLGFAHHXVSRMUNEWC) |
+
+### Universal IDs
+
+| Item | Value |
+|---|---|
+| **SwitchNames** (`contracts/switch-names`) | [`CALAIPPGZN6NIYVVUI564IEU56J2BDVMSHN3KGCGNQ6OOS2LENS5PYDQ`](https://stellar.expert/explorer/testnet/contract/CALAIPPGZN6NIYVVUI564IEU56J2BDVMSHN3KGCGNQ6OOS2LENS5PYDQ) |
+| ID claimed by a passkey wallet | [`c62cb18c…81e2fd`](https://stellar.expert/explorer/testnet/tx/c62cb18cf3cc8474ceb04adf2699b244e8ee927ad65da1241e8fe1feeb81e2fd) |
+| Passkey wallet paid `demo_store@switch` | [`33b49e2a…7be117e0`](https://stellar.expert/explorer/testnet/tx/33b49e2a32b3aaa538ab6db513af259ce08ba6403a8949e63d241efa6be117e0) |
+
+These runs used a virtual passkey authenticator in headless Edge, not a real device.
 
 ### Blend V2 pools and infrastructure (our own Testnet stack)
 
@@ -728,6 +741,10 @@ Example from the web app on the live Testnet pools (see screenshot 6 in the prod
 
 ## API reference
 
+### `/api/passkey`: fee payer for passkey wallets
+
+A C-address cannot be a transaction source, so the server pays the fee with `SWITCH_RELAYER_SECRET`. It pays only for deploying the canonical passkey wallet, a USDC or XLM `transfer` signed by that wallet, and its `SwitchNames.claim`. It refuses source-account authorization, so the relayer can never authorize anything itself. Fees are capped at 3 XLM and requests are rate limited in memory. `GET ?keyId=` finds an existing wallet so a passkey can sign in on a new browser.
+
 ### `/api/sponsor`: fee sponsorship
 
 `GET` → `{ "available": true, "sponsor": "G…", "maxFeeStroops": "10000000" }` or `{ "available": false }`. Never returns the secret.
@@ -880,6 +897,7 @@ SwiftX/
 │   ├── reflector-adapter/    # SEP-40 adapter over the real Reflector feed (67 lines)
 │   ├── credit-pay-router/    # V2: borrow + pay in one transaction (166 lines, 6 tests)
 │   ├── delegated-credit-vault/ # V3: sponsor vault with capped delegate credit lines (218 lines, 6 tests)
+│   ├── switch-names/         # universal IDs: name@switch
 │   ├── mock-oracle/          # Controllable oracle for tests and the first pools
 │   └── blend-wasm/           # Pinned Blend V2 pool WASM (contractimport!)
 ├── sdk/                      # @switch/sdk (shared by web app and CLI)
@@ -946,7 +964,8 @@ What SWITCH cannot do:
 - **Scope:** full migration of one debt asset plus one collateral asset between two pinned, compatible Blend V2 pools. Partial migration, swaps and multiple assets are deliberately not built.
 - **One router per pool pair.** Pool discovery finds many pools, but only pairs with a deployed SWITCH router can be selected (today: A2 → B2).
 - **Reference oracle on Testnet:** the deviation check compares pool B's oracle with the router's configured reference oracle. It is exercised against a separate reference in the contract tests (#8, #12); a production setup needs a genuinely independent reference feed, not two contracts reading the same market.
-- **Passkey wallet is a standalone script,** not a web-app login. The Passkey Kit stack is itself unaudited, and a passkey (C-address) wallet needs its own Blend position; it cannot take over a Freighter (G-address) loan.
+- **Passkey wallets only hold, send and receive in the web app.** The Passkey Kit stack is unaudited. Borrow, repay, switch and credit lines still need Varial, and a passkey (C-address) wallet cannot take over a G-address loan. A lost passkey means a lost wallet: there is no recovery.
+- **IDs are first come, first served.** Display names are not verified, so check the ID and address before paying someone new.
 - **"Gasless" is not claimed.** The receipt says *Fee-Sponsored* and shows the real fee payer and the XLM charged; sponsorship does not cover reserves, trustlines or the debt itself.
 - **Event-based discovery has a 7-day window.** Credit lines and per-line history come from RPC events, which public Testnet keeps for about 7 days. Older lines can still be opened by typing the issuer's wallet address.
 - **Credit-line vaults are Testnet instances of one pinned WASM,** unaudited. The issuer carries the liquidation risk of the shared position.

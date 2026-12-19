@@ -11,6 +11,8 @@ import { addr, parseUnits, server } from "../../../../../sdk/positions";
 import { CREDIT_ERRORS } from "../../../../../sdk/tx";
 import { POOLS, POOL_B, USDC, XLM, poolLabel, useApp } from "../../../lib/app-context";
 import { short } from "../../../lib/wallet";
+import { PayeeSearch, rememberPayee } from "../../../lib/ids";
+import { ID_SUFFIX } from "../../../../../sdk/names";
 import type { ScanResult } from "../../../lib/qr";
 import { AmountField, Details, HfBadge, PageHead, Row, TxPanel, amt, hfText, useTx } from "../../../lib/ui";
 import { ReceiveModal, ScanModal } from "./QrModals";
@@ -57,10 +59,11 @@ function useSharedCards(address: string, wanted: string | null, tick: number) {
 type Trust = "none" | "checking" | "ok" | "missing" | "contract";
 
 export default function Pay() {
-  const { address, risk, balances, load } = useApp();
+  const { address, me, risk, balances, load } = useApp();
   const [pool, setPool] = useState<string>(POOL_B);
   const [recipient, setRecipient] = useState("");
   const [label, setLabel] = useState("");
+  const [payeeId, setPayeeId] = useState("");
   const [amountText, setAmountText] = useState("");
   const [useCash, setUseCash] = useState(true);
   const [market, setMarket] = useState<Market | null>(null);
@@ -137,16 +140,17 @@ export default function Pay() {
     if (!ready || payment === null) return;
     const to = recipient.trim();
     const who = label ? `${label} (${short(to)})` : short(to);
+    const paid = async (sending: ReturnType<typeof tx.run>) => { if ((await sending)?.status === "confirmed") rememberPayee(address, to); };
     if (onCard && card && cardQuote) { // shared card: the sponsor's vault lends, this wallet signs once and needs no collateral
       const ledger = (await server().getLatestLedger()).sequence;
       const c = spendCall(card.vault, spendInput(address, to, cardQuote, ledger));
-      await tx.run(c.contract, c.fn, c.args, "pay", `Paid ${amt(payment, 7, 4)} USDC to ${who} from a shared credit line`, DELEGATE_ERRORS);
+      await paid(tx.run(c.contract, c.fn, c.args, "pay", `Paid ${amt(payment, 7, 4)} USDC to ${who} from a shared credit line`, DELEGATE_ERRORS));
       return;
     }
     if (!quote) return;
     const note = `Paid ${amt(payment, 7, 4)} USDC to ${to.slice(0, 5)}…${to.slice(-4)}${credit ? ` (borrowed ${amt(quote.split.borrow, 7, 4)} on ${poolLabel(pool)})` : ""}`;
     if (!credit) { // enough cash: a normal wallet transfer, no lending involved
-      await tx.run(USDC, "transfer", [addr(address), addr(to), nativeToScVal(payment, { type: "i128" })], "pay", note);
+      await paid(tx.run(USDC, "transfer", [addr(address), addr(to), nativeToScVal(payment, { type: "i128" })], "pay", note));
       return;
     }
     const ledger = (await server().getLatestLedger()).sequence;
@@ -154,12 +158,12 @@ export default function Pay() {
       borrower: address, recipient: to, pool, debt_asset: USDC, payment_amount: payment, cash_amount: quote.split.cash, borrow_amount: quote.split.borrow,
       max_final_debt: quote.finalDebt + quote.finalDebt / 1000n + 1000n, shock_bps: DEFAULT_STRESS.shockBps, min_stress_hf: DEFAULT_STRESS.minHf, expiry_ledger: ledger + CREDIT_EXPIRY_LEDGERS,
     };
-    await tx.run(ROUTERS[letter(pool)], "borrow_and_pay", [creditPayToScVal(intent)], "pay", note, CREDIT_ERRORS);
+    await paid(tx.run(ROUTERS[letter(pool)], "borrow_and_pay", [creditPayToScVal(intent)], "pay", note, CREDIT_ERRORS));
   }
 
   function applyScan(r: ScanResult) {
     setScan(false); tx.reset();
-    setRecipient(r.to); setLabel(r.label ?? ""); setScanNote(r.note ?? null);
+    setRecipient(r.to); setLabel(r.label ?? ""); setPayeeId(""); setScanNote(r.note ?? null);
     if (r.amount) setAmountText(r.amount);
     const v = r.vault && cards.find((c) => c.vault === r.vault);
     if (v) { setMethod(v.vault); setTouched(true); }
@@ -175,7 +179,7 @@ export default function Pay() {
 
   return (
     <>
-      <PageHead title="Pay" sub="Scan a QR or paste an address, pick how you pay, sign once."
+      <PageHead title="Pay" sub="Type a name or SWITCH ID, or scan a QR. Pick how you pay and sign once."
         right={<button className="btn btn-sm" onClick={() => setRecv(true)}>Receive / My QR</button>} />
       <div className="app-grid">
         <section className="card">
@@ -185,23 +189,20 @@ export default function Pay() {
               <span aria-hidden className="pay-av">{(label || "R").slice(0, 1).toUpperCase()}</span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 600 }}>{label || "Recipient"}</div>
-                <div className="mono" style={{ fontSize: 12.5 }}>{short(to)}</div>
+                <div className="mono" style={{ fontSize: 12.5 }}>{payeeId ? `${payeeId}${ID_SUFFIX} · ` : ""}{short(to)}</div>
               </div>
               {trust !== "none" && <span className={`badge ${trustTone}`}>{trustText[trust]}</span>}
-              <button className="btn btn-ghost btn-sm" onClick={() => { setRecipient(""); setLabel(""); tx.reset(); }} disabled={tx.running}>Change</button>
+              <button className="btn btn-ghost btn-sm" onClick={() => { setRecipient(""); setLabel(""); setPayeeId(""); tx.reset(); }} disabled={tx.running}>Change</button>
             </div>
           ) : (
             <button className="btn btn-primary wide" onClick={() => setScan(true)} disabled={tx.running}>Scan QR</button>
           )}
           {!toValid && (
             <div className="chips" style={{ margin: "10px 0" }}>
-              {CONTACTS.map((c) => <button key={c.addr} className="chip" onClick={() => { setRecipient(c.addr); setLabel(c.name); tx.reset(); }}>{c.name}</button>)}
+              {CONTACTS.map((c) => <button key={c.addr} className="chip" onClick={() => { setRecipient(c.addr); setLabel(c.name); setPayeeId(""); tx.reset(); }}>{c.name}</button>)}
             </div>
           )}
-          <label className="field">
-            <span className="field-l">Recipient address</span>
-            <span className="field-in"><input className="font-mono !text-[14px]" placeholder="G… or C… address" value={recipient} onChange={(e) => { setRecipient(e.target.value); setLabel(""); tx.reset(); }} disabled={tx.running} /></span>
-          </label>
+          {!toValid && <PayeeSearch self={address} disabled={tx.running} onPick={(p) => { setRecipient(p.owner); setLabel(p.label ?? ""); setPayeeId(p.name ?? ""); tx.reset(); }} />}
 
           <div className="card-head" style={{ marginTop: 14 }}><h2>Pay using</h2></div>
           <div style={{ display: "grid", gap: 8, marginBottom: 12 }}>
@@ -289,7 +290,7 @@ export default function Pay() {
         </aside>
       </div>
       {scan && <ScanModal onResult={applyScan} onClose={() => setScan(false)} />}
-      {recv && address && <ReceiveModal address={address} onClose={() => setRecv(false)} />}
+      {recv && address && <ReceiveModal address={address} id={me?.name} onClose={() => setRecv(false)} />}
     </>
   );
 }

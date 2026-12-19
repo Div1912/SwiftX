@@ -5,8 +5,8 @@
   "scripts": {
     "switch": "tsx apps/cli/switch.ts",
     "typecheck": "tsc --noEmit",
-    "web": "node scripts/copy-zk.mjs && next dev apps/web",
-    "web:build": "node scripts/copy-zk.mjs && next build apps/web",
+    "web": "node scripts/copy-zk.mjs && node scripts/build-passkey.mjs && next dev apps/web",
+    "web:build": "node scripts/copy-zk.mjs && node scripts/build-passkey.mjs && next build apps/web",
     "sdk:build": "esbuild sdk/index.ts --bundle --format=esm --platform=neutral --target=es2022 --external:@stellar/stellar-sdk --outfile=sdk/dist/index.js && tsc -p sdk/tsconfig.build.json",
     "mcp:build": "esbuild packages/mcp-server/src/index.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=packages/mcp-server/dist/index.js",
     "sim:anomaly": "tsx scripts/oracle-anomaly.ts",

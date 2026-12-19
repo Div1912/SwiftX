@@ -8,6 +8,7 @@ import { getPosition, type Position } from "../../../sdk/positions";
 import { readRisk, tokenBalance, type Risk } from "../../../sdk/credit";
 import { assess, scanPool, type PoolScan, type Signal } from "../../../sdk/guard";
 import { currentAddress } from "./wallet";
+import { nameOf, type Named } from "../../../sdk/names";
 
 export const POOL_A = deploy.pools.A;
 export const POOL_B = deploy.pools.B;
@@ -22,6 +23,7 @@ export interface Sponsor { available: boolean; sponsor?: string; maxFeeStroops?:
 export interface Balances { xlm: bigint; usdc: bigint }
 interface Ctx {
   address: string;
+  me: Named | null; // this wallet's universal ID
   snap: Snap | null;
   risk: { a: Risk | null; b: Risk | null };
   balances: Balances | null;
@@ -40,6 +42,7 @@ export const useApp = () => {
 export function AppProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [address, setAddress] = useState<string | null>(null);
+  const [me, setMe] = useState<Named | null>(null);
   const [snap, setSnap] = useState<Snap | null>(null);
   const [risk, setRisk] = useState<Ctx["risk"]>({ a: null, b: null });
   const [balances, setBalances] = useState<Balances | null>(null);
@@ -49,8 +52,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Auth guard: the app needs a connected Varial (formerly Freighter) wallet on Testnet.
   useEffect(() => {
-    currentAddress().then((a) => (a ? setAddress(a) : router.replace("/login"))).catch(() => router.replace("/login"));
+    currentAddress().then((a) => (a ? setAddress(a) : router.replace("/login?choose=1"))).catch(() => router.replace("/login?choose=1"));
   }, [router]);
+
+  // Onboarding is not done until the wallet has a universal ID. A failed read never locks anyone out.
+  useEffect(() => {
+    if (address) nameOf(deploy.names.contract, address).then((rec) => (rec ? setMe(rec) : router.replace("/login"))).catch(() => {});
+  }, [address, router]);
 
   const load = useCallback(async (): Promise<Snap | null> => {
     if (!address) return null;
@@ -92,7 +100,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   if (!address) return <main className="splash"><span className="brand-mark pulse" /><div className="splash-bar"><i /></div><p>Connecting to your wallet…</p></main>;
-  return <C.Provider value={{ address, snap, risk, balances, loadErr, load, radar, sponsor }}>{children}</C.Provider>;
+  return <C.Provider value={{ address, me, snap, risk, balances, loadErr, load, radar, sponsor }}>{children}</C.Provider>;
 }
 
 // Confirmed actions sent from this browser (open / repay / switch), shown on the Activity screen.

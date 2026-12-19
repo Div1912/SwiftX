@@ -800,3 +800,19 @@ html.dark .qr-modal-card { background: #141418 !important; border: 1px solid rgb
   .statement .card { box-shadow: none; transform: none; break-inside: avoid; border: 1px solid #999; }
   .statement a { text-decoration: none; }
 }
+
+/* ----- universal IDs: payee search and claim form ----- */
+.ids-list { list-style: none; margin: 6px 0 12px; padding: 0; display: grid; gap: 6px; }
+.ids-hint { font-size: 12px; color: var(--color-mute); }
+.ids-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 16px; border: 1px solid var(--color-line); background: rgb(255 255 255 / 0.6); text-align: left; cursor: pointer; transition: border-color 0.15s, transform 0.15s; }
+.ids-row:hover:not(:disabled), .ids-row.top { border-color: #6a5ce0; }
+.ids-row:hover:not(:disabled) { transform: translateY(-1px); }
+.ids-av { flex: none; width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(135deg, #7a67f0, #5a46d6); color: #fff; font-weight: 700; }
+.ids-main { flex: 1; min-width: 0; display: grid; }
+.ids-main span { font-size: 12.5px; color: var(--color-mute); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ids-none { font-size: 12.5px; margin: 6px 0 10px; }
+.ids-check { font-size: 12.5px; margin: -2px 0 10px; color: var(--color-mute); }
+.ids-check.ok { color: #2f9e6e; }
+.ids-check.bad { color: #c2413b; }
+html.dark .ids-row { background: rgb(255 255 255 / 0.04); border-color: rgb(255 255 255 / 0.1); }
+html.dark .ids-row.top, html.dark .ids-row:hover:not(:disabled) { border-color: #8f82ff; }

@@ -1,7 +1,9 @@
 // Test-USDC faucet (Testnet only). Sends a fixed amount of the pools' test USDC from its issuer to a wallet that
 // already has the trustline and holds little USDC. The issuer secret is read server-side only and never returned.
-import { Asset, Keypair, Networks, Operation, TransactionBuilder, rpc } from "@stellar/stellar-sdk";
-import { USDC_CLASSIC } from "../../../../../sdk/credit";
+import { Asset, Keypair, Networks, Operation, StrKey, TransactionBuilder, nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
+import deploy from "../../../../cli/testnet.json";
+import { USDC_CLASSIC, tokenBalance } from "../../../../../sdk/credit";
+import { addr } from "../../../../../sdk/positions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,7 +35,8 @@ export async function POST(req: Request) {
   if (recent(ip).length >= LIMIT_PER_IP || recent("*").length >= LIMIT_GLOBAL) return fail(429, "Too many requests, try again in a while.");
   let wallet = "";
   try { wallet = String(((await req.json()) as { wallet?: unknown }).wallet ?? ""); } catch { return fail(400, "invalid JSON"); }
-  if (!/^G[A-Z2-7]{55}$/.test(wallet)) return fail(400, "wallet must be a Stellar G-address");
+  if (StrKey.isValidContract(wallet)) return toContract(k, wallet, ip); // passkey wallet: no trustline, paid through the token contract
+  if (!/^G[A-Z2-7]{55}$/.test(wallet)) return fail(400, "wallet must be a Stellar address");
 
   const acc = await fetch(`${HORIZON}/accounts/${wallet}`, { cache: "no-store" });
   if (acc.status === 404) return fail(422, "This wallet is not funded on Testnet yet.");
@@ -43,12 +46,24 @@ export async function POST(req: Request) {
   if (!bal) return fail(422, "Add USDC to your wallet first (one click), then ask for test USDC.");
   if (Number(bal.balance) >= MAX_BALANCE) return fail(422, `You already have ${Math.floor(Number(bal.balance))} test USDC, which is plenty.`);
 
+  return send(k, ip, Operation.payment({ destination: wallet, asset: new Asset(USDC_CLASSIC.code, USDC_CLASSIC.issuer), amount: AMOUNT }));
+}
+
+async function toContract(k: Keypair, wallet: string, ip: string): Promise<Response> {
+  let held: bigint;
+  try { held = await tokenBalance(deploy.assets.USDC, wallet); } catch { return fail(502, "Could not read the wallet."); }
+  if (held >= BigInt(MAX_BALANCE) * 10_000_000n) return fail(422, `You already have ${held / 10_000_000n} test USDC, which is plenty.`);
+  const args = [addr(k.publicKey()), addr(wallet), nativeToScVal(BigInt(AMOUNT) * 10_000_000n, { type: "i128" })];
+  return send(k, ip, Operation.invokeContractFunction({ contract: deploy.assets.USDC, function: "transfer", args }), true);
+}
+
+/** Sign with the issuer, submit and wait. A contract call is simulated first to get its footprint. */
+async function send(k: Keypair, ip: string, op: xdr.Operation, soroban = false): Promise<Response> {
   try {
     const s = new rpc.Server(RPC);
     const source = await s.getAccount(k.publicKey());
-    const tx = new TransactionBuilder(source, { fee: "10000", networkPassphrase: Networks.TESTNET })
-      .addOperation(Operation.payment({ destination: wallet, asset: new Asset(USDC_CLASSIC.code, USDC_CLASSIC.issuer), amount: AMOUNT }))
-      .setTimeout(60).build();
+    let tx = new TransactionBuilder(source, { fee: "10000", networkPassphrase: Networks.TESTNET }).addOperation(op).setTimeout(60).build();
+    if (soroban) tx = await s.prepareTransaction(tx);
     tx.sign(k);
     const sent = await s.sendTransaction(tx);
     if (sent.status === "ERROR") return fail(502, "The network refused the payment.");

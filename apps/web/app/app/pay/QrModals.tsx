@@ -108,7 +108,7 @@ export function ScanModal({ onResult, onClose }: { onResult: (r: ScanResult) => 
 }
 
 /** QR for the connected wallet: just the address, or a SWITCH pay link when an amount or label is added. */
-export function ReceiveModal({ address, onClose }: { address: string; onClose: () => void }) {
+export function ReceiveModal({ address, id, onClose }: { address: string; id?: string; onClose: () => void }) {
   const [amount, setAmount] = useState(""), [label, setLabel] = useState(""), [copied, setCopied] = useState(false);
   const amountOk = amount.trim() === "" || (parseUnits(amount, 7) ?? 0n) > 0n;
   const payload = useMemo(() => {
@@ -120,6 +120,7 @@ export function ReceiveModal({ address, onClose }: { address: string; onClose: (
   return (
     <Modal title="Receive USDC" onClose={onClose}>
       <div style={{ display: "grid", placeItems: "center", background: "#fff", borderRadius: 20, padding: 12 }} dangerouslySetInnerHTML={{ __html: svg }} />
+      {id && <p style={{ textAlign: "center", fontWeight: 700, fontSize: 20, margin: "10px 0 0" }}>{id}@switch</p>}
       <p className="mono" style={{ textAlign: "center", wordBreak: "break-all", fontSize: 12.5, margin: "10px 0" }}>{address}</p>
       <label className="field"><span className="field-l">Amount to request (optional)</span><span className="field-in"><input inputMode="decimal" placeholder="e.g. 12.5" value={amount} onChange={(e) => setAmount(e.target.value)} /><span className="unit">USDC</span></span></label>
       <label className="field"><span className="field-l">Label (optional)</span><span className="field-in"><input placeholder="Coffee, rent, invoice 12" value={label} maxLength={40} onChange={(e) => setLabel(e.target.value)} /></span></label>

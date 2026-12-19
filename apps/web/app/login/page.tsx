@@ -1,112 +1,173 @@
 "use client";
+// Onboarding: 1. choose how to sign in (passkey smart wallet or Varial), 2. claim a universal ID, 3. done.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { executeCall } from "../../../../sdk/tx";
+import { ID_SUFFIX, NAME_ERRORS, claimArgs, nameOf, type Named } from "../../../../sdk/names";
 import { ThemeToggle } from "../../lib/ThemeToggle";
-import { connect, currentAddress, detectWallet, varialInstallUrl } from "../../lib/wallet";
+import { ClaimId, NAMES } from "../../lib/ids";
+import { clearSession, createPasskeyWallet, friendly, invokeAsPasskey, loadSession, signInPasskey, type PasskeySession } from "../../lib/passkey";
+import { connect, currentAddress, short, varialInstallUrl, varialSigner } from "../../lib/wallet";
+import "./onboarding.css";
 
-type WalletKind = "checking" | "ready" | "missing" | "incompatible";
+type Account = { kind: "varial"; address: string } | { kind: "passkey"; address: string; session: PasskeySession };
+const asPasskey = (s: PasskeySession): Account => ({ kind: "passkey", address: s.contractId, session: s });
+const home = (a: Account) => (a.kind === "varial" ? "/app" : "/wallet");
+const HORIZON = "https://horizon-testnet.stellar.org";
 
-export default function Login() {
+const ICONS = {
+  device: "M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 10v1M15 10v1M12 10v3h-1M9.5 15.5c1.5 1 3.5 1 5 0",
+  phone: "M8 3h8a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 8 3zM11 18h2",
+  wallet: "M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3M4 7.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 1 4 7.5zM16 13.5h.01",
+};
+function Choice({ icon, title, sub, onClick, disabled }: { icon: keyof typeof ICONS; title: string; sub: string; onClick: () => void; disabled: boolean }) {
+  return (
+    <button type="button" className="ob-choice" onClick={onClick} disabled={disabled}>
+      <span className="ob-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[icon]} /></svg></span>
+      <span className="ob-choice-t"><b>{title}</b><span>{sub}</span></span>
+      <span className="ob-arrow" aria-hidden="true">→</span>
+    </button>
+  );
+}
+
+export default function Onboarding() {
   const router = useRouter();
-  const [walletState, setWalletState] = useState<WalletKind>("checking");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ text: string; kind: "missing" | "network" | "rejected" | "incompatible" } | null>(null);
+  const [stage, setStage] = useState<"loading" | "start" | "id" | "done">("loading");
+  const [account, setAccount] = useState<Account | null>(null);
+  const [mine, setMine] = useState<Named | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [needVarial, setNeedVarial] = useState(false);
+  const [unfunded, setUnfunded] = useState(false);
+  const [copied, setCopied] = useState(false);
 
-  const probeWallet = useCallback(async () => {
-    setWalletState("checking");
-    try {
-      const addr = await currentAddress();
-      if (addr) {
-        router.replace("/app");
-        return;
-      }
-      const status = await detectWallet();
-      setWalletState(status.state);
-      if (status.state !== "ready") {
-        setError({ text: status.error, kind: status.state });
-      } else {
-        setError((prev) => (prev?.kind === "missing" || prev?.kind === "incompatible" ? null : prev));
-      }
-    } catch {
-      setWalletState("missing");
-    }
-  }, [router]);
-
-  // Detect Varial extension and auto-continue if already authorized on Testnet.
-  useEffect(() => {
-    probeWallet();
-  }, [probeWallet]);
-
-  async function onConnect() {
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await connect();
-      if ("address" in r) router.push("/app");
-      else {
-        if (r.kind === "missing" || r.kind === "incompatible") setWalletState(r.kind);
-        setError({ text: r.error, kind: r.kind });
-      }
-    } catch (e) {
-      setError({ text: (e as Error).message || "Could not connect to Varial.", kind: "rejected" });
-    } finally {
-      setBusy(false);
-    }
+  /** After sign-in: straight to the app if this wallet already has an ID, otherwise ask for one. */
+  async function enter(a: Account) {
+    setAccount(a);
+    const rec = await nameOf(NAMES, a.address);
+    if (rec) { router.replace(home(a)); return; }
+    if (a.kind === "varial") setUnfunded((await fetch(`${HORIZON}/accounts/${a.address}`, { cache: "no-store" })).status === 404);
+    setStage("id");
   }
 
+  async function guard(label: string, work: () => Promise<void>) {
+    setBusy(label); setError(null); setNeedVarial(false);
+    try { await work(); } catch (e) { setError(friendly(e, NAME_ERRORS)); } finally { setBusy(null); }
+  }
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("choose")) { setStage("start"); return; }
+    (async () => {
+      const s = loadSession();
+      if (s) return enter(asPasskey(s));
+      const v = await currentAddress();
+      if (v) return enter({ kind: "varial", address: v });
+      setStage("start");
+    })().catch((e) => { setError(friendly(e)); setStage("start"); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const newPasskey = (where: "device" | "phone") => guard("Preparing…", async () => {
+    const s = await createPasskeyWallet(`SWITCH wallet ${new Date().toISOString().slice(0, 10)}`, where, setBusy);
+    await enter(asPasskey(s));
+  });
+  const existingPasskey = () => guard("Waiting for your passkey…", async () => enter(asPasskey(await signInPasskey())));
+  const varial = () => guard("Waiting for Varial…", async () => {
+    const r = await connect();
+    if ("address" in r) { clearSession(); await enter({ kind: "varial", address: r.address }); }
+    else { setNeedVarial(r.kind === "missing"); setError(r.error); }
+  });
+  const fund = () => guard("Asking friendbot…", async () => {
+    const r = await fetch(`https://friendbot.stellar.org?addr=${account!.address}`);
+    if (!r.ok) throw new Error("Friendbot could not fund this wallet right now.");
+    setUnfunded(false);
+  });
+  const claim = (name: string, label: string) => guard(account!.kind === "passkey" ? "Confirm with your passkey…" : "Confirm in Varial…", async () => {
+    const a = account!;
+    if (a.kind === "passkey") await invokeAsPasskey(a.session, NAMES, "claim", claimArgs(a.address, name, label));
+    else {
+      const r = await executeCall(NAMES, "claim", claimArgs(a.address, name, label), a.address, varialSigner, undefined, undefined, undefined, NAME_ERRORS);
+      if (r.status !== "confirmed") throw new Error(r.error ?? "The claim did not go through. Nothing changed.");
+    }
+    setMine({ name, label, owner: a.address });
+    setStage("done");
+  });
+
+  const step = stage === "id" ? 2 : stage === "done" ? 3 : 1;
   return (
-    <>
-      <header className="wrap topbar">
+    <div className="ob">
+      <aside className="ob-side">
         <Link href="/" className="brand"><span className="brand-mark" />SWITCH</Link>
-        <div className="row">
-          <span className="badge">Testnet · unaudited</span>
+        <div>
+          <h2>Send money to a name,<br /><em>not a 56-letter address.</em></h2>
+          <p>One ID for your wallet. Friends type it, search it or scan it, and the money reaches you.</p>
+          <div className="ob-demo" aria-hidden="true">
+            <span className="ob-addr">GDMEEQ45D5CDC3YRJNGDBKATTSPW2O54HDOZF6YVV44…</span>
+            <span className="ob-down">↓</span>
+            <span className="ob-id">{mine?.name ?? "rahul"}<i>{ID_SUFFIX}</i></span>
+          </div>
+        </div>
+        <span className="ob-foot">Testnet · unaudited test software</span>
+      </aside>
+
+      <main className="ob-main">
+        <div className="ob-top">
+          <Link href="/" className="brand ob-brand-sm"><span className="brand-mark" />SWITCH</Link>
           <ThemeToggle />
         </div>
-      </header>
-      <main className="center">
-        <div className="auth-card">
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 14 }}>
-            <span className={`badge ${walletState === "ready" ? "ok" : ""}`}>
-              {walletState === "checking"
-                ? "Detecting Varial…"
-                : walletState === "ready"
-                  ? "Varial (formerly Freighter) ready"
-                  : walletState === "incompatible"
-                    ? "Browser unsupported"
-                    : "Extension not detected"}
-            </span>
-          </div>
-          <h1>Connect your wallet</h1>
-          <p>SWITCH uses Varial (formerly Freighter). There is no account or password: your wallet is your login, and nothing moves without your signature.</p>
-          <button
-            className="btn btn-primary"
-            onClick={onConnect}
-            disabled={busy || walletState === "incompatible"}
-          >
-            {busy ? "Waiting for Varial…" : "Connect Varial"}
-          </button>
-          {error && (
-            <div className={`alert ${error.kind === "rejected" ? "alert-bad" : "alert-warn"}`}>
-              {error.text}{" "}
-              {error.kind === "missing" && (
-                <>
-                  <a href={varialInstallUrl} target="_blank" rel="noreferrer">Install Varial</a>
-                  {" · "}
-                  <button
-                    type="button"
-                    onClick={probeWallet}
-                    style={{ background: "none", border: 0, padding: 0, font: "inherit", color: "inherit", textDecoration: "underline", cursor: "pointer" }}
-                  >
-                    Check again
-                  </button>
-                </>
-              )}
-            </div>
+        <div className="ob-panel">
+          <ol className="ob-steps" aria-label={`Step ${step} of 3`}>
+            {["Sign in", "Your ID", "Ready"].map((t, i) => <li key={t} className={i + 1 < step ? "done" : i + 1 === step ? "now" : ""}>{t}</li>)}
+          </ol>
+
+          {stage === "loading" && <p className="muted">Checking this device…</p>}
+
+          {stage === "start" && (
+            <>
+              <h1>Get started</h1>
+              <p className="muted">No seed phrase with a passkey, and SWITCH pays its network fees on Testnet.</p>
+              <Choice icon="device" title="Use this device" sub="Face ID, fingerprint or Windows Hello creates a new wallet." onClick={() => newPasskey("device")} disabled={!!busy} />
+              <Choice icon="phone" title="Use my phone" sub="Scan the code your browser shows; the phone's passkey signs." onClick={() => newPasskey("phone")} disabled={!!busy} />
+              <Choice icon="wallet" title="Connect Varial wallet" sub="Formerly Freighter. Needed for borrowing, repaying and switching." onClick={varial} disabled={!!busy} />
+              <button type="button" className="btn wide" onClick={existingPasskey} disabled={!!busy}>I already have a passkey</button>
+              <p className="muted ids-none">Passkey wallets are Testnet Experimental (Unaudited Passkey Kit). Today they hold, send and receive; lending actions need Varial.</p>
+            </>
           )}
-          <div className="note">Set Varial (formerly Freighter) to <b>Testnet</b>. SWITCH is unaudited test software.</div>
+
+          {stage === "id" && account && (
+            <>
+              <h1>Pick your ID</h1>
+              <p className="muted">This is how people pay you. Signed in as <b>{short(account.address)}</b>{account.kind === "passkey" ? " (passkey wallet)" : " (Varial)"}.</p>
+              {unfunded && (
+                <div className="alert alert-warn">This wallet has no test XLM yet, so it cannot pay the small network fee.{" "}
+                  <button type="button" className="btn btn-sm" onClick={fund} disabled={!!busy}>Get free test XLM</button>
+                </div>
+              )}
+              <ClaimId busy={!!busy} onClaim={claim} />
+              <button type="button" className="ob-link" onClick={() => { clearSession(); setAccount(null); setError(null); setStage("start"); }} disabled={!!busy}>Use a different sign-in</button>
+            </>
+          )}
+
+          {stage === "done" && account && mine && (
+            <>
+              <h1>You are set, {mine.label.split(" ")[0]}</h1>
+              <div className="ob-card">
+                <span>Your SWITCH ID</span>
+                <b>{mine.name}<i>{ID_SUFFIX}</i></b>
+                <span className="mono">{short(account.address)}</span>
+              </div>
+              <button type="button" className="btn wide" onClick={() => { navigator.clipboard?.writeText(`${mine.name}${ID_SUFFIX}`); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? "Copied" : "Copy my ID"}</button>
+              <Link className="btn btn-primary wide" href={home(account)}>{account.kind === "varial" ? "Open SWITCH" : "Open my wallet"}</Link>
+            </>
+          )}
+
+          {busy && <p className="ob-busy" role="status"><i />{busy}</p>}
+          {error && (
+            <div className="alert alert-bad">{error}{needVarial && <> <a href={varialInstallUrl} target="_blank" rel="noreferrer">Install Varial</a></>}</div>
+          )}
         </div>
       </main>
-    </>
+    </div>
   );
 }

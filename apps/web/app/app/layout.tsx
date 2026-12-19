@@ -143,7 +143,8 @@ function Avatar3D({ hue }: { hue: number }) {
 
 function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const { address, radar } = useApp();
+  const { address, me, radar } = useApp();
+  const who = me ? `${me.name}@switch` : short(address);
   const [railOpen, setRailOpen] = useState(false);
   const railRef = useRef<HTMLElement>(null);
   const risky = radar && [...radar.a, ...radar.b].some((s) => s.level === "alert");
@@ -203,7 +204,7 @@ function Shell({ children }: { children: ReactNode }) {
         </nav>
         <div className="rail-me" title={address}>
           <span className="ri-ic"><span className="me"><Avatar3D hue={hue} /></span></span>
-          <span className="ri-txt"><span>{short(address)}</span></span>
+          <span className="ri-txt"><span>{who}</span></span>
         </div>
       </aside>
       <div className="main">
@@ -211,9 +212,9 @@ function Shell({ children }: { children: ReactNode }) {
           <div className="crumb"><span>SWITCH</span><i>/</i><b>{here?.label ?? "Overview"}</b></div>
           <div className="row">
             <span className="net"><i />Stellar Testnet</span>
-            <span className="addr" title={address}><span className="dot ok" />{short(address)}</span>
+            <span className="addr" title={address}><span className="dot ok" />{who}</span>
             <ThemeToggle />
-            <Link href="/" className="btn btn-ghost btn-sm">Log out</Link>
+            <Link href="/login?choose=1" className="btn btn-ghost btn-sm">Log out</Link>
           </div>
         </header>
         <div className="content page" key={path}><UsdcBanner />{children}</div>
