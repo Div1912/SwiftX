@@ -89,11 +89,12 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
   shape.quadraticCurveTo(-x0, -y0, -x0 - R, -y0); shape.lineTo(x0 + R, -y0); shape.quadraticCurveTo(x0, -y0, x0, -y0 - R);
   shape.lineTo(x0, y0 + R); shape.quadraticCurveTo(x0, y0, x0 + R, y0);
   const body = new THREE.ExtrudeGeometry(shape, { depth: D, bevelEnabled: false, curveSegments: 16 }); body.translate(0, 0, -D / 2);
-  const edge = new THREE.MeshStandardMaterial({ color: "#c9a95a", metalness: 1, roughness: 0.28 });
+  const edge = new THREE.MeshStandardMaterial({ color: "#a98c45", metalness: 1, roughness: 0.45 });
   card.add(new THREE.Mesh(body, edge));
   const faceGeo = new THREE.ShapeGeometry(shape, 16);
   { const p = faceGeo.attributes.position, uv = faceGeo.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) - x0) / CW, (p.getY(i) - y0) / CH); }
-  const faceMat = (map: THREE.Texture) => new THREE.MeshPhysicalMaterial({ map, metalness: 0.25, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.18, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.6 });
+  // unlit, and kept under the bloom threshold: the card can never flare or wash out its own numbers
+  const faceMat = (map: THREE.Texture) => new THREE.MeshBasicMaterial({ map, color: new THREE.Color().setScalar(0.85), fog: false });
   const front = new THREE.Mesh(faceGeo, faceMat(face.tex)); front.position.z = D / 2 + 0.002; card.add(front);
   const rear = new THREE.Mesh(faceGeo, faceMat(back.tex)); rear.position.z = -D / 2 - 0.002; rear.rotation.y = Math.PI; card.add(rear);
 
@@ -117,7 +118,7 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
   shardGeo.setAttribute("aCenter", new THREE.Float32BufferAttribute(cen, 3)); shardGeo.setAttribute("aRand", new THREE.Float32BufferAttribute(rnd, 4));
   shardGeo.setAttribute("aBary", new THREE.Float32BufferAttribute(bary, 3)); shardGeo.computeVertexNormals();
   const uBreak = { value: 0 };
-  const shardMat = new THREE.MeshStandardMaterial({ map: face.tex, emissive: 0xffffff, emissiveMap: face.tex, emissiveIntensity: 0.55, metalness: 0.25, roughness: 0.42, side: THREE.DoubleSide, alphaTest: 0.5 });
+  const shardMat = new THREE.MeshStandardMaterial({ map: face.tex, color: 0x000000, emissive: 0xffffff, emissiveMap: face.tex, emissiveIntensity: 0.85, roughness: 1, side: THREE.DoubleSide, alphaTest: 0.5 });
   shardMat.onBeforeCompile = (s) => {
     s.uniforms.uBreak = uBreak;
     s.vertexShader = "attribute vec3 aCenter; attribute vec4 aRand; attribute vec3 aBary; uniform float uBreak; varying vec3 vBary;\n" + s.vertexShader
@@ -226,7 +227,7 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
   trails.frustumCulled = false; scene.add(trails);
 
   // ----- shockwaves and the lock -----
-  const wave = (color: string) => { const m = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 96), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); scene.add(m); return m; };
+  const wave = (color: string) => { const m = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 96), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.1), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); scene.add(m); return m; };
   const waves = [wave("#46ffb0"), wave("#ff4550"), wave("#ffc16b")];
   const lock = new THREE.Group(); scene.add(lock);
   const lockMat = new THREE.MeshStandardMaterial({ color: "#e0313f", metalness: 0.85, roughness: 0.22, emissive: "#6a0812" });
@@ -239,7 +240,7 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.6, 0.45, 1.0);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.4, 0.35, 1.05);
   composer.addPass(bloom); composer.addPass(new OutputPass());
 
   // ----- layout -----
@@ -290,7 +291,7 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
     drawFace(s.left, s.used, s.revoked ? "REVOKED" : s.declined ? "DECLINED" : "ACTIVE");
     drawTag(s.used);
 
-    uT.value = still ? 1 : grant; uTime.value = time; uFade.value = 1 - smooth(win(p, 0.17, 0.25)); sparks.visible = uFade.value > 0;
+    uT.value = still ? 1 : grant; uTime.value = time; uFade.value = 1 - smooth(win(p, 0.15, 0.215)); sparks.visible = uFade.value > 0;
     const spin = 1 - out(win(p, 0.12, 0.26));
     rig.position.set(shake, (wide ? -0.15 : 0) + Math.sin(time * 0.8) * 0.09, 0);
     rig.rotation.set(-0.1 + Math.sin(time * 0.5) * 0.03 + my * 0.12, spin * -1.1 + Math.sin(time * 0.35) * 0.07 + mx * 0.25 + Math.sin(p * Math.PI * 3) * 0.14, -0.04 + shake * 0.3);
@@ -327,7 +328,7 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
       const u = win(p, a, b), m = waves[i];
       m.visible = u > 0 && u < 1; m.scale.setScalar((i === 2 ? 0.8 : 1.5) + out(u) * (i === 2 ? 2.2 : 9));
       if (i === 2) m.position.copy(shopAt); else m.position.set(0, 0, 0.4);
-      (m.material as THREE.MeshBasicMaterial).opacity = (1 - u) * 0.8;
+      (m.material as THREE.MeshBasicMaterial).opacity = (1 - u) * 0.45;
     });
     const land = out(drop);
     lock.visible = drop > 0;
