@@ -96,13 +96,19 @@ fn canonical(env: &Env, values: &[&U256]) {
 }
 
 fn cfg(env: &Env) -> Config {
-    env.storage().instance().extend_ttl(TTL_MIN, TTL_MAX);
     env.storage().instance().get(&DataKey::Config).unwrap()
+}
+
+/// Renew the instance and code. Only calls made by the sponsor or a repayer do it, never `zk_spend`: the rent for the
+/// code is far above a relayer's normal fee.
+fn renew(env: &Env) {
+    env.storage().instance().extend_ttl(TTL_MIN, TTL_MAX);
 }
 
 fn keep<V: soroban_sdk::IntoVal<Env, soroban_sdk::Val>>(env: &Env, key: &DataKey, value: &V) {
     env.storage().persistent().set(key, value);
-    env.storage().persistent().extend_ttl(key, TTL_MIN, TTL_MAX);
+    // Threshold = target: a new entry already lives longer than TTL_MIN on the network, so a lower one would do nothing.
+    env.storage().persistent().extend_ttl(key, TTL_MAX, TTL_MAX);
 }
 
 fn tree(env: &Env) -> Tree {
@@ -145,13 +151,14 @@ impl PrivateCreditVault {
         for _ in 0..ROOT_HISTORY { roots.push_back(zero.clone()); }
         env.storage().instance().set(&DataKey::Zeros, &zeros);
         keep(&env, &DataKey::Tree, &Tree { frontier: zeros, next: 0, roots });
-        env.storage().instance().extend_ttl(TTL_MIN, TTL_MAX);
+        env.storage().instance().extend_ttl(TTL_MAX, TTL_MAX);
     }
 
     /// Sponsor only. XLM goes from the sponsor straight into the vault's Blend position; the vault never holds it.
     pub fn deposit_collateral(env: Env, amount: i128) {
         let c = cfg(&env);
         c.sponsor.require_auth();
+        renew(&env);
         if amount <= 0 { fail(&env, Error::BadAmount); }
         submit(&env, &c, &c.sponsor, &env.current_contract_address(), 2, &c.coll_asset, amount);
     }
@@ -160,6 +167,7 @@ impl PrivateCreditVault {
     pub fn withdraw_collateral(env: Env, amount: i128) {
         let c = cfg(&env);
         c.sponsor.require_auth();
+        renew(&env);
         if amount <= 0 { fail(&env, Error::BadAmount); }
         submit(&env, &c, &env.current_contract_address(), &c.sponsor, 3, &c.coll_asset, amount);
     }
@@ -167,6 +175,7 @@ impl PrivateCreditVault {
     /// Sponsor only. Adds, changes or revokes cards in one step: proofs against any earlier root stop working at once.
     pub fn set_active_cards_root(env: Env, new_root: U256) {
         cfg(&env).sponsor.require_auth();
+        renew(&env);
         canonical(&env, &[&new_root]);
         env.storage().instance().set(&DataKey::ActiveRoot, &new_root);
         CardsRootUpdated { new_root }.publish(&env);
@@ -235,6 +244,7 @@ impl PrivateCreditVault {
     pub fn repay(env: Env, payer: Address, amount: i128) {
         payer.require_auth();
         let c = cfg(&env);
+        renew(&env);
         if amount <= 0 { fail(&env, Error::BadAmount); }
         let (tok, me) = (token::Client::new(&env, &c.debt_asset), env.current_contract_address());
         let vault0 = tok.balance(&me);

@@ -72,6 +72,7 @@ pub fn world(oracles: impl Fn(&Env, &Address, &Address, &Address) -> (Address, A
     env.cost_estimate().budget().reset_unlimited();
     env.ledger().set_timestamp(NOW);
     env.ledger().set_sequence_number(100);
+    env.ledger().with_mut(|l| { l.min_persistent_entry_ttl = 120_960; l.max_entry_ttl = 3_110_400; }); // as on Testnet
     let f = fixtures();
     let network = env.crypto().sha256(&Bytes::from_slice(&env, f["networkPassphrase"].as_str().unwrap().as_bytes())).to_array();
     env.ledger().set_network_id(network);

@@ -2,9 +2,9 @@
 mod common;
 use common::*;
 use blend_contract_sdk::pool;
-use private_credit_vault::{Error, PrivateCreditVault, PrivateCreditVaultClient};
+use private_credit_vault::{DataKey, Error, PrivateCreditVault, PrivateCreditVaultClient};
 use soroban_sdk::{
-    testutils::{Address as _, Ledger, MockAuth, MockAuthInvoke},
+    testutils::{storage::{Instance as _, Persistent as _}, Address as _, Ledger, MockAuth, MockAuthInvoke},
     token::{StellarAssetClient, TokenClient},
     Address, BytesN, IntoVal, Map, Val, Vec, U256,
 };
@@ -67,6 +67,24 @@ fn gasless_private_spend_pays_the_merchant_with_no_signature() {
     assert!(vault(&w).is_spent(&s.inputs.nullifier));
     assert_eq!((vault(&w).leaf_count(), vault(&w).get_leaf(&0)), (1, Some(s.inputs.new_state_commit.clone())));
     assert_eq!(vault(&w).get_state_root(), u256(&w.env, &fixtures()["chain"][0]["rootAfter"]));
+    // The leaf, the nullifier and the tree live 500,000 ledgers, not just the network minimum.
+    w.env.as_contract(&w.vault, || {
+        for key in [DataKey::Leaf(0), DataKey::Nullifier(s.inputs.nullifier.clone()), DataKey::Tree] {
+            assert_eq!(w.env.storage().persistent().get_ttl(&key), 500_000);
+        }
+    });
+}
+
+#[test]
+fn a_spend_never_pays_the_code_rent() {
+    let w = setup();
+    let ttl = || w.env.as_contract(&w.vault, || w.env.storage().instance().get_ttl());
+    w.env.ledger().set_sequence_number(100);
+    assert_eq!(ttl(), 500_000, "paid at deploy");
+    let s = chain(&w, 0);
+    w.env.ledger().set_sequence_number(140); // still inside the proof's bound
+    submit(&w, &s).unwrap().unwrap();
+    assert_eq!(ttl(), 500_000 - 40, "zk_spend leaves the instance alone");
 }
 
 #[test]

@@ -3,6 +3,10 @@
 import { Address, hash } from "@stellar/stellar-sdk";
 import * as snarkjs from "snarkjs";
 import { FR, hashNode, hashTagged } from "./poseidon";
+import { read } from "./positions";
+import { u32 } from "./private";
+
+export * from "./zk-errors";
 
 export const ACTIVE_DEPTH = 8;
 export const STATE_DEPTH = 16;
@@ -48,6 +52,14 @@ export class MerkleTree {
   path(index: number): bigint[] {
     return Array.from({ length: this.depth }, (_, level) => this.node(level, Math.floor(index / 2 ** level) ^ 1));
   }
+}
+
+/** Rebuild the spend state tree from the vault's stored commitments, so no event history is needed. */
+export async function loadStateTree(vault: string): Promise<MerkleTree> {
+  const tree = new MerkleTree(STATE_DEPTH);
+  const { value: count } = await read<number>(vault, "leaf_count");
+  for (let i = 0; i < count; i++) tree.set(i, BigInt((await read<bigint>(vault, "get_leaf", u32(i))).value));
+  return tree;
 }
 
 // ---------- call binding ----------
