@@ -9,6 +9,8 @@
     "web:build": "next build apps/web",
     "sdk:build": "esbuild sdk/index.ts --bundle --format=esm --platform=neutral --target=es2022 --external:@stellar/stellar-sdk --outfile=sdk/dist/index.js && tsc -p sdk/tsconfig.build.json",
     "sim:anomaly": "tsx scripts/oracle-anomaly.ts",
+    "zk:setup": "tsx zk/scripts/setup.ts",
+    "test:zk": "node --import tsx --test tests/zk.test.ts",
     "test": "node --import tsx --test tests/sdk.test.ts tests/sponsor.test.ts tests/credit.test.ts tests/delegate.test.ts"
   },
   "dependencies": {
@@ -20,6 +22,7 @@
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "snarkjs": "0.8.1",
     "three": "0.187.0"
   },
   "devDependencies": {
@@ -28,6 +31,7 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@types/three": "0.187.0",
+    "circomlib": "2.0.5",
     "esbuild": "0.28.2",
     "postcss": "8.5.35",
     "tailwindcss": "4.3.5",

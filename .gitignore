@@ -7,3 +7,4 @@ dist/
 test_snapshots/
 next-env.d.ts
 .env*.local
+zk/tmp/
