@@ -168,7 +168,7 @@ export function initMove(host: HTMLElement, canvas: HTMLCanvasElement, fonts: { 
     renderer.setSize(w, h, false);
     camera.aspect = w / h; camera.updateProjectionMatrix();
     narrow = w < 700; width = 10 * camera.aspect;
-    const x = narrow ? width * 0.3 : width * 0.205, s = Math.min(narrow ? 1 : 1.14, width / (narrow ? 17 : 25)), y = narrow ? 1.7 : 0.35;
+    const x = narrow ? width * 0.3 : width * 0.19, s = Math.min(narrow ? 1 : 1.14, width / (narrow ? 17 : 27)), y = narrow ? 1.7 : 0.35;
     A.g.position.set(-x, y, 0); B.g.position.set(x, y, 0); A.g.scale.setScalar(s); B.g.scale.setScalar(s);
     router.position.set(0, y + (FLOOR - 0.3) * s, 0); router.scale.setScalar(narrow ? s * 0.92 : s * 1.22); // the machine is the hero of this stage
     under.position.set(0, y + (FLOOR - 0.34) * s, 0); under.scale.setScalar(s);
