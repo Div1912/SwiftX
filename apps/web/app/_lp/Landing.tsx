@@ -7,6 +7,8 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
 import { ThemeToggle } from "../../lib/ThemeToggle";
 import "./landing.css";
+import { sharedState } from "./shared-state";
+import type { SharedScene } from "./scene-shared";
 
 const sans = Plus_Jakarta_Sans({ subsets: ["latin"], weight: ["300", "400", "500", "600"], variable: "--lp-font", display: "swap" });
 const mono = Geist_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--lp-mono", display: "swap" });
@@ -208,73 +210,33 @@ export default function Landing() {
 
       // ----- shared credit: grant, spend, hit the limit, revoke, driven by scroll -----
       {
-        const lg = q<HTMLElement>(".l-v3 .l-lyr"), card = one<HTMLElement>("#l-vc"), ban = one<HTMLElement>("#l-vban");
-        const flip = one<HTMLElement>("#l-vflip"), shield = one<HTMLElement>("#l-shield"), vlock = one<HTMLElement>("#l-vlock"), coins = q<HTMLElement>(".l-v3 .l-vcoin"), orb1 = one<HTMLElement>("#l-orb1"), orb2 = one<HTMLElement>("#l-orb2");
-        // the revoked card, cut into triangles that can fly apart
-        const box = one<HTMLElement>("#l-shards"), cols = 4, rowsN = 3;
-        const pt = (x: number, y: number) => [x * (100 / cols) + (x % cols ? Math.sin(x * 7 + y * 3) * 7 : 0), y * (100 / rowsN) + (y % rowsN ? Math.cos(x * 5 + y * 11) * 9 : 0)];
-        const shards: { n: HTMLElement; x: number; y: number; seed: number }[] = [];
-        box.textContent = "";
-        for (let y = 0; y < rowsN; y++) for (let x = 0; x < cols; x++) {
-          const a = pt(x, y), b = pt(x + 1, y), c = pt(x + 1, y + 1), d = pt(x, y + 1);
-          for (const tri of (x + y) % 2 ? [[a, b, c], [a, c, d]] : [[a, b, d], [b, c, d]]) {
-            const n = card.cloneNode(true) as HTMLElement;
-            n.removeAttribute("id"); n.classList.add("rev");
-            n.querySelector("#l-vsp")!.textContent = "30.00"; n.querySelector("#l-vused")!.textContent = "20.00 USED"; n.querySelector("#l-vpill")!.textContent = "Revoked";
-            (n.querySelector("#l-vbar") as HTMLElement).style.width = "40%";
-            n.querySelectorAll("[id]").forEach((e) => e.removeAttribute("id"));
-            const cx = (tri[0][0] + tri[1][0] + tri[2][0]) / 3, cy = (tri[0][1] + tri[1][1] + tri[2][1]) / 3;
-            n.style.clipPath = `polygon(${tri.map(([u, v]) => `${u}% ${v}%`).join(",")})`;
-            n.style.transformOrigin = `${cx}% ${cy}%`;
-            box.appendChild(n);
-            shards.push({ n, x: (cx - 50) / 50, y: (cy - 50) / 50, seed: Math.sin(shards.length * 12.9898) });
-          }
-        }
-        const out = (x: number) => 1 - Math.pow(1 - x, 3);
-        const logs = q("#l-vlog .r"), stp = q(".l-v3-steps li");
-        const w2 = (x: number, a: number, b: number) => Math.min(1, Math.max(0, (x - a) / (b - a)));
+        let shared: SharedScene | null = null;
+        const ban = one<HTMLElement>("#l-sxban"), logs = q("#l-sxlog .r"), stp = q(".l-sx-steps li"), box = one<HTMLElement>(".l-sx-card");
+        let gone = false, last = 0;
         const render = (p: number) => {
-          const sg = w2(p, 0.27, 0.44), used = 20 * sg * sg * (3 - 2 * sg);
-          one("#l-vsp").textContent = (50 - used).toFixed(2); one("#l-vused").textContent = used.toFixed(2) + " USED";
-          one<HTMLElement>("#l-vbar").style.width = (used / 50) * 100 + "%"; one("#l-vm").textContent = "+" + used.toFixed(2) + " USDC";
-          const cin = out(w2(p, 0, 0.17)), rej = p > 0.52 && p < 0.7, shake = rej ? Math.sin(p * 260) * 9 * (1 - w2(p, 0.54, 0.68)) : 0, rev = p > 0.8;
-          // 1. grant: the card flies out of the distance, spinning
-          flip.style.opacity = String(Math.min(1, w2(p, 0, 0.04) + (reduced ? 1 : 0.15)));
-          flip.style.transform = `translate3d(${shake}px, ${(1 - cin) * 160}px, ${(1 - cin) * -900}px) rotateY(${(1 - cin) * -540}deg) rotateX(${(1 - cin) * 55}deg) rotateZ(${(1 - cin) * -18}deg)`;
-          const wrap3 = flip.parentElement!; wrap3.style.transform = `rotateY(${-22 + p * 40}deg) rotateX(${12 - Math.sin(p * Math.PI) * 8}deg)`; card.style.setProperty("--sx", String(-60 + p * 220) + "%");
-          // the limit, orbiting the card
-          [orb1, orb2].forEach((o, i) => { o.style.opacity = String(w2(p, 0.1, 0.2) * (1 - w2(p, 0.8, 0.86))); o.style.transform = `rotateX(${i ? 68 : 80}deg) rotateY(${i ? 24 : -14}deg) rotateZ(${p * (i ? -620 : 900)}deg) scale(${0.6 + out(w2(p, 0.1, 0.24)) * 0.4})`; });
-          orb1.style.setProperty("--used", (used / 50) * 360 + "deg"); orb1.classList.toggle("bad", rej);
-          // 2. spend: coins stream to the merchant. 3. over the limit: they hit the shield and bounce back
-          coins.forEach((c, i) => {
-            const spend = w2(p, 0.27 + i * 0.008, 0.37 + i * 0.008), over = w2(p, 0.52 + i * 0.006, 0.64 + i * 0.006), back = over > 0.5;
-            const u = spend > 0 && spend < 1 ? spend : over > 0 && over < 1 ? (back ? 0.5 - (over - 0.5) : over) * 0.9 : -1;
-            if (u < 0) { c.style.opacity = "0"; return; }
-            const s = Math.sin(i * 7.3), arc = Math.sin(u * Math.PI), lift = innerWidth > 900 ? 1 : 0.4; // keep coins off the heading on phones
-            c.style.opacity = String(Math.min(1, u * 8, (1 - u) * 8) || (back ? 0.9 : 0));
-            c.style.left = 45 + u * 55 + s * 7 * arc + "%"; c.style.top = 55 - u * 62 * (0.4 + lift * 0.6) - arc * (18 + s * 14) * lift + (back ? (over - 0.5) * 120 * Math.abs(s) : 0) + "%";
-            c.style.transform = `translateZ(${60 + arc * (170 + s * 90) * lift}px) rotateY(${u * 900 + i * 40}deg) rotateZ(${s * 30}deg) scale(${1 + arc * 0.35})`;
-            c.classList.toggle("bad", back);
-          });
-          const sh = out(w2(p, 0.5, 0.55)) * (1 - w2(p, 0.68, 0.73));
-          shield.style.opacity = String(sh); shield.style.transform = `translate(-50%, -50%) translateZ(${130 + (1 - sh) * 500}px) rotateY(${-14 + shake}deg) scale(${1.6 - sh * 0.6})`;
-          // 4. revoke: the card shatters
-          const br = out(w2(p, 0.8, 0.95)), broken = p > 0.8;
-          card.style.opacity = broken ? "0" : "1"; box.style.visibility = broken ? "visible" : "hidden";
-          flip.querySelectorAll<HTMLElement>(".l-vedge, .l-vback").forEach((e) => (e.style.opacity = broken ? "0" : "1"));
-          shards.forEach((s) => { s.n.style.transform = `translate3d(${s.x * br * 62 + s.seed * br * 18}px, ${s.y * br * 70 + br * br * 34 * Math.abs(s.seed)}px, ${br * (50 + s.seed * 140)}px) rotateX(${br * s.y * -55 + br * s.seed * 30}deg) rotateY(${br * s.x * 60}deg) rotateZ(${br * s.seed * 24}deg)`; });
-          vlock.style.opacity = String(br); vlock.style.transform = `translate(-50%, -50%) translateZ(${240 - br * 40}px) scale(${2.4 - br * 1.4}) rotateY(${(1 - br) * 180}deg)`;
-          card.classList.toggle("rev", rev); card.classList.toggle("bad", rej);
-          one("#l-vpill").textContent = rev ? "Revoked" : rej ? "Rejected" : "Active";
-          ban.className = "l-vban l-mono" + (rej || rev ? " bad on" : p > 0.42 && p < 0.52 ? " ok on" : "");
-          ban.textContent = rev ? "Rejected · LineRevoked (#2)" : rej ? "Rejected · over the limit (#4)" : p > 0.42 && p < 0.52 ? "Paid · 20 USDC" : "";
-          [0.07, 0.45, 0.6, 0.87].forEach((s, i) => logs[i].classList.toggle("on", p > s));
-          const idx = p < 0.25 ? 0 : p < 0.5 ? 1 : p < 0.75 ? 2 : 3; stp.forEach((x, i) => x.classList.toggle("on", i === idx));
-          const a = w2(p, 0.18, 0.3), b = w2(p, 0.43, 0.55), c = w2(p, 0.68, 0.8);
-          lg[0].style.opacity = String(1 - a); lg[1].style.opacity = String(a - b); lg[2].style.opacity = String(b - c); lg[3].style.opacity = String(c);
+          last = p; shared?.set(p);
+          const s = sharedState(p);
+          box.classList.toggle("bad", s.declined || s.revoked);
+          const ok = p > 0.47 && p < 0.53;
+          ban.className = "l-sx-ban" + (s.declined || s.revoked ? " bad on" : ok ? " on" : "");
+          if (s.revoked) ban.textContent = "Revoked. Nothing can be spent.";
+          else if (s.declined) ban.textContent = "Declined. Over the limit.";
+          else if (ok) ban.textContent = "Paid 20 USDC.";
+          [0.14, 0.47, 0.57, 0.86].forEach((v, i) => logs[i].classList.toggle("on", p > v));
+          stp.forEach((x, i) => x.classList.toggle("on", i === s.step));
         };
-        if (reduced) { one<HTMLElement>(".l-v3").style.height = "auto"; one<HTMLElement>(".l-v3-card").style.position = "relative"; render(0.5); }
-        else { render(0); ScrollTrigger.create({ trigger: ".l-v3", start: "top top", end: "bottom bottom", onUpdate: (s) => render(s.progress) }); }
+        import("./scene-shared").then((m) => {
+          if (gone) return;
+          const css = getComputedStyle(el);
+          shared = m.initShared(box, one<HTMLCanvasElement>("#l-sxc"), { sans: css.getPropertyValue("--lp-font").trim() || "sans-serif", mono: css.getPropertyValue("--lp-mono").trim() || "monospace" }, reduced);
+          shared?.set(last);
+        });
+        cleanups.push(() => { gone = true; shared?.dispose(); shared = null; });
+        if (reduced) { one<HTMLElement>(".l-sx").style.height = "auto"; box.style.position = "relative"; render(0.5); }
+        else { render(0); ScrollTrigger.create({ trigger: ".l-sx", start: "top top", end: "bottom bottom", onUpdate: (s) => render(s.progress) }); }
+        // the cat keeps quiet here: the section explains itself, and the bubble would cover the card
+        ScrollTrigger.create({ trigger: ".l-sx", start: "top 60%", end: "bottom 40%", toggleClass: { targets: document.documentElement, className: "l-in-sx" } });
+        cleanups.push(() => document.documentElement.classList.remove("l-in-sx"));
       }
 
       // ----- how it works: one device, three screens, driven by scroll -----
@@ -405,7 +367,7 @@ export default function Landing() {
         [
           [".l-hero", ".l-hero-card"],
           [".l-engrave", ".l-engrave-card"],
-          [".l-v3", ".l-v3-card"],
+          [".l-sx", ".l-sx-card"],
           [".l-mig", ".l-mig-card"],
           [".l-hw", ".l-hw-card"],
           [".l-pre", ".l-pre-card"],
@@ -462,7 +424,7 @@ export default function Landing() {
       <div className="l-nav" id="l-nav"><div className="l-wrap"><div className="l-nav-in">
         <Link className="l-logo" href="/"><Mark />SWITCH</Link>
         <nav className="l-links"><a href="#l-how">How it works</a><a href="#l-migrate">The move</a><a href="#l-checks">On-chain checks</a><a href="#l-savings">Savings</a><Link href="/proof">Proof</Link></nav>
-        <div className="l-actions"><ThemeToggle variant="lp" /><Link className="l-btn l-line" href="/login">Connect wallet</Link><Link className="l-btn l-dark" href="/login">Launch app</Link></div>
+        <div className="l-actions"><ThemeToggle variant="lp" /><Link className="l-btn l-dark" href="/login">Launch app</Link></div>
       </div></div></div>
 
       <section className="l-hero">
@@ -497,46 +459,25 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="l-v3" id="l-shared">
-        <div className="l-v3-card l-grain">
-          <div className="l-lyr e2" /><div className="l-lyr s0" /><div className="l-lyr s1" /><div className="l-lyr s3" />
-          <div className="l-v3-copy">
+      <section className="l-sx" id="l-shared">
+        <div className="l-sx-card">
+          <canvas id="l-sxc" role="img" aria-label="A 50 USDC shared credit card: spent from, stopped at its limit, then revoked" />
+          <div className="l-sx-copy">
             <div className="l-eyebrow l-mono">Shared credit</div>
-            <h2 className="l-h2 l-rv">Share your credit.<br /><span className="l-soft">Keep the limit.</span></h2>
-            <p>A capped, expiring credit line. One signature to spend. Revoke it any time.</p>
-            <ol className="l-v3-steps"><li className="on"><b>1</b>Grant</li><li><b>2</b>Spend</li><li><b>3</b>Limit holds</li><li><b>4</b>Revoke</li></ol>
-          </div>
-          <div className="l-v3-stage">
-            <div className="l-vc3d">
-            <div className="l-orbit o1" id="l-orb1" aria-hidden="true"><i /></div><div className="l-orbit o2" id="l-orb2" aria-hidden="true"><i /></div>
-            <div className="l-vflip" id="l-vflip">
-            {[1, 2, 3, 4, 5].map((n) => <i key={n} className="l-vedge" style={{ transform: `translateZ(${-n * 2}px)` }} aria-hidden="true" />)}
-            <div className="l-vback" aria-hidden="true"><i /><span className="l-mono">SHARED CREDIT · ENFORCED ON CHAIN</span></div>
-            <div className="l-vc" id="l-vc">
-              <div className="sheen" aria-hidden="true" />
-              <div className="holo" aria-hidden="true" />
-              <div className="tp"><span className="brand"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 9h10M12.5 6l3 3-3 3M19 15H9M11.5 12l-3 3 3 3" /></svg>SWITCH</span><span className="l-vpill l-mono" id="l-vpill">Active</span></div>
-              <div className="mid"><svg className="emv" width="58" height="44" viewBox="0 0 58 44" aria-hidden="true"><defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f6e7b4" /><stop offset="0.5" stopColor="#d9b866" /><stop offset="1" stopColor="#a8873a" /></linearGradient></defs><rect x="1" y="1" width="56" height="42" rx="8" fill="url(#gold)" stroke="rgba(0,0,0,.25)" /><path d="M1 15h16M1 29h16M41 15h16M41 29h16M17 1v42M41 1v42M17 15h24M17 29h24" stroke="rgba(0,0,0,.28)" strokeWidth="1" fill="none" /></svg>
-                <svg className="nfc" width="26" height="30" viewBox="0 0 26 30" fill="none" stroke="rgba(255,255,255,.8)" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 8c3 4 3 10 0 14M10 5c5 6 5 14 0 20M16 2c7 8 7 18 0 26" /></svg></div>
-              <div className="sp"><b><i id="l-vsp">50.00</i><small>USDC</small></b></div>
-              <div className="bar"><i id="l-vbar" /></div>
-              <div className="ft l-mono"><span>DELEGATE<br />GD7N…3SYJ</span><span id="l-vused">0.00 USED</span><span>LIMIT 50<br />VALID 24H</span></div>
-              <div className="lock" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="9" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg></div>
-            </div>
-            </div>
-            <div className="l-shards" id="l-shards" aria-hidden="true" />
-            <div className="l-shield" id="l-shield" aria-hidden="true"><b>50</b><span className="l-mono">LIMIT</span></div>
-            <div className="l-vlock" id="l-vlock" aria-hidden="true"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="9" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg></div>
-            {Array.from({ length: 16 }, (_, n) => <i key={n} className="l-vcoin" aria-hidden="true">$</i>)}
-            </div>
-            <div className="l-merch"><span className="l-mono">Merchant</span><b id="l-vm">+0.00 USDC</b></div>
-            <div className="l-vban l-mono" id="l-vban" />
-            <div className="l-vlog" id="l-vlog">
+            <h2 className="l-h2">Share your credit.<br /><em>Keep the limit.</em></h2>
+            <ol className="l-sx-steps">
+              <li className="on"><b>1</b><span>Grant<small>50 USDC, for 24 hours.</small></span></li>
+              <li><b>2</b><span>Spend<small>One signature. No collateral of their own.</small></span></li>
+              <li><b>3</b><span>Limit holds<small>The contract refuses anything over 50.</small></span></li>
+              <li><b>4</b><span>Revoke<small>One tap and the line is gone.</small></span></li>
+            </ol>
+            <div className="l-sx-log" id="l-sxlog">
               {V3.map(([what, hash, , bad]) => (
                 <a className={bad ? "r bad" : "r"} key={hash} href={EXPLORER + hash} target="_blank" rel="noreferrer"><i />{what}<span>{hash.slice(0, 8)}… ↗</span></a>
               ))}
             </div>
           </div>
+          <div className="l-sx-ban" id="l-sxban" aria-live="polite" />
         </div>
       </section>
 

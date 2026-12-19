@@ -1,4 +1,4 @@
-// The hero object: a lavender-metal SWITCH card, rendered with three.js. One coin travels from the hero to the pinned "engrave" section,
+// The hero object: a dark green metal SWITCH card, rendered with three.js. One coin travels from the hero to the pinned "engrave" section,
 // the brief types itself onto its face as you scroll, it flips to show the terms engraved on the back, then it leaves.
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -19,7 +19,7 @@ function guilloche(g: CanvasRenderingContext2D, cx: number, cy: number, rx: numb
   for (let k = 0; k < n; k++) {
     g.save(); g.translate(cx, cy); g.rotate((k * Math.PI) / n);
     g.beginPath(); g.ellipse(0, 0, rx, ry + (k % 3) * 6, 0, 0, Math.PI * 2);
-    g.strokeStyle = `rgba(88, 84, 112, ${a + 0.12 * (k % 2)})`; g.stroke(); g.restore();
+    g.strokeStyle = `rgba(150, 232, 188, ${a * 0.6 + 0.05 * (k % 2)})`; g.stroke(); g.restore();
   }
 }
 
@@ -57,54 +57,56 @@ export function initScene(root: HTMLElement, canvas: HTMLCanvasElement): Scene |
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95; renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.03).texture; scene.environmentIntensity = 0.22;
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100); camera.position.set(0, 0, 16);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xb9aef0, 0.55));
-  const key = new THREE.DirectionalLight(0xffffff, 2.3); key.position.set(-9, 7, 3.5); scene.add(key);
-  const rim = new THREE.DirectionalLight(0xd2c8ff, 1.4); rim.position.set(6, -2, -4); scene.add(rim);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x86d9b2, 0.55));
+  const key = new THREE.DirectionalLight(0xffffff, 1.05); key.position.set(-9, 7, 3.5); scene.add(key);
+  const rim = new THREE.DirectionalLight(0xbdffdb, 0.7); rim.position.set(6, -2, -4); scene.add(rim);
 
   const face = (paint: (g: CanvasRenderingContext2D, arg: never) => void) => {
     const c = document.createElement("canvas"); c.width = W; c.height = H;
     const g = c.getContext("2d")!;
     const tex = new THREE.CanvasTexture(c); tex.anisotropy = 8; tex.colorSpace = THREE.SRGBColorSpace;
     const draw = (arg?: unknown) => {
-      g.save(); g.fillStyle = "#d9d6e6"; g.fillRect(0, 0, W, H);
+      g.save();
+      const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, "#031710"); bg.addColorStop(0.5, "#0a3a29"); bg.addColorStop(1, "#02100a");
+      g.fillStyle = bg; g.fillRect(0, 0, W, H);
       guilloche(g, W * 0.72, H * 0.5, 520, 150, 56, 0.16); guilloche(g, W * 0.3, H * 0.62, 300, 90, 28, 0.12);
       g.restore();
-      g.lineWidth = 6; g.strokeStyle = "#f6f6f8"; rr(g, 14, 14, W - 28, H - 28, 44); g.stroke();
-      g.lineWidth = 2; g.strokeStyle = "#8a8a92"; rr(g, 30, 30, W - 60, H - 60, 32); g.stroke();
+      g.lineWidth = 6; g.strokeStyle = "#d8bd74"; rr(g, 14, 14, W - 28, H - 28, 44); g.stroke();
+      g.lineWidth = 2; g.strokeStyle = "rgba(216, 189, 116, 0.45)"; rr(g, 30, 30, W - 60, H - 60, 32); g.stroke();
       (paint as (g: CanvasRenderingContext2D, a: unknown) => void)(g, arg);
       tex.needsUpdate = true;
     };
     return { tex, draw };
   };
   const front = face((g, txt: string) => {
-    mark(g, 118, 120, 0.62, "#4e4968");
-    g.fillStyle = "#4e4968"; g.textAlign = "left"; g.textBaseline = "middle"; g.font = `600 44px ${fam}`; g.fillText("SWITCH", 176, 120);
+    mark(g, 118, 120, 0.62, "#e6c878");
+    g.fillStyle = "#f1fff7"; g.textAlign = "left"; g.textBaseline = "middle"; g.font = `600 44px ${fam}`; g.fillText("SWITCH", 176, 120);
     g.font = `500 24px ${monoFam}`; g.textAlign = "right"; g.fillText("BLEND V2 · TESTNET", W - 72, 120);
     // chip
-    g.fillStyle = "#c9c2e8"; rr(g, 72, 228, 120, 92, 16); g.fill(); g.lineWidth = 2.5; g.strokeStyle = "#8a85a8"; g.stroke();
+    g.fillStyle = "#e0c272"; rr(g, 72, 228, 120, 92, 16); g.fill(); g.lineWidth = 2.5; g.strokeStyle = "#7d6228"; g.stroke();
     g.beginPath(); g.moveTo(72, 274); g.lineTo(192, 274); g.moveTo(112, 228); g.lineTo(112, 320); g.moveTo(152, 228); g.lineTo(152, 320); g.stroke();
-    g.fillStyle = "#3a3650"; g.textAlign = "left"; g.textBaseline = "alphabetic";
+    g.fillStyle = "#f1fff7"; g.textAlign = "left"; g.textBaseline = "alphabetic";
     if (txt) { g.font = `600 46px ${fam}`; wrap(g, txt, 236, 262, W - 236 - 72, 58); }
     else { g.font = `600 78px ${fam}`; g.fillText("Pool A → Pool B", 236, 292); }
-    g.font = `500 24px ${monoFam}`; g.fillStyle = "#5a5676"; g.fillText("ONE TRANSACTION · ATOMIC MIGRATION", 72, H - 92);
+    g.font = `500 24px ${monoFam}`; g.fillStyle = "#a9ddc3"; g.fillText("ONE TRANSACTION · ATOMIC MIGRATION", 72, H - 92);
     g.textAlign = "right"; g.fillText("UNAUDITED", W - 72, H - 92);
   });
   const back = face((g, lines: string[]) => {
-    g.fillStyle = "#2c2842"; g.fillRect(0, 86, W, 120);
-    g.fillStyle = "#3a3650"; g.textAlign = "left"; g.textBaseline = "middle"; g.font = `500 26px ${monoFam}`; g.fillText("YOUR MOVE", 72, 262);
-    g.font = `600 58px ${fam}`; lines.forEach((l, i) => g.fillText(l, 72, 330 + i * 70));
-    g.fillStyle = "#f4f2fb"; rr(g, 72, H - 130, W - 144, 56, 12); g.fill();
-    g.fillStyle = "#55555e"; g.font = `600 22px ${monoFam}`; g.textAlign = "center"; g.fillText("SIGNED ONCE · CHECKED ON CHAIN · ALL OR NOTHING", W / 2, H - 102);
+    g.fillStyle = "#020b07"; g.fillRect(0, 86, W, 120);
+    g.fillStyle = "#e6c878"; g.textAlign = "left"; g.textBaseline = "middle"; g.font = `500 26px ${monoFam}`; g.fillText("YOUR MOVE", 72, 262);
+    g.fillStyle = "#f1fff7"; g.font = `600 58px ${fam}`; lines.forEach((l, i) => g.fillText(l, 72, 330 + i * 70));
+    g.fillStyle = "#e8f6ee"; rr(g, 72, H - 130, W - 144, 56, 12); g.fill();
+    g.fillStyle = "#10372a"; g.font = `600 22px ${monoFam}`; g.textAlign = "center"; g.fillText("SIGNED ONCE · CHECKED ON CHAIN · ALL OR NOTHING", W / 2, H - 102);
   });
   const idleText = () => front.draw("");
   idleText(); back.draw(TERMS);
   document.fonts?.ready.then(() => { idleText(); back.draw(TERMS); shown = -1; });
 
-  const TINT = new THREE.Color("#BBB0EF");
-  const faceMat = (map: THREE.Texture) => new THREE.MeshPhysicalMaterial({ color: TINT, map, bumpMap: map, bumpScale: 2.2, metalness: 1, roughness: 0.3, envMapIntensity: 0.5, clearcoat: 0.6, clearcoatRoughness: 0.2, iridescence: 0.3, iridescenceIOR: 1.4 });
-  const edgeMat = new THREE.MeshPhysicalMaterial({ color: TINT, metalness: 1, roughness: 0.28 });
+  const TINT = new THREE.Color("#ffffff");
+  const faceMat = (map: THREE.Texture) => new THREE.MeshPhysicalMaterial({ color: TINT, map, bumpMap: map, bumpScale: 2.2, metalness: 0.3, roughness: 0.42, clearcoat: 0.45, clearcoatRoughness: 0.2, specularIntensity: 0.5, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.22 });
+  const edgeMat = new THREE.MeshPhysicalMaterial({ color: "#c9a95a", metalness: 1, roughness: 0.28 });
   const CW = 1.6, CH = CW * H / W, D = 0.045, R = 0.09;
   const shape = new THREE.Shape();
   shape.moveTo(-CW / 2 + R, -CH / 2); shape.lineTo(CW / 2 - R, -CH / 2); shape.quadraticCurveTo(CW / 2, -CH / 2, CW / 2, -CH / 2 + R);
@@ -121,7 +123,7 @@ export function initScene(root: HTMLElement, canvas: HTMLCanvasElement): Scene |
   const bMesh = new THREE.Mesh(faceGeo, faceMat(back.tex)); bMesh.position.z = -fz; bMesh.rotation.y = Math.PI; coin.add(bMesh);
   scene.add(coin);
   const sc = document.createElement("canvas"); sc.width = sc.height = 256;
-  { const g = sc.getContext("2d")!; const gr = g.createRadialGradient(128, 128, 8, 128, 128, 128); gr.addColorStop(0, "rgba(50,38,120,.42)"); gr.addColorStop(1, "rgba(50,38,120,0)"); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); }
+  { const g = sc.getContext("2d")!; const gr = g.createRadialGradient(128, 128, 8, 128, 128, 128); gr.addColorStop(0, "rgba(8,62,42,.42)"); gr.addColorStop(1, "rgba(8,62,42,0)"); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); }
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false }));
   scene.add(shadow);
 
