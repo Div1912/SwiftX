@@ -2,13 +2,14 @@
 // Onboarding: 1. choose how to sign in (passkey smart wallet or Varial), 2. claim a universal ID, 3. done.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type PointerEvent } from "react";
 import { setContractWallet, executeCall } from "../../../../sdk/tx";
 import { ID_SUFFIX, NAME_ERRORS, claimArgs, nameOf, type Named } from "../../../../sdk/names";
 import { ThemeToggle } from "../../lib/ThemeToggle";
 import { ClaimId, NAMES } from "../../lib/ids";
 import { clearSession, createPasskeyWallet, friendly, loadSession, passkeyWallet, signInPasskey, type PasskeySession } from "../../lib/passkey";
 import { connect, currentAddress, short, varialInstallUrl, varialSigner } from "../../lib/wallet";
+import { NameStage } from "./NameStage";
 import "./onboarding.css";
 
 type Account = { kind: "varial"; address: string } | { kind: "passkey"; address: string; session: PasskeySession };
@@ -20,10 +21,18 @@ const ICONS = {
   phone: "M8 3h8a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 8 3zM11 18h2",
   wallet: "M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3M4 7.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H6.5A2.5 2.5 0 0 1 4 7.5zM16 13.5h.01",
 };
+/** The button leans towards the mouse and a soft light follows it. */
+function tilt(e: PointerEvent<HTMLButtonElement>) {
+  if (e.pointerType !== "mouse") return;
+  const r = e.currentTarget.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height, s = e.currentTarget.style;
+  s.setProperty("--rx", `${(0.5 - y) * 10}deg`); s.setProperty("--ry", `${(x - 0.5) * 7}deg`);
+  s.setProperty("--mx", `${x * 100}%`); s.setProperty("--my", `${y * 100}%`);
+}
+function rest(e: PointerEvent<HTMLButtonElement>) { e.currentTarget.style.removeProperty("--rx"); e.currentTarget.style.removeProperty("--ry"); }
 function Choice({ icon, title, sub, onClick, disabled }: { icon: keyof typeof ICONS; title: string; sub: string; onClick: () => void; disabled: boolean }) {
   return (
-    <button type="button" className="ob-choice" onClick={onClick} disabled={disabled}>
-      <span className="ob-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[icon]} /></svg></span>
+    <button type="button" className="ob-choice" onClick={onClick} disabled={disabled} onPointerMove={tilt} onPointerLeave={rest}>
+      <span className={`ob-ico ob-ico-${icon}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[icon]} pathLength={1} /></svg></span>
       <span className="ob-choice-t"><b>{title}</b><span>{sub}</span></span>
       <span className="ob-arrow" aria-hidden="true">→</span>
     </button>
@@ -99,11 +108,7 @@ export default function Onboarding() {
         <div>
           <h2>Send money to a name,<br /><em>not a 56-letter address.</em></h2>
           <p>One ID for your wallet. Friends type it, search it or scan it, and the money reaches you.</p>
-          <div className="ob-demo" aria-hidden="true">
-            <span className="ob-addr">GDMEEQ45D5CDC3YRJNGDBKATTSPW2O54HDOZF6YVV44…</span>
-            <span className="ob-down">↓</span>
-            <span className="ob-id">{mine?.name ?? "rahul"}<i>{ID_SUFFIX}</i></span>
-          </div>
+          <NameStage name={mine?.name} />
         </div>
         <span className="ob-foot">Testnet · unaudited test software</span>
       </aside>
@@ -122,6 +127,7 @@ export default function Onboarding() {
 
           {stage === "start" && (
             <>
+              <NameStage className="ns-sm" />
               <h1>Get started</h1>
               <p className="muted">Been here before? Sign in the same way as last time and your ID comes back with it.</p>
               <Choice icon="device" title="Sign in with passkey" sub="Opens the passkey wallet you already made." onClick={existingPasskey} disabled={!!busy} />
