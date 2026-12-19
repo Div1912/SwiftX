@@ -1,0 +1,97 @@
+/* Movement for the signed-in app (see Motion.tsx). Unlayered on purpose, so it wins over the plain component styles. */
+.shell { isolation: isolate; }
+
+/* ----- background: slow colour clouds and turning coins behind the glass ----- */
+.mo-sky { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; perspective: 800px; }
+.mo-aurora { position: absolute; width: 46vmax; height: 46vmax; border-radius: 50%; background: radial-gradient(closest-side, var(--c), transparent); animation: mo-drift 19s ease-in-out infinite alternate; }
+.mo-aurora.a1 { --c: rgb(124 108 240 / 0.28); left: -10vmax; top: -12vmax; }
+.mo-aurora.a2 { --c: rgb(232 120 200 / 0.22); right: -14vmax; top: 18%; animation-duration: 25s; animation-direction: alternate-reverse; }
+.mo-aurora.a3 { --c: rgb(70 176 232 / 0.24); left: 30%; bottom: -24vmax; animation-duration: 31s; }
+@keyframes mo-drift { to { transform: translate(14vmax, 8vmax) scale(1.25); } }
+.mo-sky span { position: absolute; transition: translate 0.6s ease-out; }
+.mo-sky span i { display: block; border-radius: 50%; background: center / cover; opacity: 0.6; box-shadow: 0 16px 30px -14px rgb(40 30 100 / 0.55); animation: mo-float 9s linear infinite; }
+@keyframes mo-float { 0% { transform: translateY(0) rotateY(0) rotateZ(-10deg); } 50% { transform: translateY(-34px) rotateY(180deg) rotateZ(12deg); } 100% { transform: translateY(0) rotateY(360deg) rotateZ(-10deg); } }
+html.dark .mo-aurora { opacity: 0.45; }
+html.dark .mo-sky span i { opacity: 0.35; }
+
+/* ----- a screen arrives: each panel swings up in turn ----- */
+.shell .content.page { animation: none; }
+.shell .content > *, .shell .content .grid2 > *, .shell .content .app-grid > *, .shell .content .stack > * { animation: mo-in 0.85s cubic-bezier(0.2, 0.85, 0.25, 1.12) backwards; }
+.shell .content > :nth-child(2) { animation-delay: 0.09s; }
+.shell .content > :nth-child(3) { animation-delay: 0.18s; }
+.shell .content > :nth-child(4) { animation-delay: 0.27s; }
+.shell .content > :nth-child(n + 5) { animation-delay: 0.36s; }
+.shell .content .grid2 > :nth-child(2), .shell .content .app-grid > :nth-child(2), .shell .content .stack > :nth-child(2) { animation-delay: 0.22s; }
+@keyframes mo-in { from { opacity: 0; transform: perspective(900px) translateY(54px) rotateX(-28deg) scale(0.94); } }
+/* further down the page they rise into place as you scroll to them */
+@supports (animation-timeline: view()) {
+  .shell .content .card, .shell .content .banner, .shell .content .line-item, .shell .content .section-row {
+    animation: mo-in 0.85s cubic-bezier(0.2, 0.85, 0.25, 1.12) backwards, mo-reveal linear both;
+    animation-timeline: auto, view();
+    animation-range: normal, entry 0% entry 70%;
+  }
+}
+@keyframes mo-reveal { from { translate: 0 80px; scale: 0.88; } to { translate: none; scale: none; } }
+
+/* ----- headings catch the light ----- */
+.shell .hello h1, .shell .page-head h1 { padding-bottom: 0.16em; margin-bottom: -0.16em; background: linear-gradient(100deg, var(--color-ink) 42%, #8b7ff5 50%, var(--color-ink) 58%) 100% 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: mo-shine 5.5s ease-in-out infinite; }
+@keyframes mo-shine { 0% { background-position: 100% 0; } 45%, 100% { background-position: 0% 0; } }
+
+/* ----- numbers roll in like a counter ----- */
+.shell .odo { perspective: 600px; }
+.shell .odo > span { animation: mo-roll 0.9s cubic-bezier(0.2, 0.9, 0.25, 1.35) backwards; transform-origin: 50% 70%; }
+@keyframes mo-roll { from { opacity: 0; transform: translateY(0.6em) rotateX(-95deg); } }
+
+/* ----- navigation ----- */
+.shell .rail a.ri .ic, .shell .tabbar a svg, .shell .qrow a .ic { transition: transform 0.25s cubic-bezier(0.3, 1.7, 0.5, 1); }
+.shell .rail a.ri:hover .ic { animation: mo-wiggle 0.7s ease; }
+.shell .rail a.ri[aria-current="page"] .ic, .shell .tabbar a[aria-current="page"] svg { animation: mo-jump 0.7s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.shell .rail a.ri[aria-current="page"] .ri-ic::after { content: ""; position: absolute; inset: 7px; border-radius: 12px; border: 2px solid #6a5ce0; opacity: 0; animation: mo-ping 2.4s ease-out infinite; pointer-events: none; }
+.shell .qrow a:hover .ic { animation: mo-jump 0.6s cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes mo-wiggle { 25% { transform: rotate(-16deg) scale(1.18); } 55% { transform: rotate(12deg) scale(1.18); } 80% { transform: rotate(-5deg); } }
+@keyframes mo-jump { 35% { transform: translateY(-9px) scale(1.22); } 65% { transform: translateY(2px) scale(0.94); } }
+@keyframes mo-ping { 0% { transform: scale(0.8); opacity: 0.7; } 70%, 100% { transform: scale(1.35); opacity: 0; } }
+
+/* ----- buttons, icons and small marks ----- */
+.shell .btn-primary::after, .shell .btn-accent::after { content: ""; position: absolute; top: 0; bottom: 0; left: -60%; width: 40%; transform: skewX(-20deg); background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.35), transparent); pointer-events: none; }
+.shell .btn-primary:hover:not(:disabled)::after, .shell .btn-accent:hover:not(:disabled)::after { animation: mo-swipe 0.8s ease; }
+@keyframes mo-swipe { to { left: 130%; } }
+.shell .banner-ico { animation: mo-ring 2.2s ease-out infinite; }
+@keyframes mo-ring { 0% { box-shadow: 0 0 0 0 rgb(106 92 224 / 0.55); } 80%, 100% { box-shadow: 0 0 0 14px rgb(106 92 224 / 0); } }
+.shell .empty-ico, .shell .start li > b { animation: mo-bob 2.8s ease-in-out infinite; }
+.shell .start li:nth-child(2) > b { animation-delay: 0.3s; }
+.shell .start li:nth-child(3) > b { animation-delay: 0.6s; }
+@keyframes mo-bob { 50% { translate: 0 -7px; rotate: -5deg; } }
+.shell .tok-logo { animation: mo-flip 4.5s ease-in-out infinite; }
+@keyframes mo-flip { 0%, 72% { transform: rotateY(0); } 90%, 100% { transform: rotateY(360deg); } }
+.shell .net i { animation: mo-blink 1.8s ease-out infinite; }
+@keyframes mo-blink { 0% { box-shadow: 0 0 0 0 rgb(47 158 110 / 0.7); } 100% { box-shadow: 0 0 0 9px rgb(47 158 110 / 0); } }
+.shell .status li.done .s { animation: mo-pop 0.5s cubic-bezier(0.3, 1.9, 0.5, 1); }
+.shell .stepper li.on button { animation: mo-pop 0.45s cubic-bezier(0.3, 1.7, 0.5, 1); }
+@keyframes mo-pop { from { scale: 0.7; } }
+
+/* ----- layers drawn by Motion.tsx ----- */
+.mo-glow { position: fixed; z-index: 25; pointer-events: none; opacity: 0; transition: opacity 0.25s; background: radial-gradient(300px circle at var(--mx) var(--my), rgb(124 108 240 / 0.17), transparent 65%); }
+.mo-rip { position: fixed; z-index: 1000; overflow: hidden; pointer-events: none; }
+.mo-rip i { position: absolute; border-radius: 50%; background: radial-gradient(closest-side, rgb(139 127 245 / 0.15) 55%, rgb(139 127 245 / 0.9) 88%, transparent); }
+.mo-burst { position: fixed; inset: 0; z-index: 1001; overflow: hidden; pointer-events: none; perspective: 900px; }
+.mo-burst i { position: absolute; opacity: 0; }
+.mo-burst .mo-coin { width: 38px; height: 38px; border-radius: 50%; background: #2775ca center / cover; box-shadow: 2px 2px 0 rgb(20 40 90 / 0.35), 0 10px 18px -8px rgb(20 20 60 / 0.5); }
+.mo-burst .mo-bit { width: 10px; height: 16px; border-radius: 3px; }
+.mo-burst b { position: absolute; left: 50%; top: 42%; width: 132px; height: 132px; border-radius: 50%; display: grid; place-items: center; background: #2fae74; box-shadow: 0 0 0 12px rgb(47 174 116 / 0.22), 0 30px 60px -20px rgb(12 80 50 / 0.6); opacity: 0; }
+.mo-burst b svg { width: 78px; height: 78px; fill: none; stroke: #fff; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+
+@media (max-width: 860px) { .mo-sky span i { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .mo-aurora, .mo-sky span i { animation: none; }
+  .shell *, .shell *::before, .shell *::after { animation: none !important; }
+}
+@media print {
+  .mo-sky, .mo-glow { display: none; }
+  .shell *, .shell *::before, .shell *::after { animation: none !important; }
+}
+
+/* popups fade their backdrop and swing only the sheet */
+.shell .content .qr-modal-backdrop { animation: mo-fade 0.25s ease backwards; }
+.shell .content .qr-modal-card { animation: mo-in 0.6s cubic-bezier(0.2, 0.85, 0.25, 1.12) backwards; }
+@keyframes mo-fade { from { opacity: 0; } }

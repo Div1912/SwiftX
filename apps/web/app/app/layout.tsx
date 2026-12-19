@@ -8,6 +8,7 @@ import { executeClassic, trustlineOp } from "../../../../sdk/tx";
 import { varialSigner } from "../../lib/wallet";
 import { AppProvider, useApp } from "../../lib/app-context";
 import { Icon } from "../../lib/icons";
+import { Motion } from "../../lib/Motion";
 import { ThemeToggle } from "../../lib/ThemeToggle";
 import { short } from "../../lib/wallet";
 import { clearSession } from "../../lib/passkey";
@@ -188,6 +189,7 @@ function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className="shell">
+      <Motion />
       <div className="route-bar" key={path} aria-hidden="true"><i /></div>
       <aside
         ref={railRef}
