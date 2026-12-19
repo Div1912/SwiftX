@@ -82,7 +82,7 @@ export class CatPositionController {
       this.headingRadY = -0.12;
       return;
     }
-    // Turn 3/4 toward the content while still showing Mochi's adorable face to the visitor!
+    // Turn 3/4 toward the content while still showing Keto's adorable face to the visitor!
     this.headingRadY = dx > 0 ? 0.52 : -0.52;
   }
 

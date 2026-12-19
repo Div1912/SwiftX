@@ -3,7 +3,7 @@ import type { ResolvedTarget, SectionStop } from "./types";
 
 /**
  * Resolves a real DOM section/element into a safe adjacent stand/sit coordinate
- * where Mochi sits right beside the content without covering text, buttons, or images.
+ * where Keto sits right beside the content without covering text, buttons, or images.
  */
 export function resolveTargetStop(
   stop: SectionStop,
@@ -17,7 +17,7 @@ export function resolveTargetStop(
   const rect = el.getBoundingClientRect();
   if (rect.width < 12 || rect.height < 12) return null;
 
-  // Focus element inside the section (e.g., primary button Mochi points toward)
+  // Focus element inside the section (e.g., primary button Keto points toward)
   const focusEl = stop.focusSelector
     ? ((document.querySelector(stop.focusSelector) as HTMLElement | null) ?? el)
     : el;

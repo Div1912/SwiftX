@@ -13,7 +13,7 @@ export function clampToViewport(pos: Point2D, vw: number, vh: number, isMobile: 
 
 /**
  * Generates smooth curved waypoints from start -> goal while gently arcing away from
- * the center of content so Mochi strolls around cards/text rather than bulldozing across them.
+ * the center of content so Keto strolls around cards/text rather than bulldozing across them.
  */
 export function planCatPath(
   start: Point2D,

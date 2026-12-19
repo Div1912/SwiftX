@@ -1,6 +1,6 @@
 import type { MascotAppSnapshot, MascotMood, SectionStop } from "./types";
 
-export const MASCOT_NAME = "Mochi";
+export const MASCOT_NAME = "Keto";
 
 export interface GuideReply {
   text: string;
@@ -25,7 +25,7 @@ export function routeLabel(path: string): string {
   return "SWITCH";
 }
 
-/** Real section stops Mochi walks beside as visitors enter or scroll each route. */
+/** Real section stops Keto walks beside as visitors enter or scroll each route. */
 export function getRouteStops(path: string, snap: MascotAppSnapshot): SectionStop[] {
   if (path === "/") {
     return [
@@ -33,7 +33,7 @@ export function getRouteStops(path: string, snap: MascotAppSnapshot): SectionSto
         id: "hero",
         selector: "#l-hero",
         focusSelector: ".l-hero-copy .l-btn.l-dark",
-        message: "Meow! Welcome to SWITCH! I'm Mochi — I'll walk around and show you how pool switching works in one transaction.",
+        message: "Meow! Welcome to SWITCH! I'm Keto — I'll walk around and show you how pool switching works in one transaction.",
         mood: "happy",
         preferSide: "right",
         pointAt: true,
@@ -384,9 +384,9 @@ export function answerQuestion(
     };
   }
 
-  if (/hi|hello|hey|meow|who are you|name|mochi/.test(q)) {
+  if (/hi|hello|hey|meow|who are you|name|keto/.test(q)) {
     return {
-      text: "Meow! I'm Mochi — your little SWITCH companion. I'll stroll around the page with you and show you where everything lives!",
+      text: "Meow! I'm Keto — your little SWITCH companion. I'll stroll around the page with you and show you where everything lives!",
       mood: "playful",
     };
   }

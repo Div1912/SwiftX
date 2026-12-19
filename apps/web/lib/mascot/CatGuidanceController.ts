@@ -47,7 +47,7 @@ function moodToExpression(mood: MascotMood): CatExpression {
 }
 
 /**
- * Orchestrates Mochi's living story:
+ * Orchestrates Keto's living story:
  * Home sit -> Wake up -> Play-bow stretch -> Stand on all 4 legs -> Walk smoothly to target ->
  * Turn toward content -> Sit down -> Look / paw-gesture -> Show compact attached speech bubble!
  */
@@ -90,7 +90,7 @@ export class CatGuidanceController {
     this.bubbleText = null;
   }
 
-  /** Direct Mochi to physically wake up, stretch (first time), stand, walk to a section, sit & explain! */
+  /** Direct Keto to physically wake up, stretch (first time), stand, walk to a section, sit & explain! */
   public commandGoToStop(stop: SectionStop, force = false) {
     if (this.paused && !force) return;
     if (!force && this.activeStop?.id === stop.id && this.phase === "ARRIVED_EXPLAINING") return;
@@ -266,7 +266,7 @@ export class CatGuidanceController {
       bubbleText: this.bubbleText,
       mood: this.mood,
       focusPos: this.activeFocus,
-      // Point toward the element side (opposite side of where Mochi sits!)
+      // Point toward the element side (opposite side of where Keto sits!)
       pointSide: (this.activeSide * -1) as -1 | 1,
       activeStopId: this.activeStop?.id ?? null,
     };

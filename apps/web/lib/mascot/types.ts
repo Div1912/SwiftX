@@ -69,11 +69,11 @@ export interface SectionStop {
 
 export interface ResolvedTarget {
   id: string;
-  /** Safe screen-space coordinate where Mochi's paws will stop & sit. */
+  /** Safe screen-space coordinate where Keto's paws will stop & sit. */
   standPos: Point2D;
-  /** Center of the DOM element Mochi looks/points at. */
+  /** Center of the DOM element Keto looks/points at. */
   focusPos: Point2D;
-  /** Side relative to focusPos (-1 = Mochi sits on left looking right; +1 = right looking left). */
+  /** Side relative to focusPos (-1 = Keto sits on left looking right; +1 = right looking left). */
   side: -1 | 1;
   element: HTMLElement;
 }

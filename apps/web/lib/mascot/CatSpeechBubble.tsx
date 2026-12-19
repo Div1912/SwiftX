@@ -26,7 +26,7 @@ const QUICK_PROMPTS = [
 
 /**
  * Compact attached speech bubble + optional on-demand question popover.
- * Tracks Mochi's live screen coordinates and auto-flips left/right/above to prevent clipping.
+ * Tracks Keto's live screen coordinates and auto-flips left/right/above to prevent clipping.
  */
 export function CatSpeechBubble({
   catPos,
@@ -77,7 +77,7 @@ export function CatSpeechBubble({
   const isMobile = vw < 640;
   const bubbleW = isMobile ? Math.min(244, vw - 32) : 264;
 
-  // Place bubble cleanly on the side with more space relative to Mochi
+  // Place bubble cleanly on the side with more space relative to Keto
   const placeLeft = catPos.x > vw * 0.56 || catPos.x + catSize * 0.5 + bubbleW + 18 > vw;
   let left = placeLeft ? catPos.x - bubbleW - catSize * 0.36 : catPos.x + catSize * 0.36;
   left = Math.max(12, Math.min(vw - bubbleW - 12, left));

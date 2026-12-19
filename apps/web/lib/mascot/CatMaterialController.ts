@@ -19,7 +19,7 @@ export function attachDualCoatShader(
     uTuxedoMix: { value: 1.0 },
     uDarkFur: { value: new THREE.Color(darkHex) },
   };
-  material.customProgramCacheKey = () => `mochi-coat-${cacheKey}`;
+  material.customProgramCacheKey = () => `keto-coat-${cacheKey}`;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTuxedoMix = handle.uTuxedoMix;
     shader.uniforms.uDarkFur = handle.uDarkFur;

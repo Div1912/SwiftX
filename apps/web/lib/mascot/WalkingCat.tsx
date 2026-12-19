@@ -275,7 +275,7 @@ export function WalkingCat() {
 
     let startTimer: number | null = null;
     if (stops.length > 0 && !paused) {
-      // Let visitor see Mochi sitting calmly in her corner for ~900ms, THEN wake up, stretch & walk over!
+      // Let visitor see Keto sitting calmly in her corner for ~900ms, THEN wake up, stretch & walk over!
       startTimer = window.setTimeout(() => {
         if (!mountedRef.current) return;
         guidanceRef.current?.commandGoToStop(stops[0]);
@@ -322,7 +322,7 @@ export function WalkingCat() {
     const currentId = guidanceRef.current.update(0, window.innerWidth, window.innerHeight, window.innerWidth < 640, true).activeStopId;
     const idx = stops.findIndex((s) => s.id === currentId);
     const nextStop = stops[(idx + 1) % stops.length];
-    // Smoothly scroll the next section into view so Mochi visibly walks right beside it!
+    // Smoothly scroll the next section into view so Keto visibly walks right beside it!
     const el = document.querySelector(nextStop.selector) as HTMLElement | null;
     if (el) {
       el.scrollIntoView({ behavior: "smooth", block: "center" });

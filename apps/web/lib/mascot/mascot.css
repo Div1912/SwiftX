@@ -22,7 +22,7 @@
   pointer-events: none;
 }
 
-/* Invisible touch/click hitbox covering Mochi's actual body without blocking surrounding page UI */
+/* Invisible touch/click hitbox covering Keto's actual body without blocking surrounding page UI */
 .cm-hit {
   position: absolute;
   left: 20%;
@@ -133,7 +133,7 @@ html.dark .cm-mini-btn:hover {
   opacity: 1;
 }
 
-/* Compact on-demand ask popover (appears only when user clicks Mochi) */
+/* Compact on-demand ask popover (appears only when user clicks Keto) */
 .cm-ask-box {
   pointer-events: auto;
   padding: 10px 11px;

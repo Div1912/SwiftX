@@ -2,7 +2,7 @@ import type { SectionStop } from "./types";
 
 /**
  * Observes real major page sections with IntersectionObserver + scroll-settle debounce.
- * Ignores tiny pixel nudges and avoids making Mochi frantically chase fast scrolling.
+ * Ignores tiny pixel nudges and avoids making Keto frantically chase fast scrolling.
  */
 export class CatScrollObserver {
   private io: IntersectionObserver | null = null;
@@ -22,7 +22,7 @@ export class CatScrollObserver {
     if (dy < 6) return;
 
     if (this.settleTimer) window.clearTimeout(this.settleTimer);
-    // Wait until scrolling calmly settles before instructing Mochi to walk!
+    // Wait until scrolling calmly settles before instructing Keto to walk!
     this.settleTimer = window.setTimeout(() => {
       if (performance.now() - this.lastScrollAt < 260) return;
       this.pickBestSection();
@@ -41,7 +41,7 @@ export class CatScrollObserver {
     this.io = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {
-          const id = (e.target as HTMLElement).dataset.mochiStopId;
+          const id = (e.target as HTMLElement).dataset.ketoStopId;
           if (!id) continue;
           this.ratios.set(id, e.isIntersecting ? e.intersectionRatio : 0);
         }
@@ -57,7 +57,7 @@ export class CatScrollObserver {
     for (const stop of this.stops) {
       const el = document.querySelector(stop.selector) as HTMLElement | null;
       if (!el) continue;
-      el.dataset.mochiStopId = stop.id;
+      el.dataset.ketoStopId = stop.id;
       this.io.observe(el);
     }
     window.addEventListener("scroll", this.handleScroll, { passive: true });
