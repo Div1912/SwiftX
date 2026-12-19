@@ -12,7 +12,7 @@ export interface MoveScene { set: (s: MoveState) => void; dispose: () => void }
 
 const out3 = (t: number) => 1 - Math.pow(1 - t, 3);
 const hash = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-const USDC = "#2775ca", XLM = "#6a5ce0", GREEN = "#2fae74", IRIS = "#7466e6";
+const USDC = "#2775ca", XLM = "#6a5ce0", GREEN = "#2fae74";
 
 export function initMove(host: HTMLElement, canvas: HTMLCanvasElement, fonts: { sans: string; mono: string }): MoveScene | null {
   let renderer: THREE.WebGLRenderer;
@@ -92,11 +92,11 @@ export function initMove(host: HTMLElement, canvas: HTMLCanvasElement, fonts: { 
   };
   const A = pool("POOL A", "#2c2842"), B = pool("POOL B", "#6a5ce0");
 
-  // ----- the router: three rings round a core -----
+  // ----- the router: two rings round a core, and nothing ever crosses the mark on it -----
   const router = new THREE.Group(); scene.add(router);
   const under = shadow(scene, 6, FLOOR - 0.34);
-  const ringMats = [metal("#b9b1ee", 0.18), metal("#e7e3f7", 0.22), metal(IRIS, 0.25)];
-  const rings = [[2.15, 0.17], [1.72, 0.09], [1.36, 0.06]].map(([r, w], i) => add(new THREE.Mesh(new THREE.TorusGeometry(r, w, 20, 120), ringMats[i]), router));
+  const ringMats = [metal("#b9b1ee", 0.18), metal("#e7e3f7", 0.22)];
+  const rings = [[2.15, 0.17], [1.72, 0.09]].map(([r, w], i) => add(new THREE.Mesh(new THREE.TorusGeometry(r, w, 20, 120), ringMats[i]), router));
   const ticks = Array.from({ length: 36 }, (_, i) => { const m = add(new THREE.Mesh(new RoundedBoxGeometry(0.06, 0.22, 0.06, 2, 0.02), metal("#8d86c9", 0.4)), rings[0], Math.cos((i / 36) * Math.PI * 2) * 2.45, Math.sin((i / 36) * Math.PI * 2) * 2.45); m.rotation.z = (i / 36) * Math.PI * 2 - Math.PI / 2; return m; });
   const core = add(new THREE.Group(), router);
   add(new THREE.Mesh(new RoundedBoxGeometry(1.5, 1.5, 0.45, 5, 0.22), ceramic("#4b3fc0")), core);
@@ -140,7 +140,7 @@ export function initMove(host: HTMLElement, canvas: HTMLCanvasElement, fonts: { 
     coinSize = s * (narrow ? 0.95 : 0.9);
     // flights start and end at the mouths of the tanks
     const mouth = (p: ReturnType<typeof pool>, k: number) => new THREE.Vector3(p.g.position.x + p.tanks[k].x * s, y + (p.tanks[k].base + TUBE + 0.15) * s, 0);
-    const hub = router.position.clone(); hub.z = 0.9;
+    const hub = router.position.clone(); hub.z = -0.9; // behind the core: coins and lines dive under it, not across it
     const arc = (i: number, from: THREE.Vector3, to: THREE.Vector3, lift: number, depth: number) => {
       const c = flights[i].curve;
       c.v0.copy(from); c.v3.copy(to);
@@ -188,9 +188,8 @@ export function initMove(host: HTMLElement, canvas: HTMLCanvasElement, fonts: { 
     // router: the rings turn like a gyroscope while money moves, then lock flat and turn green
     const loose = 1 - passed;
     rings[0].rotation.set(Math.sin(spin * 0.5) * 0.28 * loose, Math.sin(spin * 0.35) * 0.45 * loose, -spin * 0.25);
-    rings[1].rotation.set(spin * 1.1 * loose, spin * 0.6 * loose, 0);
-    rings[2].rotation.set(spin * 0.4 * loose, -spin * 1.4 * loose, 0);
-    ringMats[0].color.set("#b9b1ee").lerp(new THREE.Color(GREEN), passed); ringMats[2].color.set(IRIS).lerp(new THREE.Color(GREEN), passed);
+    rings[1].rotation.set(Math.sin(spin * 1.1) * 0.55 * loose, Math.sin(spin * 0.7) * 0.45 * loose, 0); // tilts, but never far enough to pass over the core
+    ringMats[0].color.set("#b9b1ee").lerp(new THREE.Color(GREEN), passed);
     (core.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial>).material.color.set("#4b3fc0").lerp(new THREE.Color("#1f9a63"), passed);
     core.rotation.y = Math.sin(time * 0.7) * 0.22 * loose + mx * 0.3;
     core.scale.setScalar(1 + (busy ? Math.sin(time * 9) * 0.035 : 0));
