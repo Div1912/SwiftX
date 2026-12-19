@@ -227,7 +227,7 @@ export function initScene(root: HTMLElement, canvas: HTMLCanvasElement): Scene |
     const tumble = Math.pow(1 - clamp(T / (HIT * 1.9)), 3) * (1 - k);
     const thud = T > HIT && T < HIT + 0.6 ? Math.exp(-(T - HIT) * 9) * Math.sin((T - HIT) * 38) : 0;
     coin.position.set(x, y + high, 0);
-    const s = (wide ? Math.min(3.05, (vw * 0.39) / CW) : 1.75) * (1 + 0.025 * pulse); // narrower windows: a smaller card, clear of the words pulse *= 0.9; coin.scale.set(s * (1 + thud * 0.07), s * (1 - thud * 0.1), s);
+    const s = (wide ? Math.min(3.05, (vw * 0.39) / CW) : 1.75) * (1 + 0.025 * pulse); /* narrower windows: a smaller card, clear of the words */ pulse *= 0.9; coin.scale.set(s * (1 + thud * 0.07), s * (1 - thud * 0.1), s);
     const idleY = Math.sin(t * 0.35) * 0.35 + mx * 0.5;
     coin.rotation.set(-0.25 + my * 0.3 + Math.sin(t * 0.5) * 0.05 + Math.sin(k * Math.PI) * 0.6 + out * 2 + tumble * Math.PI * 4, idleY * (1 - k * 0.55) + k * Math.PI * 4 + flip.v + k * 0.42 - tumble * Math.PI * 4, Math.sin(k * Math.PI) * 0.25 + tumble * 1.3);
     coin.visible = T > 0;
