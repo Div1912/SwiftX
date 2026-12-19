@@ -1,18 +1,14 @@
 /* Movement for the signed-in app (see Motion.tsx). Unlayered on purpose, so it wins over the plain component styles. */
 .shell { isolation: isolate; }
 
-/* ----- background: slow colour clouds and turning coins behind the glass ----- */
+/* ----- background: slow colour clouds behind the glass ----- */
 .mo-sky { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; perspective: 800px; }
 .mo-aurora { position: absolute; width: 46vmax; height: 46vmax; border-radius: 50%; background: radial-gradient(closest-side, var(--c), transparent); animation: mo-drift 19s ease-in-out infinite alternate; }
 .mo-aurora.a1 { --c: rgb(124 108 240 / 0.28); left: -10vmax; top: -12vmax; }
 .mo-aurora.a2 { --c: rgb(232 120 200 / 0.22); right: -14vmax; top: 18%; animation-duration: 25s; animation-direction: alternate-reverse; }
 .mo-aurora.a3 { --c: rgb(70 176 232 / 0.24); left: 30%; bottom: -24vmax; animation-duration: 31s; }
 @keyframes mo-drift { to { transform: translate(14vmax, 8vmax) scale(1.25); } }
-.mo-sky span { position: absolute; transition: translate 0.6s ease-out; }
-.mo-sky span i { display: block; border-radius: 50%; background: center / cover; opacity: 0.6; box-shadow: 0 16px 30px -14px rgb(40 30 100 / 0.55); animation: mo-float 9s linear infinite; }
-@keyframes mo-float { 0% { transform: translateY(0) rotateY(0) rotateZ(-10deg); } 50% { transform: translateY(-34px) rotateY(180deg) rotateZ(12deg); } 100% { transform: translateY(0) rotateY(360deg) rotateZ(-10deg); } }
 html.dark .mo-aurora { opacity: 0.45; }
-html.dark .mo-sky span i { opacity: 0.35; }
 
 /* ----- a screen arrives: each panel swings up in turn ----- */
 .shell .content.page { animation: none; }
@@ -81,9 +77,8 @@ html.dark .mo-sky span i { opacity: 0.35; }
 .mo-burst b { position: absolute; left: 50%; top: 42%; width: 132px; height: 132px; border-radius: 50%; display: grid; place-items: center; background: #2fae74; box-shadow: 0 0 0 12px rgb(47 174 116 / 0.22), 0 30px 60px -20px rgb(12 80 50 / 0.6); opacity: 0; }
 .mo-burst b svg { width: 78px; height: 78px; fill: none; stroke: #fff; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
 
-@media (max-width: 860px) { .mo-sky span i { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) {
-  .mo-aurora, .mo-sky span i { animation: none; }
+  .mo-aurora { animation: none; }
   .shell *, .shell *::before, .shell *::after { animation: none !important; }
 }
 @media print {

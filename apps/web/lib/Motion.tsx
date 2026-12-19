@@ -6,8 +6,6 @@ import "./motion.css";
 
 const TILT = ".card, .banner, .line-item, .qrow a, .stats3";
 const PRESS = ".btn, .chip, .qrow a, .pills button, .seg button, .stepper button, a.ri, .tabbar a";
-/** Background coins: [left %, top %, size px, seconds per turn, depth blur px]. */
-const SKY = [[93, 14, 64, 9, 0], [3, 92, 46, 12, 1], [97, 58, 34, 7, 2], [82, 88, 76, 14, 1], [9, 9, 26, 10, 3], [88, 36, 22, 8, 3], [45, 96, 30, 11, 2]];
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 export function Motion() {
@@ -27,12 +25,10 @@ export function Motion() {
     const glow = layer("mo-glow");
     let cur: HTMLElement | null = null;
 
-    // cards lean towards the mouse, with a soft light under it; the background coins drift the other way
+    // cards lean towards the mouse, with a soft light under it
     const drop = () => { cur?.style.removeProperty("transform"); cur = null; glow.style.opacity = "0"; };
     const move = (e: PointerEvent) => {
       if (e.pointerType !== "mouse") return;
-      sky.current?.style.setProperty("--px", String(e.clientX / innerWidth - 0.5));
-      sky.current?.style.setProperty("--py", String(e.clientY / innerHeight - 0.5));
       const el = (e.target as Element).closest?.<HTMLElement>(TILT) ?? null;
       if (el !== cur) drop();
       if (!el || !root.contains(el)) return;
@@ -117,14 +113,6 @@ export function Motion() {
   return (
     <div className="mo-sky" ref={sky} aria-hidden="true">
       <i className="mo-aurora a1" /><i className="mo-aurora a2" /><i className="mo-aurora a3" />
-      {SKY.map(([left, top, size, turn, blur], i) => {
-        const url = i % 2 ? logos.XLM : logos.USDC;
-        return url && (
-          <span key={i} style={{ left: `${left}%`, top: `${top}%`, translate: `calc(var(--px, 0) * ${-size}px) calc(var(--py, 0) * ${-size}px)` }}>
-            <i style={{ width: size, height: size, backgroundImage: `url("${url}")`, animationDuration: `${turn}s`, animationDelay: `${-i * 1.7}s`, filter: blur ? `blur(${blur}px)` : undefined }} />
-          </span>
-        );
-      })}
     </div>
   );
 }
