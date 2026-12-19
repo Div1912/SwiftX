@@ -5,11 +5,9 @@ import { StrKey } from "@stellar/stellar-sdk";
 import deploy from "../../cli/testnet.json";
 import { ID_SUFFIX, cleanName, listNames, resolveName, searchPayees, validLabel, validName, type Named } from "../../../sdk/names";
 import { short } from "./wallet";
+import { loadActivity } from "./app-context";
 
 export const NAMES = deploy.names.contract;
-const recentKey = (self: string) => `switch:payees:${self}`;
-const recentPayees = (self: string): string[] => { try { const v = JSON.parse(localStorage.getItem(recentKey(self)) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
-export const rememberPayee = (self: string, owner: string) => localStorage.setItem(recentKey(self), JSON.stringify([owner, ...recentPayees(self).filter((o) => o !== owner)].slice(0, 20)));
 const validAddr = (a: string) => StrKey.isValidEd25519PublicKey(a) || StrKey.isValidContract(a);
 
 export interface Payee { owner: string; name?: string; label?: string }
@@ -18,6 +16,9 @@ export interface Payee { owner: string; name?: string; label?: string }
 export function PayeeSearch({ self, onPick, disabled }: { self: string; onPick: (p: Payee) => void; disabled?: boolean }) {
   const [q, setQ] = useState(""), [names, setNames] = useState<Named[] | null>(null), [exact, setExact] = useState<Named | null>(null), [failed, setFailed] = useState(false);
   useEffect(() => { listNames(NAMES).then(setNames).catch(() => { setNames([]); setFailed(true); }); }, []);
+  // People paid before, newest first, from the payment history saved for this wallet.
+  const [recent, setRecent] = useState<string[]>([]);
+  useEffect(() => { let live = true; loadActivity(self).then((l) => live && setRecent([...new Set(l.flatMap((x) => x.counterparty ?? []))].slice(0, 20))); return () => { live = false; }; }, [self]);
   // An ID claimed after the list was loaded still resolves when typed in full.
   useEffect(() => {
     setExact(null);
@@ -29,7 +30,7 @@ export function PayeeSearch({ self, onPick, disabled }: { self: string; onPick: 
   }, [q, names]);
 
   const text = q.trim();
-  const matches = useMemo(() => searchPayees(q, exact ? [...(names ?? []), exact] : names ?? [], recentPayees(self), self), [q, names, exact, self]);
+  const matches = useMemo(() => searchPayees(q, exact ? [...(names ?? []), exact] : names ?? [], recent, self), [q, names, exact, self, recent]);
   const known = validAddr(text) ? names?.find((n) => n.owner === text) : undefined;
   const rows: (Payee & { paidBefore?: boolean; typo?: boolean })[] = validAddr(text)
     ? text === self ? [] : [{ owner: text, name: known?.name, label: known?.label }]

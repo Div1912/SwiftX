@@ -122,7 +122,8 @@ Borrower signs ONE transaction
 
 **Trust and history**
 - **Testnet proof page** (public at `/proof`, and inside the app): real transactions for what works and for what must fail.
-- **Activity:** switches from on-chain router events; pay, borrow and repay confirmed in this browser, optionally saved to Supabase so history follows the wallet across devices.
+- **Activity:** switches from on-chain router events; pay, borrow and repay saved to Supabase after being checked on chain, so history follows the wallet across devices.
+- **Saved data lives in the database, not the browser:** rescue rules, tracked credit lines, recent payees and the private card file (encrypted with a wallet signature). Varial signs one message to open them. The browser keeps only the login session, the theme, an in-flight transaction and anything the database has not taken yet.
 - **Passkey smart-wallet proof (experimental):** a C-address wallet opened its own position and moved it through the same router.
 - **SDK + CLI + web app** share one TypeScript implementation. All amounts are raw `bigint`, no floats.
 
@@ -830,7 +831,7 @@ cp apps/web/.env.example apps/web/.env.local
 |---|---|---|
 | `SPONSOR_SECRET_KEY` (a funded Testnet account) | Fee sponsorship for `SwitchRouter.migrate` | The "Gas sponsored" option is disabled; you pay the fee yourself |
 | `USDC_FAUCET_SECRET_KEY` (the pools' test-USDC issuer) | The "Get test USDC" button | The button does not appear |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (schema in `supabase/schema.sql`) | Activity history that follows a wallet across devices; durable V4 memos and x402 replay protection | History stays in this browser; V4 records go to a local file |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (schema in `supabase/schema.sql`) | Activity history and saved settings that follow a wallet across devices; durable V4 memos and x402 replay protection | They stay in the browser until a database is set; V4 records go to a local file |
 
 `.env.local` is git-ignored and every key is read only by a server route. Never use a `NEXT_PUBLIC_` prefix for these.
 

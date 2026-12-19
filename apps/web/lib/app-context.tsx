@@ -103,22 +103,54 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return <C.Provider value={{ address, me, snap, risk, balances, loadErr, load, radar, sponsor }}>{children}</C.Provider>;
 }
 
-// Confirmed actions sent from this browser (open / repay / switch), shown on the Activity screen.
-export interface ActivityItem { hash: string; kind: "open" | "repay" | "switch" | "pay"; at: number; note: string }
-const actKey = (a: string) => `switch:activity:${a}`;
-export const loadActivity = (a: string): ActivityItem[] => {
-  try { const v = JSON.parse(localStorage.getItem(actKey(a)) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
+// Confirmed actions (open / repay / switch / pay) are saved in the database. Until the database has one, it waits in the
+// browser's outbox and is sent again; after that the browser keeps nothing.
+export interface ActivityItem { hash: string; kind: "open" | "repay" | "switch" | "pay"; at: number; note: string; counterparty?: string }
+const outKey = (a: string) => `switch:outbox:${a}`;
+const stored = (key: string): unknown[] => { try { const v = JSON.parse(localStorage.getItem(key) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
+const waiting = (a: string) => stored(outKey(a)) as ActivityItem[];
+const keep = (a: string, list: ActivityItem[]) => (list.length ? localStorage.setItem(outKey(a), JSON.stringify(list.slice(0, 80))) : localStorage.removeItem(outKey(a)));
+const queue = (a: string, items: ActivityItem[]) => keep(a, [...new Map([...waiting(a), ...items].map((x) => [x.hash, x])).values()]);
+
+/** History an earlier version kept in the browser goes into the outbox, and the old keys are removed. */
+function moveOld(a: string) {
+  const old: ActivityItem[] = [
+    ...(stored(`switch:activity:${a}`) as ActivityItem[]),
+    ...(stored(`switch:wallet-sent:${a}`) as ActivityItem[]).map((x) => ({ ...x, kind: "pay" as const, at: Date.now() })),
+    ...(stored(`switch:history:${a}`) as string[]).map((hash) => ({ hash, kind: "switch" as const, at: Date.now(), note: "Moved loan Pool A → destination" })),
+  ];
+  if (old.length) queue(a, old);
+  for (const k of ["activity", "wallet-sent", "history", "payees"]) localStorage.removeItem(`switch:${k}:${a}`);
+}
+
+const send = async (a: string, item: ActivityItem) => {
+  const r = await fetch("/api/activity", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hash: item.hash, kind: item.kind, note: item.note }) }).catch(() => null);
+  const j = r?.ok ? ((await r.json()) as { ok?: boolean }) : null;
+  // Saved, or refused for good (not a successful transaction of this network): either way it leaves the outbox.
+  // A fresh transaction may not be indexed yet, so "not found" is retried for ten minutes.
+  if (j?.ok || r?.status === 400 || r?.status === 422 || (r?.status === 404 && Date.now() - item.at > 600_000)) keep(a, waiting(a).filter((x) => x.hash !== item.hash));
 };
+const flushing = new Map<string, Promise<void>>();
+const flush = (a: string) => {
+  const run = (flushing.get(a) ?? Promise.resolve()).then(async () => { for (const x of waiting(a)) await send(a, x); }).catch(() => {});
+  flushing.set(a, run);
+  return run;
+};
+
 export const addActivity = (a: string, item: ActivityItem) => {
-  localStorage.setItem(actKey(a), JSON.stringify([item, ...loadActivity(a).filter((x) => x.hash !== item.hash)].slice(0, 50)));
-  // Also save it in the database (best effort: the app works the same if the database is off or unreachable).
-  fetch("/api/activity", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hash: item.hash, kind: item.kind, note: item.note }) }).catch(() => {});
+  queue(a, [item]);
+  void flush(a).then(() => setTimeout(() => void flush(a), 5000));
 };
-/** History saved in the database for this wallet, so it follows the user across browsers and devices. Empty if the database is off. */
-export const loadRemoteActivity = async (a: string): Promise<ActivityItem[]> => {
+/** This wallet's history: the database, plus anything it has not taken yet. Newest first. */
+export const loadActivity = async (a: string): Promise<ActivityItem[]> => {
+  moveOld(a);
+  const unsent = waiting(a);
+  await flush(a);
+  let saved: ActivityItem[] = [];
   try {
     const r = await fetch(`/api/activity?wallet=${a}`, { cache: "no-store" });
     const j = (await r.json()) as { items?: ActivityItem[] };
-    return r.ok && Array.isArray(j.items) ? j.items : [];
-  } catch { return []; }
+    if (r.ok && Array.isArray(j.items)) saved = j.items;
+  } catch { /* the outbox still shows */ }
+  return [...new Map([...unsent, ...waiting(a), ...saved].map((x) => [x.hash, x])).values()].sort((x, y) => y.at - x.at);
 };

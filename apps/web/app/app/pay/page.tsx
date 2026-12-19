@@ -11,7 +11,8 @@ import { addr, parseUnits, server } from "../../../../../sdk/positions";
 import { CREDIT_ERRORS } from "../../../../../sdk/tx";
 import { POOLS, POOL_B, USDC, XLM, poolLabel, useApp } from "../../../lib/app-context";
 import { short } from "../../../lib/wallet";
-import { PayeeSearch, rememberPayee } from "../../../lib/ids";
+import { PayeeSearch } from "../../../lib/ids";
+import { getList } from "../../../lib/saved";
 import { ID_SUFFIX } from "../../../../../sdk/names";
 import type { ScanResult } from "../../../lib/qr";
 import { AmountField, Details, HfBadge, PageHead, Row, TxPanel, amt, hfText, useTx } from "../../../lib/ui";
@@ -24,7 +25,6 @@ const CONTACTS = [
   { name: "Demo merchant", addr: deploy.delegate.vaults.B.demoMerchant },
   { name: "Demo sponsor wallet", addr: deploy.delegate.vaults.B.sponsor },
 ];
-const knownVaults = (a: string): string[] => { try { const v = JSON.parse(localStorage.getItem(`switch:spendvaults:${a}`) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
 
 interface SharedCard { vault: string; vs: VaultState; line: VaultLine; sponsor: string; spendable: bigint }
 
@@ -39,7 +39,7 @@ function useSharedCards(address: string, wanted: string | null, tick: number) {
     (async () => {
       const wasm = deploy.delegate.wasmHash;
       const found = await findVaultsFor(address, wasm).catch(() => [] as string[]);
-      const extra = [...knownVaults(address), ...(wanted ? [wanted] : [])].filter((v) => !found.includes(v));
+      const extra = [...(await getList(address, "vaults", `switch:spendvaults:${address}`)), ...(wanted ? [wanted] : [])].filter((v) => !found.includes(v));
       const pinned = (await Promise.all(extra.map((v) => vaultIsPinned(v, wasm).then((ok) => (ok ? v : null), () => null)))).filter((v): v is string => !!v);
       const out: SharedCard[] = [];
       await Promise.all([...new Set([...found, ...pinned])].map(async (vault) => {
@@ -140,17 +140,16 @@ export default function Pay() {
     if (!ready || payment === null) return;
     const to = recipient.trim();
     const who = label ? `${label} (${short(to)})` : short(to);
-    const paid = async (sending: ReturnType<typeof tx.run>) => { if ((await sending)?.status === "confirmed") rememberPayee(address, to); };
     if (onCard && card && cardQuote) { // shared card: the sponsor's vault lends, this wallet signs once and needs no collateral
       const ledger = (await server().getLatestLedger()).sequence;
       const c = spendCall(card.vault, spendInput(address, to, cardQuote, ledger));
-      await paid(tx.run(c.contract, c.fn, c.args, "pay", `Paid ${amt(payment, 7, 4)} USDC to ${who} from a shared credit line`, DELEGATE_ERRORS));
+      await tx.run(c.contract, c.fn, c.args, "pay", `Paid ${amt(payment, 7, 4)} USDC to ${who} from a shared credit line`, DELEGATE_ERRORS);
       return;
     }
     if (!quote) return;
     const note = `Paid ${amt(payment, 7, 4)} USDC to ${to.slice(0, 5)}…${to.slice(-4)}${credit ? ` (borrowed ${amt(quote.split.borrow, 7, 4)} on ${poolLabel(pool)})` : ""}`;
     if (!credit) { // enough cash: a normal wallet transfer, no lending involved
-      await paid(tx.run(USDC, "transfer", [addr(address), addr(to), nativeToScVal(payment, { type: "i128" })], "pay", note));
+      await tx.run(USDC, "transfer", [addr(address), addr(to), nativeToScVal(payment, { type: "i128" })], "pay", note);
       return;
     }
     const ledger = (await server().getLatestLedger()).sequence;
@@ -158,7 +157,7 @@ export default function Pay() {
       borrower: address, recipient: to, pool, debt_asset: USDC, payment_amount: payment, cash_amount: quote.split.cash, borrow_amount: quote.split.borrow,
       max_final_debt: quote.finalDebt + quote.finalDebt / 1000n + 1000n, shock_bps: DEFAULT_STRESS.shockBps, min_stress_hf: DEFAULT_STRESS.minHf, expiry_ledger: ledger + CREDIT_EXPIRY_LEDGERS,
     };
-    await paid(tx.run(ROUTERS[letter(pool)], "borrow_and_pay", [creditPayToScVal(intent)], "pay", note, CREDIT_ERRORS));
+    await tx.run(ROUTERS[letter(pool)], "borrow_and_pay", [creditPayToScVal(intent)], "pay", note, CREDIT_ERRORS);
   }
 
   function applyScan(r: ScanResult) {

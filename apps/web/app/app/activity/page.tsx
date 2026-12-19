@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import deploy from "../../../../cli/testnet.json";
 import { fmt } from "../../../../../sdk/positions";
 import { mergeHistory, migrationHistory, verifySaved, type HistoryItem } from "../../../../../sdk/history";
-import { addActivity, loadActivity, loadRemoteActivity, tokenName, USDC, XLM, useApp, type ActivityItem } from "../../../lib/app-context";
+import { loadActivity, tokenName, USDC, XLM, useApp, type ActivityItem } from "../../../lib/app-context";
 import { PageHead } from "../../../lib/ui";
 
 const KIND: Record<ActivityItem["kind"], string> = { open: "Borrow", repay: "Repay", switch: "Switch", pay: "Pay" };
@@ -20,18 +20,10 @@ export default function Activity() {
   const loadHistory = useCallback(async () => {
     setHist(null); setErr(null); setUnverified([]);
     const mine = loadActivity(address);
-    setLocal(mine);
-    // Merge in what the database has (other browsers and devices), and save anything only this browser knows about.
-    loadRemoteActivity(address).then((remote) => {
-      const known = new Set(remote.map((x) => x.hash));
-      mine.filter((x) => !known.has(x.hash)).forEach((x) => addActivity(address, x));
-      const byHash = new Map([...remote, ...mine].map((x) => [x.hash, x]));
-      setLocal([...byHash.values()].sort((a, b) => b.at - a.at).slice(0, 50));
-    });
+    mine.then(setLocal);
     try {
       const routers = deploy.history.routers;
-      let saved: string[] = [];
-      try { const v = JSON.parse(localStorage.getItem(`switch:history:${address}`) ?? "[]"); if (Array.isArray(v)) saved = v.filter((x) => typeof x === "string"); } catch { /* none */ }
+      const saved = (await mine).filter((x) => x.kind === "switch").map((x) => x.hash);
       const [events, ver] = await Promise.all([migrationHistory(routers, address), verifySaved(saved, routers, address)]);
       const seen = new Set(events.map((e) => e.hash));
       setHist(mergeHistory(events, ver.confirmed)); setUnverified(ver.unverified.filter((h) => !seen.has(h)));
@@ -60,14 +52,14 @@ export default function Activity() {
             </ul>
           )}
           {unverified.length > 0 && (
-            <div className="alert alert-warn">{unverified.length} transaction{unverified.length > 1 ? "s" : ""} sent from this browser could not be confirmed by the RPC (older than its window, or not a switch). Check on Explorer:{" "}
+            <div className="alert alert-warn">{unverified.length} transaction{unverified.length > 1 ? "s" : ""} saved for this wallet could not be confirmed by the RPC (older than its window, or not a switch). Check on Explorer:{" "}
               {unverified.map((h) => <a key={h} className="mono" href={tx(h)} target="_blank" rel="noreferrer">{h.slice(0, 8)}… </a>)}</div>
           )}
-          <p className="muted" style={{ fontSize: 12, margin: "10px 0 0" }}>Only pool moves confirmed on chain: SWITCH router events, and transactions sent from here that the RPC reports as successful. The RPC keeps about 7 days.</p>
+          <p className="muted" style={{ fontSize: 12, margin: "10px 0 0" }}>Only pool moves confirmed on chain: SWITCH router events, and your saved transactions that the RPC reports as successful. The RPC keeps about 7 days.</p>
         </section>
         <section className="card">
           <div className="card-head"><h2>Pay, borrow and repay</h2></div>
-          {local.filter((a) => a.kind !== "switch" || !switchHashes.has(a.hash)).length === 0 ? <div className="empty">Payments, borrows and repayments you confirm from this browser appear here.</div> : (
+          {local.filter((a) => a.kind !== "switch" || !switchHashes.has(a.hash)).length === 0 ? <div className="empty">Payments, borrows and repayments you confirm in SWITCH appear here.</div> : (
             <ul className="hist">
               {local.filter((a) => a.kind !== "switch" || !switchHashes.has(a.hash)).map((a) => (
                 <li key={a.hash}>
@@ -78,7 +70,7 @@ export default function Activity() {
               ))}
             </ul>
           )}
-          <p className="muted" style={{ fontSize: 12, margin: "10px 0 0" }}>Kept in this browser only. Each one was confirmed on Testnet before it was saved. Older proofs: <Link href="/app/proof">Proof page</Link>.</p>
+          <p className="muted" style={{ fontSize: 12, margin: "10px 0 0" }}>Saved for your wallet. Each one is checked on Testnet before it is stored. Older proofs: <Link href="/app/proof">Proof page</Link>.</p>
         </section>
       </div>
     </>

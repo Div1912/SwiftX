@@ -5,6 +5,7 @@ import { fmt, NET, parseUnits, type Position } from "../../../../../sdk/position
 import { checkRoute, quoteFromPosition, type Quote, type RouteCheck } from "../../../../../sdk/risk";
 import { DEFAULT_MIN_HF, executeMigrate, prepareMigrate, waitForTx, withGuards, type MigrationIntent, type Pending, type Receipt, type Status } from "../../../../../sdk/tx";
 import { varialSigner, short } from "../../../lib/wallet";
+import { getSaved, putSaved } from "../../../lib/saved";
 import { addActivity, useApp, type Snap } from "../../../lib/app-context";
 import { PageHead, Stepper } from "../../../lib/ui";
 import { worst } from "../../../../../sdk/guard";
@@ -42,8 +43,6 @@ const RESULT: Record<string, string> = {
 };
 // A submitted tx survives a page reload: its hash is kept until it lands or expires.
 const pendingKey = (a: string) => `switch:pending:${a}`;
-const histKey = (a: string) => `switch:history:${a}`;
-const savedHashes = (a: string): string[] => { try { const v = JSON.parse(localStorage.getItem(histKey(a)) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
 
 export default function SwitchScreen() {
   const { address, snap, risk, loadErr, load: loadAll, radar, sponsor } = useApp();
@@ -89,12 +88,17 @@ export default function SwitchScreen() {
     if (r.status !== "confirmed") { setFailAt(r.status === "rejected" ? "submitted" : "confirmed"); setRunErr(r.error ?? RESULT[r.status]); }
   }, [load]);
 
-  // Auto-protect rules: per-wallet, kept in this browser only.
+  // Auto-protect rules: per-wallet, saved in the database.
   useEffect(() => {
     if (!address) return;
-    const p = loadPolicy(localStorage.getItem(`switch:policy:${address}`));
-    setPolicy(p);
-    setPolicyText({ triggerHf: fmt(p.triggerHf, 7).slice(0, -5), minHfAfter: fmt(p.minHfAfter, 7).slice(0, -5), maxApy: fmt(p.maxBorrowApy, 5).slice(0, -3) });
+    let live = true;
+    getSaved(address, "policy", `switch:policy:${address}`).then((raw) => {
+      if (!live) return;
+      const p = loadPolicy(raw);
+      setPolicy(p);
+      setPolicyText({ triggerHf: fmt(p.triggerHf, 7).slice(0, -5), minHfAfter: fmt(p.minHfAfter, 7).slice(0, -5), maxApy: fmt(p.maxBorrowApy, 5).slice(0, -3) });
+    });
+    return () => { live = false; };
   }, [address]);
 
   // Resume a tx that was submitted before a reload.
@@ -170,7 +174,6 @@ export default function SwitchScreen() {
         (p) => localStorage.setItem(pendingKey(address), JSON.stringify(p)), sponsored ? viaSponsor : undefined);
       await finish(address, r, before);
       if (r.status === "confirmed") {
-        localStorage.setItem(histKey(address), JSON.stringify([...new Set([...savedHashes(address), r.hash])]));
         addActivity(address, { hash: r.hash, kind: "switch", at: Date.now(), note: "Moved loan Pool A → destination" });
       }
     } catch (e) {
@@ -191,7 +194,8 @@ export default function SwitchScreen() {
     const t = parseUnits(policyText.triggerHf, 7), m = parseUnits(policyText.minHfAfter, 7), x = parseUnits(policyText.maxApy, 5);
     if (t === null || m === null || x === null) return setPolicyMsg("Use plain numbers, like 1.25 and 10");
     const p = { ...policy, triggerHf: t, minHfAfter: m, maxBorrowApy: x, ...next };
-    setPolicy(p); localStorage.setItem(`switch:policy:${address}`, savePolicy(p)); setPolicyMsg("Saved in this browser"); resetRoute();
+    setPolicy(p); setPolicyMsg("Saving…"); resetRoute();
+    putSaved(address, "policy", savePolicy(p)).then((ok) => setPolicyMsg(ok ? "Saved" : "Could not reach the database. Kept in this browser until it can."));
   }
   function prepareRescue() {
     if (!evalP?.pick || !policy) return;

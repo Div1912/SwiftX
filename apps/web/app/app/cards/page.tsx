@@ -10,8 +10,9 @@ import {
   type Call, type LineEvent, type VaultLine, type VaultState,
 } from "../../../../../sdk/delegate";
 import { fmt, parseUnits } from "../../../../../sdk/positions";
-import { loadActivity, loadRemoteActivity, poolLabel, useApp, type ActivityItem } from "../../../lib/app-context";
+import { loadActivity, poolLabel, useApp, type ActivityItem } from "../../../lib/app-context";
 import { short } from "../../../lib/wallet";
+import { getList, putSaved } from "../../../lib/saved";
 import { CreditCard } from "../../../lib/CreditCard";
 import { Icon } from "../../../lib/icons";
 import { AmountField, Details, HfBadge, PageHead, Pills, Row, Skel, Stat, Stepper, TxPanel, amt, hfText, useTx } from "../../../lib/ui";
@@ -20,8 +21,12 @@ const LIVE = deploy.delegate.vaults.B; // the deployed Pool B2 sponsor vault, so
 const LEDGERS_PER_DAY = 17_280;
 const trim = (v: bigint) => fmt(v, 7).replace(/0+$/, "").replace(/\.$/, "");
 const validAddr = (a: string) => StrKey.isValidEd25519PublicKey(a) || StrKey.isValidContract(a);
-const tracked = (vault: string): string[] => { try { const v = JSON.parse(localStorage.getItem(`switch:lines:${vault}`) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
-const track = (vault: string, d: string) => localStorage.setItem(`switch:lines:${vault}`, JSON.stringify([d, ...tracked(vault).filter((x) => x !== d)].slice(0, 20)));
+const tracked = (me: string, vault: string) => getList(me, `lines:${vault}`, `switch:lines:${vault}`);
+const track = async (me: string, vault: string, d: string) => {
+  const next = [d, ...(await tracked(me, vault)).filter((x) => x !== d)].slice(0, 20);
+  await putSaved(me, `lines:${vault}`, JSON.stringify(next));
+  return next;
+};
 
 function TextField({ label, value, onChange, placeholder, mono, disabled }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; mono?: boolean; disabled?: boolean }) {
   return (
@@ -193,7 +198,11 @@ function Sponsor({ vs, isSponsor, address, refresh, balances }: { vs: VaultState
   const activity = useActivity(address, vs.ledger);
   const tx = useTx(address, async () => { await refresh(); });
   useEffect(() => { tx.reset(); }, [panel]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setList([...new Set([...tracked(vs.vault), ...(vs.vault === LIVE.vault ? [LIVE.demoDelegate] : [])])]); }, [vs.vault, vs.ledger]);
+  useEffect(() => {
+    let live = true;
+    tracked(address, vs.vault).then((t) => live && setList([...new Set([...t, ...(vs.vault === LIVE.vault ? [LIVE.demoDelegate] : [])])]));
+    return () => { live = false; };
+  }, [address, vs.vault, vs.ledger]);
 
   const run = (c: Call, kind: "open" | "repay", note: string) => tx.run(c.contract, c.fn, c.args, kind, note, DELEGATE_ERRORS);
   const xlm = xlmText.trim() === "" ? 0n : parseUnits(xlmText, 7);
@@ -248,7 +257,7 @@ function Sponsor({ vs, isSponsor, address, refresh, balances }: { vs: VaultState
             if (!lim || floor === null) return;
             const d = dText.trim();
             const r = await run(grantCall(vs.vault, { delegate: d, limit: lim, expiryLedger: vs.ledger + days * LEDGERS_PER_DAY, shockBps: BigInt(shock * 100), minStressHf: floor, resetSpent: reset }), "open", `Issued a ${amt(lim, 7, 2)} USDC credit line to ${short(d)}`);
-            if (r?.status === "confirmed") { track(vs.vault, d); setList(tracked(vs.vault)); setPanel(null); }
+            if (r?.status === "confirmed") { setPanel(null); setList(await track(address, vs.vault, d)); }
           }}>{tx.running ? "Working…" : "Create line with Varial"}</button>
           <TxPanel tx={tx} done="Confirmed" />
           <button className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => setPanel(null)}>Close</button>
@@ -272,10 +281,10 @@ function Sponsor({ vs, isSponsor, address, refresh, balances }: { vs: VaultState
       {panel === null && <TxPanel tx={tx} done="Confirmed" />}
       <section className="card">
         <div className="card-head"><h2>Track another spender</h2></div>
-        <p className="muted" style={{ fontSize: 13.5, marginTop: 0 }}>The vault cannot list its lines, so this page shows lines you created in this browser. Paste a spender wallet to see its line too.</p>
+        <p className="muted" style={{ fontSize: 13.5, marginTop: 0 }}>The vault cannot list its lines, so this page shows the lines saved for your wallet. Paste a spender wallet to see its line too.</p>
         <div className="row" style={{ gap: 8 }}>
           <input className="font-mono !text-[13px] track-in" placeholder="Spender wallet (G… or C…)" value={trackText} onChange={(e) => setTrackText(e.target.value)} />
-          <button className="btn btn-sm" disabled={!validAddr(trackText.trim())} onClick={() => { track(vs.vault, trackText.trim()); setList(tracked(vs.vault)); setTrackText(""); }}>Track</button>
+          <button className="btn btn-sm" disabled={!validAddr(trackText.trim())} onClick={async () => { const d = trackText.trim(); setTrackText(""); setList(await track(address, vs.vault, d)); }}>Track</button>
         </div>
       </section>
       <Hero vs={vs} isSponsor={isSponsor} />
@@ -321,19 +330,12 @@ function RepayPanel({ vs, address, balances, refresh }: { vs: VaultState; addres
   );
 }
 
-/** The activity saved for this wallet (this browser plus the database), newest first. */
+/** The activity saved for this wallet, newest first. */
 function useActivity(address: string, tick: number): ActivityItem[] {
   const [items, setItems] = useState<ActivityItem[]>([]);
   useEffect(() => {
     let live = true;
-    const local = loadActivity(address);
-    setItems(local);
-    loadRemoteActivity(address).then((remote) => {
-      if (!live) return;
-      const m = new Map<string, ActivityItem>();
-      [...remote, ...local].forEach((i) => m.set(i.hash, i));
-      setItems([...m.values()].sort((a, b) => b.at - a.at));
-    });
+    loadActivity(address).then((list) => live && setItems(list));
     return () => { live = false; };
   }, [address, tick]);
   return items;
@@ -405,13 +407,18 @@ function LineItem({ vs, delegate, address, balances, refresh, history, canRevoke
 }
 
 const spendKey = (a: string) => `switch:spendvaults:${a}`;
-const known = (a: string): string[] => { try { const v = JSON.parse(localStorage.getItem(spendKey(a)) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
-const remember = (a: string, vault: string) => { if (!known(a).includes(vault)) localStorage.setItem(spendKey(a), JSON.stringify([vault, ...known(a)].slice(0, 10))); };
+const known = (a: string) => getList(a, "vaults", spendKey(a));
+const remember = async (a: string, vault: string) => {
+  const list = await known(a);
+  if (!list.includes(vault)) await putSaved(a, "vaults", JSON.stringify([vault, ...list].slice(0, 10)));
+};
 
 /** Shown when this wallet has no line in the vault on screen: find the vault of whoever gave you credit. */
-function FindLine({ me, vault, found, onVault, onDemo }: { me: string; vault: string; found: string[] | null; onVault: (v: string) => void; onDemo?: () => void }) {
+function FindLine({ me, own, vault, found, onVault, onDemo }: { me: string; own: boolean; vault: string; found: string[] | null; onVault: (v: string) => void; onDemo?: () => void }) {
   const [text, setText] = useState(""), [busy, setBusy] = useState(false), [msg, setMsg] = useState<string | null>(null);
-  const saved = [...new Set([...(found ?? []), ...known(me)])].filter((v) => v !== vault);
+  const [mine, setMine] = useState<string[]>([]);
+  useEffect(() => { let live = true; setMine([]); if (own) known(me).then((l) => live && setMine(l)); return () => { live = false; }; }, [me, own]);
+  const saved = [...new Set([...(found ?? []), ...mine])].filter((v) => v !== vault);
   async function find() {
     const x = text.trim();
     const v = StrKey.isValidEd25519PublicKey(x) ? vaultAddressFor(x) : StrKey.isValidContract(x) ? x : "";
@@ -420,7 +427,8 @@ function FindLine({ me, vault, found, onVault, onDemo }: { me: string; vault: st
     try {
       const line = await readLine(v, me);
       if (!line) { setMsg("No credit line for this wallet was found there. Check the address with the issuer."); return; }
-      remember(me, v); onVault(v);
+      if (own) await remember(me, v);
+      onVault(v);
     } catch { setMsg("That wallet has no vault yet, or the address is wrong."); } finally { setBusy(false); }
   }
   return (
@@ -498,7 +506,7 @@ function Delegate({ found, vs, address, me, setViewAs, onVault, refresh, link }:
           <div className="card-head"><h2>Your credit line</h2><span className={`badge ${status === "active" ? "ok" : ""}`}>{STATUS_TEXT[status]}</span></div>
           {!own && <div className="alert alert-warn">Read-only view of {short(me)}. Connect that wallet to pay from it.</div>}
           {line === undefined ? <div className="skel-box"><Skel h={210} r={26} /><Skel h={14} w="60%" /></div> : !line ? (
-            <FindLine me={me} vault={vs.vault} found={found} onVault={onVault} onDemo={vs.vault === LIVE.vault ? () => setViewAs(LIVE.demoDelegate) : undefined} />
+            <FindLine me={me} own={own} vault={vs.vault} found={found} onVault={onVault} onDemo={vs.vault === LIVE.vault ? () => setViewAs(LIVE.demoDelegate) : undefined} />
           ) : (
             <div className="cards-col">
               {found && found.length > 1 && <div className="chips">{found.map((v) => <button key={v} className={`chip ${v === vs.vault ? "on" : ""}`} onClick={() => onVault(v)}>Vault {v.slice(0, 5)}…{v.slice(-4)}</button>)}</div>}

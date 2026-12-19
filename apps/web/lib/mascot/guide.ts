@@ -232,7 +232,7 @@ export function getRouteStops(path: string, snap: MascotAppSnapshot): SectionSto
       {
         id: "activity-main",
         selector: ".content .card",
-        message: "Here's your history of confirmed opens, repays, payments, and switches from this browser.",
+        message: "Here's your history of confirmed opens, repays, payments, and switches.",
         mood: "neutral",
         preferSide: "right",
       },

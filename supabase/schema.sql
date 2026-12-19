@@ -52,3 +52,20 @@ alter table public.v4_repays enable row level security;
 alter table public.v4_receipts enable row level security;
 revoke all on public.v4_spends, public.v4_repays, public.v4_receipts from anon, authenticated;
 grant all on public.v4_spends, public.v4_repays, public.v4_receipts to service_role;
+
+-- 2026-12-19: nothing the user saves stays only in the browser. Safe to run again.
+alter table public.activity add column if not exists counterparty text;                      -- payee, read from the chain
+alter table public.activity drop constraint if exists activity_wallet_check;                 -- passkey wallets are C-addresses
+alter table public.activity add constraint activity_wallet_check check (wallet ~ '^[GC][A-Z2-7]{55}$');
+
+-- Private settings (rescue rules, tracked credit lines, encrypted card file). Only the wallet that signed in can read or write.
+create table if not exists public.user_data (
+  wallet     text not null check (wallet ~ '^G[A-Z2-7]{55}$'),
+  key        text not null check (key ~ '^(policy|vaults|card|lines:C[A-Z2-7]{55})$'),
+  value      text not null check (char_length(value) <= 16000),
+  updated_at timestamptz not null default now(),
+  primary key (wallet, key)
+);
+alter table public.user_data enable row level security;
+revoke all on public.user_data from anon, authenticated;
+grant all on public.user_data to service_role;

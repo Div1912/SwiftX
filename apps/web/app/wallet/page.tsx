@@ -9,7 +9,8 @@ import { USDC_CLASSIC, hasUsdcTrustline, tokenBalance } from "../../../../sdk/cr
 import { ID_SUFFIX, nameOf, type Named } from "../../../../sdk/names";
 import { NET, addr, parseUnits } from "../../../../sdk/positions";
 import { ThemeToggle } from "../../lib/ThemeToggle";
-import { NAMES, PayeeSearch, rememberPayee, type Payee } from "../../lib/ids";
+import { NAMES, PayeeSearch, type Payee } from "../../lib/ids";
+import { addActivity, loadActivity } from "../../lib/app-context";
 import { clearSession, friendly, invokeAsPasskey, loadSession, type PasskeySession } from "../../lib/passkey";
 import { qrSvg } from "../../lib/qr";
 import { AmountField, Row, amt } from "../../lib/ui";
@@ -17,8 +18,6 @@ import { short } from "../../lib/wallet";
 
 const USDC = deploy.assets.USDC;
 interface Sent { hash: string; note: string }
-const logKey = (a: string) => `switch:wallet-sent:${a}`;
-const loadSent = (a: string): Sent[] => { try { const v = JSON.parse(localStorage.getItem(logKey(a)) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
 
 export default function Wallet() {
   const router = useRouter();
@@ -40,7 +39,8 @@ export default function Wallet() {
     if (!s) { router.replace("/login?choose=1"); return; }
     nameOf(NAMES, s.contractId).then((rec) => {
       if (!rec) { router.replace("/login"); return; }
-      setSession(s); setMe(rec); setSent(loadSent(s.contractId)); refresh(s.contractId);
+      setSession(s); setMe(rec); refresh(s.contractId);
+      loadActivity(s.contractId).then(setSent);
     }).catch((e) => setError(friendly(e)));
   }, [router, refresh]);
 
@@ -66,10 +66,8 @@ export default function Wallet() {
     try {
       const hash = await invokeAsPasskey(session, USDC, "transfer", [addr(session.contractId), addr(to.owner), nativeToScVal(amount, { type: "i128" })]);
       const text = `Sent ${amt(amount, 7, 4)} USDC to ${to.name ? `${to.name}${ID_SUFFIX}` : short(to.owner)}`;
-      rememberPayee(session.contractId, to.owner);
-      const log = [{ hash, note: text }, ...loadSent(session.contractId)].slice(0, 20);
-      localStorage.setItem(logKey(session.contractId), JSON.stringify(log));
-      setSent(log); setNote({ text, hash }); setTo(null); setAmountText("");
+      addActivity(session.contractId, { hash, kind: "pay", at: Date.now(), note: text });
+      setSent((list) => [{ hash, note: text }, ...list]); setNote({ text, hash }); setTo(null); setAmountText("");
       await refresh(session.contractId);
     } catch (e) { setError(friendly(e)); } finally { setBusy(false); }
   }

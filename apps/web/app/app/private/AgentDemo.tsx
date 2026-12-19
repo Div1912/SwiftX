@@ -1,6 +1,6 @@
 "use client";
 // The closed loop in the browser: 402, critic, proof (built here), gasless spend, data, then repayment from revenue.
-// The card file stays in this browser; it is never sent to a server. Only the proof and the encrypted memo are.
+// The card file is encrypted with a wallet signature before it is saved; no server ever sees its secret.
 import { useEffect, useState } from "react";
 import deploy from "../../../../cli/testnet.json";
 import type { CardFile } from "../../../../../sdk/card";
@@ -11,11 +11,13 @@ import { decodeHeader, type PaymentRequired } from "../../../../../sdk/x402";
 import { useApp } from "../../../lib/app-context";
 import { varialSigner } from "../../../lib/wallet";
 import { money } from "../../../lib/StatementTable";
+import { getSaved, openCard, putSaved, sealCard } from "../../../lib/saved";
 
 const KEY = "switch:v4:card";
 const URL_PATH = "/api/x402/stellar-alpha";
 const v4 = deploy.private;
 const tx = (h: string) => `https://stellar.expert/explorer/testnet/tx/${h}`;
+// A plain copy stays in the browser only until the encrypted one is in the database.
 const stored = (): CardFile | null => { try { return JSON.parse(localStorage.getItem(KEY) ?? "null"); } catch { return null; } };
 
 export function AgentDemo() {
@@ -28,7 +30,29 @@ export function AgentDemo() {
   const [paid, setPaid] = useState<{ tx: string; data: unknown; amount: bigint } | null>(null);
   const [repaid, setRepaid] = useState<string | null>(null);
   const say = (l: string) => setLog((p) => [...p, l]);
-  useEffect(() => setCard(stored()), []);
+  const [sealed, setSealed] = useState("");
+  useEffect(() => {
+    if (!address) return;
+    const local = stored();
+    setCard(local); setSealed("");
+    if (local) void persist(local); // saved by an earlier version, or the database was unreachable last time
+    else getSaved(address, "card", KEY).then((s) => setSealed(s ?? ""));
+  }, [address]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function persist(c: CardFile) {
+    localStorage.setItem(KEY, JSON.stringify(c)); setCard(c);
+    try { if (await putSaved(address, "card", await sealCard(address, JSON.stringify(c)))) localStorage.removeItem(KEY); }
+    catch { say("The card is kept in this browser until you let the wallet encrypt it."); }
+  }
+  async function openSaved() {
+    try { setCard(JSON.parse(await openCard(address, sealed)) as CardFile); }
+    catch (e) { say((e as Error).message.split("\n")[0] || "That saved card could not be opened with this wallet."); }
+  }
+  async function forget() {
+    if (!confirm("Remove this card? Without its file it cannot be restored.")) return;
+    localStorage.removeItem(KEY); setCard(null); setSealed("");
+    await putSaved(address, "card", "");
+  }
 
   async function ask() {
     setLog([]); setPaid(null); setRepaid(null);
@@ -43,7 +67,7 @@ export function AgentDemo() {
     try {
       const c = JSON.parse(pasted) as CardFile;
       if (c.vaultId !== v4.vault || !c.secret || !c.activeLeaves || !c.viewPublicKey) throw new Error();
-      localStorage.setItem(KEY, JSON.stringify(c)); setCard(c); setPasted("");
+      setPasted(""); void persist(c);
     } catch { say("That is not a card file for this vault."); }
   }
   async function run() {
@@ -52,11 +76,12 @@ export function AgentDemo() {
       say("Loading the prover (about 13 MB the first time)…");
       const { payX402 } = await import("../../../../../sdk/agent");
       const price = BigInt(terms!.accepts[0].amount);
+      let current = card!;
       const r = await payX402({
         vaultId: v4.vault, pool: deploy.pools.B, debtAsset: deploy.assets.USDC, networkPassphrase: NET.passphrase, server: server(),
         relayUrl: "/api/relay", artifacts: { wasm: "/zk/private_spend.wasm", zkey: "/zk/private_spend.zkey" },
         policy: { allowedMerchants: [v4.merchant], maxSingleTx: 5_0000000n, burstMax: 3, burstWindowSec: 600, minMarginBps: 500 },
-        loadCard: async () => stored()!, saveCard: async (c) => { localStorage.setItem(KEY, JSON.stringify(c)); setCard(c); }, log: say,
+        loadCard: async () => current, saveCard: async (c) => { current = c; await persist(c); }, log: say,
       }, { url: new URL(URL_PATH, window.location.origin).href, expectedRevenue: parseUnits(revenue, 7) ?? 0n });
       if (!r.ok) return say(`Stopped at ${r.stage}: ${r.error}`);
       if (r.verdict) say(`Policy Critic approved (margin ${r.verdict.marginBps} bps)`);
@@ -84,11 +109,12 @@ export function AgentDemo() {
       </section>
       <section className="card">
         <div className="card-head"><h2>2. It pays with its private card</h2></div>
+        {!card && sealed && <p style={{ margin: "0 0 10px" }}>You have a saved card. <button className="btn btn-ghost btn-sm" onClick={openSaved}>Open it with your wallet</button></p>}
         {card ? (
-          <p style={{ margin: "0 0 10px" }}>Card “{card.nickname}”, {money(BigInt(card.limit) - BigInt(card.state?.spent ?? "0"))} left of {money(BigInt(card.limit))}. <button className="btn btn-ghost btn-sm" onClick={() => { if (confirm("Remove this card from the browser? Without its file it cannot be restored.")) { localStorage.removeItem(KEY); setCard(null); } }}>Forget card</button></p>
+          <p style={{ margin: "0 0 10px" }}>Card “{card.nickname}”, {money(BigInt(card.limit) - BigInt(card.state?.spent ?? "0"))} left of {money(BigInt(card.limit))}. <button className="btn btn-ghost btn-sm" onClick={forget}>Forget card</button></p>
         ) : (
           <>
-            <p className="muted" style={{ margin: "0 0 8px" }}>Paste the card file the sponsor gave the agent. It holds the card secret and stays in this browser.</p>
+            <p className="muted" style={{ margin: "0 0 8px" }}>Paste the card file the sponsor gave the agent. It holds the card secret, so only an encrypted copy is saved.</p>
             <textarea rows={4} className="mono" style={{ width: "100%", display: "block", marginBottom: 8, border: "1px solid var(--color-line)", borderRadius: 10, padding: "6px 10px", background: "transparent" }} value={pasted} onChange={(e) => setPasted(e.target.value)} aria-label="Card file" />
             <button className="btn btn-ghost btn-sm" disabled={!pasted} onClick={addCard}>Use this card</button>
           </>
