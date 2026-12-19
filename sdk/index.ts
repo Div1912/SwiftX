@@ -15,3 +15,4 @@ export * from "./memo";
 export * from "./critic";
 export * from "./x402";
 export * from "./statements";
+export * from "./names";
