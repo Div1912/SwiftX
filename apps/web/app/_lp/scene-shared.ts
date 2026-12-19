@@ -5,10 +5,6 @@ import * as THREE from "three";
 import { smooth, win, sharedState } from "./shared-state";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 
 const out = (t: number) => 1 - Math.pow(1 - t, 3);
 const hash = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -89,12 +85,12 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
   shape.quadraticCurveTo(-x0, -y0, -x0 - R, -y0); shape.lineTo(x0 + R, -y0); shape.quadraticCurveTo(x0, -y0, x0, -y0 - R);
   shape.lineTo(x0, y0 + R); shape.quadraticCurveTo(x0, y0, x0 + R, y0);
   const body = new THREE.ExtrudeGeometry(shape, { depth: D, bevelEnabled: false, curveSegments: 16 }); body.translate(0, 0, -D / 2);
-  const edge = new THREE.MeshStandardMaterial({ color: "#a98c45", metalness: 1, roughness: 0.45 });
+  const edge = new THREE.MeshBasicMaterial({ color: "#8a7338", toneMapped: false });
   card.add(new THREE.Mesh(body, edge));
   const faceGeo = new THREE.ShapeGeometry(shape, 16);
   { const p = faceGeo.attributes.position, uv = faceGeo.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) - x0) / CW, (p.getY(i) - y0) / CH); }
-  // unlit, and kept under the bloom threshold: the card can never flare or wash out its own numbers
-  const faceMat = (map: THREE.Texture) => new THREE.MeshBasicMaterial({ map, color: new THREE.Color().setScalar(0.85), fog: false });
+  // unlit: no light can wash out the card's own numbers
+  const faceMat = (map: THREE.Texture) => new THREE.MeshBasicMaterial({ map, color: new THREE.Color().setScalar(0.82), fog: false, toneMapped: false });
   const front = new THREE.Mesh(faceGeo, faceMat(face.tex)); front.position.z = D / 2 + 0.002; card.add(front);
   const rear = new THREE.Mesh(faceGeo, faceMat(back.tex)); rear.position.z = -D / 2 - 0.002; rear.rotation.y = Math.PI; card.add(rear);
 
@@ -118,7 +114,7 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
   shardGeo.setAttribute("aCenter", new THREE.Float32BufferAttribute(cen, 3)); shardGeo.setAttribute("aRand", new THREE.Float32BufferAttribute(rnd, 4));
   shardGeo.setAttribute("aBary", new THREE.Float32BufferAttribute(bary, 3)); shardGeo.computeVertexNormals();
   const uBreak = { value: 0 };
-  const shardMat = new THREE.MeshStandardMaterial({ map: face.tex, color: 0x000000, emissive: 0xffffff, emissiveMap: face.tex, emissiveIntensity: 0.85, roughness: 1, side: THREE.DoubleSide, alphaTest: 0.5 });
+  const shardMat = new THREE.MeshStandardMaterial({ map: face.tex, color: 0x000000, emissive: 0xffffff, emissiveMap: face.tex, emissiveIntensity: 0.82, roughness: 1, side: THREE.DoubleSide, alphaTest: 0.5, toneMapped: false });
   shardMat.onBeforeCompile = (s) => {
     s.uniforms.uBreak = uBreak;
     s.vertexShader = "attribute vec3 aCenter; attribute vec4 aRand; attribute vec3 aBary; uniform float uBreak; varying vec3 vBary;\n" + s.vertexShader
@@ -178,7 +174,7 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
   floor.rotation.x = -Math.PI / 2; scene.add(floor);
   const glowTex = canvasTex(256, 256, (g) => { const r = g.createRadialGradient(128, 128, 0, 128, 128, 128); r.addColorStop(0, "rgba(255,255,255,.55)"); r.addColorStop(0.45, "rgba(255,255,255,.14)"); r.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = r; g.fillRect(0, 0, 256, 256); }).tex;
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: "#11a06a", transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-  glow.position.set(0, 0, -5); glow.scale.set(18, 13, 1); scene.add(glow);
+  glow.position.set(0, 0, -5); glow.scale.set(18, 13, 1); glow.material.opacity = 0.6; scene.add(glow);
 
   // ----- the merchant, and the limit shield round it -----
   const shop = new THREE.Group(); scene.add(shop);
@@ -238,17 +234,14 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
   const hole = new THREE.Mesh(new THREE.CircleGeometry(0.16, 32), new THREE.MeshBasicMaterial({ color: "#2a0206" })); hole.position.z = 0.29;
   lock.add(lockBody, shackle, legL, legR, hole);
 
-  const composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.4, 0.35, 1.05);
-  composer.addPass(bloom); composer.addPass(new OutputPass());
+  // no bloom: nothing on this stage can flare. Glows are drawn where they are wanted, as soft sprites.
 
   // ----- layout -----
   let wide = true, dist = 14;
   const shopAt = new THREE.Vector3();
   const layout = () => {
     const w = host.clientWidth || 1, h = host.clientHeight || 1;
-    renderer.setSize(w, h, false); composer.setPixelRatio(dpr); composer.setSize(w, h);
+    renderer.setSize(w, h, false);
     wide = w > 900;
     camera.aspect = w / h;
     const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -347,7 +340,7 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
     const yaw = y1 + (y2 - y1) * f + mx * 0.08, pitch = ph1 + (ph2 - ph1) * f - my * 0.05, d = dist * (d1 + (d2 - d1) * f);
     camera.position.set(Math.sin(yaw) * Math.cos(pitch) * d + shake, Math.sin(pitch) * d + shake * 0.6, Math.cos(yaw) * Math.cos(pitch) * d);
     camera.lookAt(0, 0, 0);
-    composer.render();
+    renderer.render(scene, camera);
   }
 
   const clock = new THREE.Clock();
@@ -364,7 +357,7 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
     dispose() {
       renderer.setAnimationLoop(null); io.disconnect(); ro.disconnect(); removeEventListener("pointermove", onMove);
       scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose()); });
-      textures.forEach((t) => t.dispose()); scene.environment?.dispose(); bloom.dispose(); composer.dispose(); pmrem.dispose(); renderer.dispose();
+      textures.forEach((t) => t.dispose()); scene.environment?.dispose(); pmrem.dispose(); renderer.dispose();
     },
   };
 }
