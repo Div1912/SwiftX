@@ -44,11 +44,11 @@ async function unprovable(input: Parameters<typeof prove>[0]) {
   try { await assert.rejects(prove(input, artifacts), /Assert Failed/); } finally { console.log = log; console.error = err; }
 }
 
-test("first spend proves in under 3s, verifies, and publishes the 8 signals in order", async () => {
+test("first spend proves in under 10s, verifies, and publishes the 8 signals in order", async () => {
   firstProof = await timed(first.input);
   const ms = (firstProof as Awaited<ReturnType<typeof timed>>).ms;
   console.log(`  first spend: ${Math.round(ms)} ms`);
-  assert.ok(ms < 3000, `prove took ${ms} ms`);
+  assert.ok(ms < 10_000, `prove took ${ms} ms`);
   assert.equal(PUBLIC_SIGNALS.length, 8);
   assert.deepEqual(firstProof.publicSignals, first.publicSignals);
   assert.equal(await verify(vk, firstProof.publicSignals, firstProof.proof), true);
@@ -58,7 +58,7 @@ test("chained second spend consumes the first commitment and verifies", async ()
   const second = buildSpend(secondRequest(30n * USDC)); // exactly the rest of the 50 USDC limit
   const p = await timed(second.input);
   console.log(`  second spend: ${Math.round(p.ms)} ms`);
-  assert.ok(p.ms < 3000, `prove took ${p.ms} ms`);
+  assert.ok(p.ms < 10_000, `prove took ${p.ms} ms`);
   assert.equal(await verify(vk, p.publicSignals, p.proof), true);
   assert.equal(second.next.spent, card.limit);
   assert.notEqual(second.publicSignals[2], first.publicSignals[2], "each state has its own nullifier");

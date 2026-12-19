@@ -10,6 +10,7 @@
     "sdk:build": "esbuild sdk/index.ts --bundle --format=esm --platform=neutral --target=es2022 --external:@stellar/stellar-sdk --outfile=sdk/dist/index.js && tsc -p sdk/tsconfig.build.json",
     "sim:anomaly": "tsx scripts/oracle-anomaly.ts",
     "zk:setup": "tsx zk/scripts/setup.ts",
+    "zk:fixtures": "tsx zk/scripts/fixtures.ts",
     "test:zk": "node --import tsx --test tests/zk.test.ts",
     "test": "node --import tsx --test tests/sdk.test.ts tests/sponsor.test.ts tests/credit.test.ts tests/delegate.test.ts"
   },

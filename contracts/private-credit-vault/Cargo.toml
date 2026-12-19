@@ -1,0 +1,18 @@
+[package]
+name = "private-credit-vault"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+soroban-poseidon = "=25.0.1"
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+blend-contract-sdk = { version = "=2.25.0", features = ["testutils"] }
+serde_json = "1"

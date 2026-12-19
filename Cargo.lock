@@ -1261,6 +1261,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "private-credit-vault"
+version = "0.1.0"
+dependencies = [
+ "blend-contract-sdk",
+ "serde_json",
+ "soroban-poseidon",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "proc-macro2"
 version = "1.0.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1652,6 +1662,15 @@ dependencies = [
  "soroban-env-common",
  "soroban-env-host",
  "thiserror",
+]
+
+[[package]]
+name = "soroban-poseidon"
+version = "25.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3ea4815af86664539b3665fe5d2f3f8a87a6a8bf8186f22f2976497c362d370f"
+dependencies = [
+ "soroban-sdk",
 ]
 
 [[package]]

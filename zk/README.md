@@ -27,12 +27,22 @@ Re-running the setup makes new keys, so a deployed vault's verifying key would n
   max_final_debt i128 BE), top byte cleared. `recipient_hash` = sha256(recipient ScVal XDR), top byte cleared.
 - **Poseidon parameters** are Stellar's `soroban-poseidon` ones (8 full, 56 partial rounds).
 
-## Gate 2 must do
+## Gate 2: `contracts/private-credit-vault`
 
-- Reject any public input `>= r` before using it: the host reduces it, so `nullifier + r` verifies too
-  (`soroban-check` proves this).
-- Keep spend-tree leaves readable on-chain or in an indexer: RPC events are only kept for about 7 days.
-- Note `tx_expiry` is not inside the proof; `min_ledger_bound` is what a relayer cannot move.
+```
+npm run zk:fixtures                                   # real proofs for the Rust tests (only if the keys change)
+cargo test -p private-credit-vault                    # 9 tests, real Blend V2 WASM and real BLS12-381 proofs
+stellar contract build
+cargo test -p private-credit-vault --test bench -- --ignored --nocapture   # full zk_spend cost
+```
+
+- Public inputs `>= r` are rejected (`NonCanonicalInput`) before the nullifier lookup and the pairing check.
+- Every commitment is stored on-chain (`get_leaf`), because RPC events are only kept for about 7 days.
+- `tx_expiry` is not inside the proof; `min_ledger_bound` is what a relayer cannot move (`ledger <= bound`).
 - A card secret moved to another slot gets a fresh first-spend nullifier, so its spent total restarts.
+- Error codes: 1 InvalidProof, 2 StaleActiveRoot, 3 UnknownStateRoot, 4 NullifierSpent, 5 Expired, 6 TreeFull,
+  7 BadRecipient, 8 BadOracle, 9 OracleDeviation, 10 StressHf, 11 DebtTooHigh, 12 Reconcile,
+  13 NonCanonicalInput, 14 BadAmount, 15 BadConfig, 16 ContextMismatch.
 
-Budget reading (host functions only): verify 52.2M + one tree append 23.0M instructions; Testnet allows 400M per tx.
+Measured locally with every contract as WASM (stand-in Reflector feed): `zk_spend` = 80.7M instructions of 400M,
+21.1 MB memory of 41.9 MB, 7 entries written, 3,280 bytes written.
