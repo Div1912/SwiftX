@@ -4,9 +4,9 @@
 
 # SWITCH
 
-### Move your Blend loan, borrow, pay and share credit on Stellar, each in one signature.
+### Move your loan, borrow, pay and share credit on Stellar, each in one signature.
 
-SWITCH is a credit layer on top of **Blend V2**. It moves a whole loan (debt and collateral) to a better pool in **one atomic transaction with no upfront repayment capital**, lets you **pay anyone in USDC by borrowing the shortfall in the same transaction**, and lets you **give a wallet you trust a capped credit line** that it can spend with one signature and no collateral of its own. Every guarantee is enforced by Soroban contracts, not by the app.
+SWITCH is a credit layer on top of **Blend V2**. It moves a whole loan to a better pool in **one atomic transaction with no upfront repayment capital**, lets you **pay anyone in USDC by borrowing the shortfall** in the same transaction, and lets a wallet you trust spend a **capped credit line**. It also has **private spend cards backed by zero-knowledge (ZK) proofs**, and lets **AI agents pay for data over x402 (HTTP 402)** with such a card. Spending limits and safety checks are enforced by Soroban contracts, not by the app.
 
 [![CI](https://github.com/Div1912/SwiftX/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/SwiftX/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Contract tests](https://img.shields.io/badge/contract_tests-37-brightgreen) &nbsp;•&nbsp; ![Unit tests](https://img.shields.io/badge/unit_tests-40-brightgreen)
 
@@ -16,9 +16,20 @@ SWITCH is a credit layer on top of **Blend V2**. It moves a whole loan (debt and
 
 > **Testnet only, unaudited.** Do not use real funds. Everything below was executed on Stellar Testnet, and every claim links to a real transaction or to a test you can run.
 
-[**Live demo**](https://swift-six-peach.vercel.app/) · [The problem](#the-problem) · [The solution](#the-solution) · [Stellar tools](#stellar-tools-used) · [Features](#features) · [Product tour](#product-tour) · [Architecture](#architecture) · [Contracts](#smart-contracts-soroban) · [Proof](#testnet-proof-real-transactions) · [Run it](#getting-started)
+[**Live demo**](https://swift-six-peach.vercel.app/) · [The problem](#the-problem) · [The solution](#the-solution) · [Stellar tools](#stellar-tools-used) · [Features](#features) · [Product tour](#product-tour) · [Architecture](#architecture) · [ZK and x402](#v4-private-zk-spend-and-x402-payments-testnet) · [Contracts](#smart-contracts) · [Proof](#testnet-proof-real-transactions) · [Run it](#getting-started)
 
 </div>
+
+## What SWITCH does
+
+| | Feature | In one line |
+|---|---|---|
+| 🔁 | **Switch pool** | Move a whole loan to a better pool in one transaction, with no repayment cash. |
+| 💸 | **Pay** | Pay in USDC and borrow any shortfall in the same transaction. |
+| 🤝 | **Credit lines** | Let someone you trust spend a capped amount against your collateral. |
+| 🕶️ | **ZK private cards** | A zero-knowledge proof pays the merchant. The card, its limit and its balance stay hidden. |
+| 🤖 | **x402 for AI agents** | An agent buys data over HTTP 402 and pays with a private card, through an MCP server. |
+| 🔑 | **No seed phrase** | Sign in with a passkey and receive money at `name@switch`. |
 
 ## Table of Contents
 
@@ -27,20 +38,19 @@ SWITCH is a credit layer on top of **Blend V2**. It moves a whole loan (debt and
 3. [Features](#features)
 4. [Product tour (screenshots of every page)](#product-tour)
 5. [Architecture](#architecture)
-6. [Smart contracts (Soroban)](#smart-contracts-soroban)
-7. [Deployed contracts (Stellar Testnet)](#deployed-contracts-stellar-testnet)
-8. [Testnet proof: real transactions](#testnet-proof-real-transactions)
-9. [V2: Borrow, Pay and Repay](#v2-borrow-pay-and-repay)
-10. [V3: Credit lines (shared credit)](#v3-credit-lines-shared-credit)
-11. [V4: Private ZK spend](#v4-private-zk-spend-testnet)
-12. [SDK (`@switch/sdk`)](#sdk-switchsdk)
-13. [CLI](#cli)
-14. [API reference](#api-reference)
-15. [Getting started](#getting-started)
-16. [Project structure](#project-structure)
-17. [Security notes](#security-notes)
-18. [Honest limitations](#honest-limitations)
-19. [Roadmap](#roadmap)
+6. [Smart contracts and addresses](#smart-contracts)
+7. [Testnet proof: real transactions](#testnet-proof-real-transactions)
+8. [V2: Borrow, Pay and Repay](#v2-borrow-pay-and-repay)
+9. [V3: Credit lines (shared credit)](#v3-credit-lines-shared-credit)
+10. [V4: ZK private spend and x402](#v4-private-zk-spend-and-x402-payments-testnet)
+11. [SDK (`@switch/sdk`)](#sdk-switchsdk)
+12. [CLI](#cli)
+13. [API reference](#api-reference)
+14. [Getting started](#getting-started)
+15. [Project structure](#project-structure)
+16. [Security notes](#security-notes)
+17. [Honest limitations](#honest-limitations)
+18. [Roadmap](#roadmap)
 
 ---
 
@@ -76,6 +86,7 @@ SWITCH turns each of those problems into **one signature**, and puts the safety 
 | 3a: spend what you could borrow | **Pay.** Pays any address in USDC. Wallet cash is used first; any shortfall is borrowed in the **same transaction** by `CreditPayRouter`. | The router has no custody. It reverts unless the recipient got exactly the amount, your collateral is unchanged, debt is under your signed cap and health survives a price shock. |
 | 3b: let someone else spend | **Credit lines.** You lock XLM in your own vault and issue a capped, expiring USDC line to a wallet. That wallet pays with one signature and owns no collateral, no USDC and no trustline. | Every spend is checked on chain against the limit, expiry, oracle and a stressed health factor. You can cancel any time. Cancelling takes effect on the next ledger. |
 | First-time friction | **Passkey sign-in** (no extension, no seed phrase, fees paid for you), a **`name@switch` ID** instead of a long address, and one-click test funds. | The passkey never leaves your device. The fee server pays only for this app's contracts. The passkey stack is unaudited. |
+| Spending without showing your limit, or letting an agent pay | **ZK private cards and x402.** The sponsor hands out cards. A payment is a zero-knowledge proof, and an AI agent can use one to buy data over HTTP 402. | The contract verifies the proof, limit and health on chain. Amount and recipient are public. The proof setup is unaudited. |
 | Trust | **Testnet proof page** and on-chain history. | Nothing is listed as done unless the chain confirms it. Failed guards are shown as real reverted transactions. |
 
 The switch flow, in one picture:
@@ -111,6 +122,7 @@ Borrower signs ONE transaction
 | **Fee-bump transactions** | Sponsoring the fee of a loan move | `/api/sponsor` |
 | **Stellar Asset Contract and classic assets** | XLM as collateral, USDC as debt, one-click trustline | app banners |
 | **Soroban BLS12-381 and Poseidon host functions** | Verifying a zero-knowledge proof on chain for private spends | [`contracts/private-credit-vault`](./contracts/private-credit-vault) |
+| **x402** (HTTP 402 payments) and **MCP** | Letting an AI agent pay for data with a private card | `/api/x402/stellar-alpha`, [`packages/mcp-server`](./packages/mcp-server) |
 | **SEP-7** payment links and **SEP-53** message signing | Scanning payment QR codes, and proving wallet ownership for saved settings | [`apps/web/lib/qr.ts`](./apps/web/lib/qr.ts), `/api/data` |
 | **stellar-cli** 30.1, **Friendbot** and **Stellar Expert** | Building and deploying, free test XLM, and a public link for every proof | scripts and this README |
 
@@ -142,6 +154,14 @@ Borrower signs ONE transaction
 - **History from the chain:** issued, spent (amount and recipient) and cancelled, per line.
 - **Spender flow:** card, "Make a payment", "Repay what you used". The spender needs no collateral, no USDC and no trustline, only XLM for the network fee.
 - **Pay links:** a link prefills recipient, amount and label.
+
+**ZK private cards and x402 (V4)**
+- **Private spend:** a BLS12-381 Groth16 proof, checked on chain, shows that an active card with room under its limit approved exactly this payment. The holder signs nothing and needs no Stellar account.
+- **Encrypted memos and auditor link:** invoices are encrypted to the sponsor, who can share a read-only statement.
+- **AI agents:** an MCP server gives an agent a card file and nothing else. A Policy Critic checks each payment first.
+- **x402:** `/api/x402/stellar-alpha` answers HTTP 402 and releases data after a 2 USDC private-card payment (our own `zk-spend` scheme).
+
+[How V4 works and its Testnet proof](#v4-private-zk-spend-and-x402-payments-testnet)
 
 **Wallet and onboarding**
 - **Two ways to sign in:** a passkey (Face ID, fingerprint, Windows Hello or your phone) that creates a smart wallet, or the Varial (formerly Freighter) extension. No passwords. Testnet only.
@@ -259,6 +279,8 @@ graph TD
         SP["/api/sponsor<br/>fee-bump wrapper, strict allowlist"]
         ACT["/api/activity<br/>saved history (Supabase, optional)"]
         FAU["/api/faucet<br/>test USDC, rate limited"]
+        RLY["/api/relay<br/>submits ZK spends"]
+        X402["/api/x402<br/>paid data, HTTP 402"]
     end
 
     subgraph Stellar["Stellar Testnet (Soroban)"]
@@ -266,10 +288,16 @@ graph TD
         RCV["FlashReceiver<br/>single-use ctx, callback auth"]
         CPR["CreditPayRouter<br/>borrow and pay"]
         VLT["DelegatedCreditVault<br/>one per wallet, capped lines"]
+        ZKV["PrivateCreditVault<br/>ZK private spends"]
         PA["Blend V2 Pool A"]
         PB["Blend V2 Pool B"]
         ADP["Reflector adapter (SEP-40)"]
     end
+
+    AG["AI agent<br/>MCP server"] --> RLY
+    AG --> X402
+    RLY --> ZKV
+    ZKV --> PB
 
     subgraph External
         FRE["Varial wallet or passkey"]
@@ -347,9 +375,37 @@ The receiver pre-authorizes only the exact deeper call `debt.transfer(receiver �
 
 ---
 
-## Smart contracts (Soroban)
+## Smart contracts
 
-### SwitchRouter: `contracts/switch-router/src/lib.rs` (272 lines)
+Eight Soroban contracts on **Stellar Testnet**. Click an address to open it on Stellar Expert.
+
+| # | Contract | What it does | Testnet address | Code |
+|---|---|---|---|---|
+| 1 | **SwitchRouter** | Moves a whole loan from pool A to pool B in one call | [`CBRUXKXWKQR445IZ3VIB5CUYLXCB5RJPGNLCZAP7I5AT5D7EJVKFAPEK`](https://stellar.expert/explorer/testnet/contract/CBRUXKXWKQR445IZ3VIB5CUYLXCB5RJPGNLCZAP7I5AT5D7EJVKFAPEK) | [272 lines, 15 tests](./contracts/switch-router) |
+| 2 | **FlashReceiver** | Takes Blend's flash loan and repays pool A | [`CA2T2455RO3MUZYTSU24YIPCZFMSYGIAWGNJZEN3G7QIHDOYHZOUZTMH`](https://stellar.expert/explorer/testnet/contract/CA2T2455RO3MUZYTSU24YIPCZFMSYGIAWGNJZEN3G7QIHDOYHZOUZTMH) | [99 lines](./contracts/flash-receiver) |
+| 3 | **CreditPayRouter** | Pays in USDC and borrows the shortfall in the same transaction | [`Pool A2: CD2PGO7T…5ESK`](https://stellar.expert/explorer/testnet/contract/CD2PGO7TIWE7M4MP2FWBZFJVRIXUISIZ5DYUQPUDPNJOQKUKBRQY5ESK)<br/>[`Pool B2: CBL347D4…7RMM`](https://stellar.expert/explorer/testnet/contract/CBL347D44AGW5JMO2WAKH7DYUQX7GU4LD6CK7P7SXU5ZLQ2Y3KTP7RMM) | [166 lines, 6 tests](./contracts/credit-pay-router) |
+| 4 | **DelegatedCreditVault** | A capped, expiring credit line another wallet can spend. One vault per owner | [`Demo vault: CDN4J6JA…54KE`](https://stellar.expert/explorer/testnet/contract/CDN4J6JAIT4MYBMBGFAJNXRHDIBTMTXPQBFSAJY6DIEJNVL6MBU354KE) | [218 lines, 6 tests](./contracts/delegated-credit-vault) |
+| 5 | **PrivateCreditVault** | Private card spends, verified with a zero-knowledge proof | [`CAJQSMKHQFC6LKUW6DEN34DFOIRQ5LJBJIENYOC5MRVMQAZFOYMWBCDN`](https://stellar.expert/explorer/testnet/contract/CAJQSMKHQFC6LKUW6DEN34DFOIRQ5LJBJIENYOC5MRVMQAZFOYMWBCDN) | [332 lines, 10 tests](./contracts/private-credit-vault) |
+| 6 | **SwitchNames** | `name@switch` universal IDs | [`CALAIPPGZN6NIYVVUI564IEU56J2BDVMSHN3KGCGNQ6OOS2LENS5PYDQ`](https://stellar.expert/explorer/testnet/contract/CALAIPPGZN6NIYVVUI564IEU56J2BDVMSHN3KGCGNQ6OOS2LENS5PYDQ) | [112 lines](./contracts/switch-names) |
+| 7 | **ReflectorAdapter** | Turns the Reflector price feed into the SEP-40 oracle Blend reads | [`CAX2QB43UZDQVNDLDGK4J2JR6X4FVNS4DZQOI5A2E5RK53DP3OLXQE4C`](https://stellar.expert/explorer/testnet/contract/CAX2QB43UZDQVNDLDGK4J2JR6X4FVNS4DZQOI5A2E5RK53DP3OLXQE4C) | [67 lines](./contracts/reflector-adapter) |
+| 8 | **MockOracle** | Controllable prices, for tests and the first pools only | [`CCKOV2W2MK7LTUHZXTIYKLN2V22C7V45YQ5HHBRJLGFAHHXVSRMUNEWC`](https://stellar.expert/explorer/testnet/contract/CCKOV2W2MK7LTUHZXTIYKLN2V22C7V45YQ5HHBRJLGFAHHXVSRMUNEWC) | [48 lines](./contracts/mock-oracle) |
+
+### Pools and tokens they use
+
+| Item | Address |
+|---|---|
+| **Pool A2** (source, Reflector-priced) | [`CABLICNPMG2NVW5THEIZX7UJA7XGOV77BEBQC3PHDUKI3O2CA2W2HRES`](https://stellar.expert/explorer/testnet/contract/CABLICNPMG2NVW5THEIZX7UJA7XGOV77BEBQC3PHDUKI3O2CA2W2HRES) |
+| **Pool B2** (destination, Reflector-priced) | [`CBZVZOFB5UQ6V4SOAQYSKR27WYKA25JDBLJVY43CVYY47MDGALLDRAPU`](https://stellar.expert/explorer/testnet/contract/CBZVZOFB5UQ6V4SOAQYSKR27WYKA25JDBLJVY43CVYY47MDGALLDRAPU) |
+| Test USDC (debt asset) | [`CACBQB2YRZSIHRKN4HIZ2H7R7MBKNNCQI4CKXFINV3A74EOWPEHQU4II`](https://stellar.expert/explorer/testnet/contract/CACBQB2YRZSIHRKN4HIZ2H7R7MBKNNCQI4CKXFINV3A74EOWPEHQU4II) |
+| XLM SAC (collateral asset) | [`CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`](https://stellar.expert/explorer/testnet/contract/CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC) |
+| Reflector Testnet CEX/USD feed (14 decimals, 300 s resolution) | [`CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63) |
+
+All IDs are also in [`apps/cli/testnet.json`](./apps/cli/testnet.json), which the CLI, the scripts and the web app read.
+
+<details>
+<summary><b>How the loan move works: signed fields, the three rules and error codes</b></summary>
+
+#### SwitchRouter: `contracts/switch-router/src/lib.rs` (272 lines)
 
 | Function | Description |
 |---|---|
@@ -391,14 +447,14 @@ Extra reconciliation: collateral actually released by A, collateral actually dep
 | `OracleDeviation` | 9 | Destination price too far from the reference |
 | `Reconcile` | 10 | Collateral accounting mismatch |
 
-### FlashReceiver: `contracts/flash-receiver/src/lib.rs` (99 lines)
+#### FlashReceiver: `contracts/flash-receiver/src/lib.rs` (99 lines)
 
 | Function | Description |
 |---|---|
 | `prepare(ctx)` | Router only. Stores a single-use context (borrower, assets, R, W). |
 | `exec_op(from, token, amount, fee)` | Blend callback. Requires Pool B as caller, **consumes the context first**, checks borrower/asset/amount/fee, authorizes only the exact `debt.transfer(self → A, R)`, then calls `A.submit`. Never calls the router or Pool B. |
 
-### Supporting contracts
+#### Supporting contracts
 
 | Contract | Purpose |
 |---|---|
@@ -406,59 +462,38 @@ Extra reconciliation: collateral actually released by A, collateral actually dep
 | `contracts/mock-oracle` (48 lines) | Controllable oracle for tests and the first Testnet pools. |
 | `contracts/blend-wasm/pool_v2.0.0.wasm` | Pinned Blend V2 pool WASM (sha256 `a41fc53d…350e`), imported with `contractimport!`. The full Blend repo is never cloned or compiled. |
 
----
+</details>
 
-## Deployed contracts (Stellar Testnet)
-
-Network: **Stellar Testnet** (`Test SDF Network ; September 2015`). Click an ID to open it on Stellar Expert.
-
-### SWITCH contracts
-
-| Contract | Address |
-|---|---|
-| **SwitchRouter v3** (current, A2 → B2) | [`CBRUXKXWKQR445IZ3VIB5CUYLXCB5RJPGNLCZAP7I5AT5D7EJVKFAPEK`](https://stellar.expert/explorer/testnet/contract/CBRUXKXWKQR445IZ3VIB5CUYLXCB5RJPGNLCZAP7I5AT5D7EJVKFAPEK) |
-| **FlashReceiver v3** | [`CA2T2455RO3MUZYTSU24YIPCZFMSYGIAWGNJZEN3G7QIHDOYHZOUZTMH`](https://stellar.expert/explorer/testnet/contract/CA2T2455RO3MUZYTSU24YIPCZFMSYGIAWGNJZEN3G7QIHDOYHZOUZTMH) |
-| **Reflector adapter** (SEP-40) | [`CAX2QB43UZDQVNDLDGK4J2JR6X4FVNS4DZQOI5A2E5RK53DP3OLXQE4C`](https://stellar.expert/explorer/testnet/contract/CAX2QB43UZDQVNDLDGK4J2JR6X4FVNS4DZQOI5A2E5RK53DP3OLXQE4C) |
-| SwitchRouter v2 (older, mock-oracle pools) | [`CCAAPKSOQRXCZB72XIQJWTGEJ3GT3DIZCPEBSHRDEBYJRCRPHEUI5CX6`](https://stellar.expert/explorer/testnet/contract/CCAAPKSOQRXCZB72XIQJWTGEJ3GT3DIZCPEBSHRDEBYJRCRPHEUI5CX6) |
-| FlashReceiver v2 | [`CCHLB5RZYVYHZ72IABDGWUYQHT4MBUQD3MSVWPHU3VGXRCVMUPMYILFD`](https://stellar.expert/explorer/testnet/contract/CCHLB5RZYVYHZ72IABDGWUYQHT4MBUQD3MSVWPHU3VGXRCVMUPMYILFD) |
-| Reference oracle (mock, v2) | [`CCKOV2W2MK7LTUHZXTIYKLN2V22C7V45YQ5HHBRJLGFAHHXVSRMUNEWC`](https://stellar.expert/explorer/testnet/contract/CCKOV2W2MK7LTUHZXTIYKLN2V22C7V45YQ5HHBRJLGFAHHXVSRMUNEWC) |
-
-### Universal IDs
-
-| Item | Value |
-|---|---|
-| **SwitchNames** (`contracts/switch-names`) | [`CALAIPPGZN6NIYVVUI564IEU56J2BDVMSHN3KGCGNQ6OOS2LENS5PYDQ`](https://stellar.expert/explorer/testnet/contract/CALAIPPGZN6NIYVVUI564IEU56J2BDVMSHN3KGCGNQ6OOS2LENS5PYDQ) |
-| ID claimed by a passkey wallet | [`c62cb18c…81e2fd`](https://stellar.expert/explorer/testnet/tx/c62cb18cf3cc8474ceb04adf2699b244e8ee927ad65da1241e8fe1feeb81e2fd) |
-| Passkey wallet paid `demo_store@switch` | [`33b49e2a…7be117e0`](https://stellar.expert/explorer/testnet/tx/33b49e2a32b3aaa538ab6db513af259ce08ba6403a8949e63d241efa6be117e0) |
-
-These runs used a virtual passkey authenticator in headless Edge, not a real device.
-
-### Blend V2 pools and infrastructure (our own Testnet stack)
+<details>
+<summary><b>Older deployments, Blend infrastructure and other IDs</b></summary>
 
 | Item | Address |
 |---|---|
-| **Pool A2** (source, Reflector-priced) | [`CABLICNPMG2NVW5THEIZX7UJA7XGOV77BEBQC3PHDUKI3O2CA2W2HRES`](https://stellar.expert/explorer/testnet/contract/CABLICNPMG2NVW5THEIZX7UJA7XGOV77BEBQC3PHDUKI3O2CA2W2HRES) |
-| **Pool B2** (destination, Reflector-priced) | [`CBZVZOFB5UQ6V4SOAQYSKR27WYKA25JDBLJVY43CVYY47MDGALLDRAPU`](https://stellar.expert/explorer/testnet/contract/CBZVZOFB5UQ6V4SOAQYSKR27WYKA25JDBLJVY43CVYY47MDGALLDRAPU) |
+| SwitchRouter v2 (older, mock-oracle pools) | [`CCAAPKSOQRXCZB72XIQJWTGEJ3GT3DIZCPEBSHRDEBYJRCRPHEUI5CX6`](https://stellar.expert/explorer/testnet/contract/CCAAPKSOQRXCZB72XIQJWTGEJ3GT3DIZCPEBSHRDEBYJRCRPHEUI5CX6) |
+| FlashReceiver v2 | [`CCHLB5RZYVYHZ72IABDGWUYQHT4MBUQD3MSVWPHU3VGXRCVMUPMYILFD`](https://stellar.expert/explorer/testnet/contract/CCHLB5RZYVYHZ72IABDGWUYQHT4MBUQD3MSVWPHU3VGXRCVMUPMYILFD) |
 | Old Pool A (mock oracle) | [`CBC3DIG2IMNMCC2UDC7ZVVEOTARK6QD5HQMST7VK735HOO7XQTCC7SVB`](https://stellar.expert/explorer/testnet/contract/CBC3DIG2IMNMCC2UDC7ZVVEOTARK6QD5HQMST7VK735HOO7XQTCC7SVB) |
 | Old Pool B (mock oracle) | [`CDJNW44UEJ7OM5FAGSZABXQ3MJC75H6EV3THEYO7PSPDDKTZT27KFPGM`](https://stellar.expert/explorer/testnet/contract/CDJNW44UEJ7OM5FAGSZABXQ3MJC75H6EV3THEYO7PSPDDKTZT27KFPGM) |
 | Pool factory | [`CAPQXQ3UKMBZEK3PGZELR46D7DMT3R4E3URVNT524YYXSLEQWVCMRIKK`](https://stellar.expert/explorer/testnet/contract/CAPQXQ3UKMBZEK3PGZELR46D7DMT3R4E3URVNT524YYXSLEQWVCMRIKK) |
 | Backstop | [`CAYPN3UTAWY7ZSR6VO7DPDZ7YZ5ICJIXN2QBYHA6E6GZLRSTSLLWUBQB`](https://stellar.expert/explorer/testnet/contract/CAYPN3UTAWY7ZSR6VO7DPDZ7YZ5ICJIXN2QBYHA6E6GZLRSTSLLWUBQB) |
 | Emitter | [`CBCOVFWXMMSTC5AUQYLW6N4KPCQICTNQHS6GL3Q6VN4PSUBMQGVLLIPK`](https://stellar.expert/explorer/testnet/contract/CBCOVFWXMMSTC5AUQYLW6N4KPCQICTNQHS6GL3Q6VN4PSUBMQGVLLIPK) |
-| Test USDC (debt asset) | [`CACBQB2YRZSIHRKN4HIZ2H7R7MBKNNCQI4CKXFINV3A74EOWPEHQU4II`](https://stellar.expert/explorer/testnet/contract/CACBQB2YRZSIHRKN4HIZ2H7R7MBKNNCQI4CKXFINV3A74EOWPEHQU4II) |
-| XLM SAC (collateral asset) | [`CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`](https://stellar.expert/explorer/testnet/contract/CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC) |
-
-### External
-
-| Item | Address |
-|---|---|
-| Reflector Testnet CEX/USD feed (14 decimals, 300 s resolution) | [`CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63) |
 | Fee sponsor account (Testnet) | [`GCYOWNF4MLPXXIW4TS2LSRGFXBEEGBV6XEZNV7FSXZJ7NPSAGCEN7PX2`](https://stellar.expert/explorer/testnet/account/GCYOWNF4MLPXXIW4TS2LSRGFXBEEGBV6XEZNV7FSXZJ7NPSAGCEN7PX2) |
+| Credit vault WASM hash | `1ab39abb9bfa3d42fdeb16a8fb27b6dd7df411c8ffbb6475d0590c6ecaf92f4d` |
+| Private vault WASM sha256 | `f1d2f83bc5797800da02c9950b03f18016488119dcb2bc59d53823455b1a1b27` |
 
-The same IDs live in [`apps/cli/testnet.json`](./apps/cli/testnet.json), which the CLI, SDK scripts and web app all read.
+</details>
 
 ---
 
 ## Testnet proof: real transactions
+
+### Universal IDs and passkey wallets
+
+| Item | Value |
+|---|---|
+| ID claimed by a passkey wallet | [`c62cb18c…81e2fd`](https://stellar.expert/explorer/testnet/tx/c62cb18cf3cc8474ceb04adf2699b244e8ee927ad65da1241e8fe1feeb81e2fd) |
+| Passkey wallet paid `demo_store@switch` | [`33b49e2a…7be117e0`](https://stellar.expert/explorer/testnet/tx/33b49e2a32b3aaa538ab6db513af259ce08ba6403a8949e63d241efa6be117e0) |
+
+These runs used a virtual passkey authenticator in headless Edge, not a real device.
 
 Every row is a real Stellar Testnet transaction. The failures were sent **on purpose** so each guard has a real, inspectable failed transaction.
 
@@ -522,7 +557,8 @@ Three flows sit next to the migration, all in the web app (`/app/borrow`, `/app/
 - **Pay:** pay any Stellar address in USDC. Wallet cash is used first and the shortfall is borrowed in the **same transaction** by `CreditPayRouter.borrow_and_pay`. If your wallet already covers the payment, it is sent as a normal transfer and no lending is involved.
 - **Repay (Cashflow Shield):** you give a target health factor, an optional amount to keep and an optional limit. It suggests the exact repayment (rounded up) and sends a standard Blend `Repay`. It uses your live wallet balance plus the amount you type, with no event scanner.
 
-### CreditPayRouter: `contracts/credit-pay-router/src/lib.rs` (166 lines)
+<details>
+<summary><b>CreditPayRouter: what it checks on chain</b></summary>
 
 `borrow_and_pay(intent)` is signed once by the borrower. The auth tree is exactly `Pool.submit(Borrow B)` then `USDC.transfer(borrower -> recipient, P)`. The router has no custody and needs no token approval. After both calls it reverts everything unless:
 
@@ -533,10 +569,7 @@ Three flows sit next to the migration, all in the web app (`/app/borrow`, `/app/
 
 One instance is pinned per pool (one pool, USDC debt, XLM collateral). It emits one `Paid` event. 6 integration tests: happy mixed pay with the exact auth tree, stressed-HF revert, stale and deviating oracle, expired intent and missing signature, failed transfer rolling the borrow back, zero-cash pay.
 
-| Contract | Address |
-|---|---|
-| CreditPayRouter, Pool A2 | `CD2PGO7TIWE7M4MP2FWBZFJVRIXUISIZ5DYUQPUDPNJOQKUKBRQY5ESK` |
-| CreditPayRouter, Pool B2 | `CBL347D44AGW5JMO2WAKH7DYUQX7GU4LD6CK7P7SXU5ZLQ2Y3KTP7RMM` |
+</details>
 
 ### V2 Testnet proof (the first row signed in the browser with Freighter, the rest with a stellar-cli test key via `scripts/credit-proof.ts`)
 
@@ -564,7 +597,8 @@ An **issuer** locks XLM collateral in a vault of their own and gives a **spender
 4. **The line shows up on the spender's wallet by itself.** The app reads `LineGranted` events for the connected wallet from the RPC and keeps only vaults whose code is the pinned WASM. "Copy link for spender" also exists, but nobody has to use it.
 5. **The spender pays** from their card with one signature, and can repay what they used. The issuer sees every spend and can repay the vault debt, or cancel the line, from the line's card.
 
-### DelegatedCreditVault: `contracts/delegated-credit-vault/src/lib.rs` (218 lines, 6 integration tests)
+<details>
+<summary><b>DelegatedCreditVault: calls and checks</b></summary>
 
 One vault per sponsor. The **vault contract itself owns the Blend position**, so the delegate never needs collateral and the sponsor signs nothing when a delegate spends.
 
@@ -577,10 +611,7 @@ One vault per sponsor. The **vault contract itself owns the Blend position**, so
 
 Every `spend` is checked on chain: line active and not expired, amount within the remaining limit, pool oracle fresh for both assets and within the configured deviation of the reference oracle, recipient got exactly the amount, vault idle USDC and collateral unchanged, total debt at most the signed `max_final_debt`, and the health factor after the line's price shock at least the higher of the line's floor and the vault's floor. Any failure reverts everything. Errors: 1 Unauthorized, 2 LineRevoked, 3 LineExpired, 4 LimitExceeded, 5 BadRecipient, 6 BadOracle, 7 OracleDeviation, 8 StressHf, 9 DebtTooHigh, 10 Reconcile (decoded by `DELEGATE_ERRORS`; a `#10` raised by the USDC token is reported as a token balance error, not as Reconcile).
 
-| Contract | Address |
-|---|---|
-| DelegatedCreditVault, Pool B2 (sponsor `GB3JWK…2UQ6`) | [`CDN4J6JAIT4MYBMBGFAJNXRHDIBTMTXPQBFSAJY6DIEJNVL6MBU354KE`](https://stellar.expert/explorer/testnet/contract/CDN4J6JAIT4MYBMBGFAJNXRHDIBTMTXPQBFSAJY6DIEJNVL6MBU354KE) |
-| WASM hash | `1ab39abb9bfa3d42fdeb16a8fb27b6dd7df411c8ffbb6475d0590c6ecaf92f4d` |
+</details>
 
 ### V3 Testnet proof (signed with stellar-cli test keys via `scripts/delegate-proof.ts`)
 
@@ -606,7 +637,7 @@ The shared demo vault above is read-only for everyone else: its line is **revoke
 - **Weak oracle deviation check on Testnet:** the reference oracle is the same Reflector adapter the pool uses (as in V2).
 - One vault serves one pool, USDC debt and XLM collateral. Testnet only, unaudited. Saved history reuses the existing `open`, `pay` and `repay` kinds.
 
-## V4: Private ZK spend (Testnet)
+## V4: Private ZK spend and x402 payments (Testnet)
 
 V4 has four parts: private spend cards (zero-knowledge), encrypted accounting, an MCP server for AI agents, and an
 HTTP 402 (x402) endpoint the agent pays.
@@ -801,7 +832,7 @@ The sponsor cannot change contract authorization, resource limits or debt obliga
 
 ### `/api/relay`: gasless V4 spends (Testnet only)
 
-`GET` reports the relayer and the pinned vault. `POST` submits a `zk_spend` proof; see [V4](#v4-private-zk-spend-testnet).
+`GET` reports the relayer and the pinned vault. `POST` submits a `zk_spend` proof; see [V4](#v4-private-zk-spend-and-x402-payments-testnet).
 
 ### `/api/v4/records`: encrypted spend records
 
@@ -810,7 +841,7 @@ only after the transaction is confirmed to be a call to the pinned vault and, fo
 
 ### `/api/x402/stellar-alpha`: paid data (HTTP 402)
 
-See [V4](#v4-private-zk-spend-testnet).
+See [V4](#v4-private-zk-spend-and-x402-payments-testnet).
 
 ### `/api/faucet`: test USDC (Testnet only)
 
