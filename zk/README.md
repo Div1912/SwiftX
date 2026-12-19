@@ -31,7 +31,7 @@ Re-running the setup makes new keys, so a deployed vault's verifying key would n
 
 ```
 npm run zk:fixtures                                   # real proofs for the Rust tests (only if the keys change)
-cargo test -p private-credit-vault                    # 9 tests, real Blend V2 WASM and real BLS12-381 proofs
+cargo test -p private-credit-vault                    # 10 tests, real Blend V2 WASM and real BLS12-381 proofs
 stellar contract build
 cargo test -p private-credit-vault --test bench -- --ignored --nocapture   # full zk_spend cost
 ```
@@ -43,6 +43,9 @@ cargo test -p private-credit-vault --test bench -- --ignored --nocapture   # ful
 - Error codes: 1 InvalidProof, 2 StaleActiveRoot, 3 UnknownStateRoot, 4 NullifierSpent, 5 Expired, 6 TreeFull,
   7 BadRecipient, 8 BadOracle, 9 OracleDeviation, 10 StressHf, 11 DebtTooHigh, 12 Reconcile,
   13 NonCanonicalInput, 14 BadAmount, 15 BadConfig, 16 ContextMismatch.
+
+Deployed on Testnet (`apps/cli/testnet.json`, key `private`; proofs in the root README). A confirmed `zk_spend`
+there used 87.5M instructions and 8.1 MB of memory.
 
 Measured locally with every contract as WASM (stand-in Reflector feed): `zk_spend` = 80.7M instructions of 400M,
 21.1 MB memory of 41.9 MB, 7 entries written, 3,280 bytes written.

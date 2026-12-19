@@ -32,14 +32,15 @@ SWITCH is a credit layer on top of **Blend V2**. It moves a whole loan (debt and
 8. [Testnet proof: real transactions](#testnet-proof-real-transactions)
 9. [V2: Borrow, Pay and Repay](#v2-borrow-pay-and-repay)
 10. [V3: Credit lines (shared credit)](#v3-credit-lines-shared-credit)
-11. [SDK (`@switch/sdk`)](#sdk-switchsdk)
-12. [CLI](#cli)
-13. [API reference](#api-reference)
-14. [Getting started](#getting-started)
-15. [Project structure](#project-structure)
-16. [Security notes](#security-notes)
-17. [Honest limitations](#honest-limitations)
-18. [Roadmap](#roadmap)
+11. [V4: Private ZK spend](#v4-private-zk-spend-testnet)
+12. [SDK (`@switch/sdk`)](#sdk-switchsdk)
+13. [CLI](#cli)
+14. [API reference](#api-reference)
+15. [Getting started](#getting-started)
+16. [Project structure](#project-structure)
+17. [Security notes](#security-notes)
+18. [Honest limitations](#honest-limitations)
+19. [Roadmap](#roadmap)
 
 ---
 
@@ -560,6 +561,74 @@ The shared demo vault above is read-only for everyone else: its line is **revoke
 - **Weak oracle deviation check on Testnet:** the reference oracle is the same Reflector adapter the pool uses (as in V2).
 - One vault serves one pool, USDC debt and XLM collateral. Testnet only, unaudited. Saved history reuses the existing `open`, `pay` and `repay` kinds.
 
+## V4: Private ZK spend (Testnet)
+
+A **sponsor** locks XLM in a vault of their own and hands out private spend cards. A card holder pays a merchant by
+making a BLS12-381 Groth16 proof that an active card with room under its limit authorised exactly this payment. The
+holder signs nothing and needs no Stellar account: a relayer submits the proof and pays the network fee.
+
+- **Public:** amount, recipient, vault, time and the vault's debt. **Private:** the card secret, its limit, what is
+  left on it and which card of the set spent. The anonymity set is only as large as the number of cards and spends
+  sharing the vault; this demo has two cards.
+- **Unaudited, single-contributor trusted setup.** Whoever kept the setup randomness could forge proofs and borrow
+  up to the vault's stress floor. Testnet only.
+
+| Piece | Where |
+|---|---|
+| Circuit, prover, byte encoding | `zk/`, `sdk/zk.ts` (see [`zk/README.md`](zk/README.md)) |
+| `PrivateCreditVault` | `contracts/private-credit-vault` (10 integration tests on real Blend V2 WASM with real proofs) |
+| Gasless relayer | `apps/web/app/api/relay/route.ts`, `POST /api/relay`, payload in `sdk/private.ts` |
+| Testnet vault (Pool B2) | [`CAJQSMKHQFC6LKUW6DEN34DFOIRQ5LJBJIENYOC5MRVMQAZFOYMWBCDN`](https://stellar.expert/explorer/testnet/contract/CAJQSMKHQFC6LKUW6DEN34DFOIRQ5LJBJIENYOC5MRVMQAZFOYMWBCDN) |
+| WASM sha256 | `f1d2f83bc5797800da02c9950b03f18016488119dcb2bc59d53823455b1a1b27` |
+
+### `/api/relay`
+
+Body: `{ vaultId, proof, publicInputs, recipient, maxFinalDebt, txExpiry, memoHash, encryptedMemo? }`. It serves only
+the pinned vault, simulates `zk_spend` before signing, so a refused request costs no gas, and answers
+`{ error: { code, name, message, source } }` with the codes in `sdk/zk-errors.ts`. Rate limits (per IP and per vault)
+are kept in memory, so they reset on restart and are per server instance. It needs `SWITCH_RELAYER_SECRET`, a funded
+account used for nothing else; the most it pays for one submission is 3 XLM.
+
+### Oracle on Testnet (read this)
+
+Testnet shares one Reflector adapter: Pool B2 prices from it and the vault's `ref_oracle` is the same contract, so the
+deviation guard compares a source with itself and **does not protect anything on Testnet**. The guard is tested in Rust
+(`contracts/private-credit-vault/tests/vault.rs`, a reference price 2% away is refused), and `ref_oracle` is a
+constructor argument that accepts an independent secondary SEP-40 feed on Mainnet.
+
+### Storage rent
+
+Spend commitments, nullifiers and the tree are written with 500,000 ledgers (about 29 days) of life; anyone can extend
+them, and an archived entry can only be restored, never recreated, so a spent nullifier stays spent. The sponsor paid
+the code rent at deploy. `zk_spend` never renews it (that costs far more than a spend); sponsor calls and `repay` renew
+it once less than 100,000 ledgers remain.
+
+### V4 Testnet proof (`scripts/v4-zk-proof.ts`, spends sent through `/api/relay`)
+
+| Proof | What happened | Transaction |
+|---|---|---|
+| V4-P1 | deploy the vault; deposit 1200 XLM; commit the two-card set | [`33468de2…7460`](https://stellar.expert/explorer/testnet/tx/33468de2b30ec38950564d0e4969bd6d73dad4d302deccc4e6a0d77d1d937460) [`27864a6b…b932`](https://stellar.expert/explorer/testnet/tx/27864a6b333f270a4d74593bb4d46d6d36a52842d6c22dcfe7a7171ce7d5b932) [`5c61afee…cfe8`](https://stellar.expert/explorer/testnet/tx/5c61afeed4873cfec482e985192cbed503634ffa7700245bfbefc28495fccfe8) |
+| V4-P2 | gasless private spend of 5 USDC, straight to the merchant; the holder has no account at all | [`35732ce3…3f6b`](https://stellar.expert/explorer/testnet/tx/35732ce35ecbb175c561824225fd5ce463f05033aba287104ff6542ff1fa3f6b) |
+| V4-P3 | chained spend of 7 USDC on the state left by P2 (12 of 100 used) | [`47e8bd3f…1a04`](https://stellar.expert/explorer/testnet/tx/47e8bd3ff68b7cae7258cd65e654ad0c2190b081e3f03d012f1adb6269b41a04) |
+| V4-P4 | replayed spend forced on chain, reverts `#4 NullifierSpent` | [`ecfd3391…b067`](https://stellar.expert/explorer/testnet/tx/ecfd33910b74318e3c3a48c4bb04c5ccd749382a1499cbf3c574acc337beb067) |
+| V4-P4 | tampered amount forced on chain, reverts `#1 InvalidProof` | [`9ce2ccfa…0a38`](https://stellar.expert/explorer/testnet/tx/9ce2ccfabf1524fbae45c28837588abd10338e0dc819f621985315be70050a38) |
+| V4-P5 | sponsor revokes the card (one transaction) | [`019b111d…9d32`](https://stellar.expert/explorer/testnet/tx/019b111d94f87da89418c6baea6fabe135761c885d22c81b1ffb351d048b9d32) |
+| V4-P5 | the revoked card's spend reverts `#2 StaleActiveRoot` | [`b699c805…956a`](https://stellar.expert/explorer/testnet/tx/b699c8056a1ea1029ca62a085807cb6f857bf505675fc0fe615a5e11ad07956a) |
+| V4-Repay | `repay` 8 USDC: debt 12.00 to 4.00, health factor 6.86 to 20.58 | [`ccaf213d…adb1`](https://stellar.expert/explorer/testnet/tx/ccaf213d74d04ce1ed5beaab2b583b5d503d4d378791e3aca60c5c6d352fadb1) |
+
+The relayer also refused a replay (#4), a tampered amount (#1), `nullifier + r` (#13), a changed debt cap (#16), a
+spend past the stress floor (#10) and the revoked card (#2), each at zero gas.
+
+**Cost of a confirmed `zk_spend` on Testnet:** 87.5M CPU instructions of the 400M limit, 8.1 MB memory of 41.9 MB,
+23 entries read, 7 written (3,172 bytes), fee 0.105 XLM for the first spend and 0.073 XLM for the second.
+
+### Run it
+
+```bash
+npm run web:build && npx next start apps/web -p 3100      # with SWITCH_RELAYER_SECRET in apps/web/.env.local
+npx tsx scripts/v4-zk-proof.ts p2                          # then p3, p4, p5, repay (p1 deploys a fresh vault)
+```
+
 ## SDK (`@switch/sdk`)
 
 One shared TypeScript implementation: quote, simulation, decoding and receipts. The web app and the CLI are thin clients on top of it. All amounts are raw `bigint` (i128); there are no floats near amounts.
@@ -626,6 +695,10 @@ It refuses (HTTP 400 / 403 / 429 / 503) anything that is not exactly:
 The sponsor cannot change contract authorization, resource limits or debt obligations: the borrower still signs the migration. If sponsorship fails, the web app offers **"Pay the fee myself instead"**, so the normal Freighter path never breaks.
 
 ---
+
+### `/api/relay`: gasless V4 spends (Testnet only)
+
+`GET` reports the relayer and the pinned vault. `POST` submits a `zk_spend` proof; see [V4](#v4-private-zk-spend-testnet).
 
 ### `/api/faucet`: test USDC (Testnet only)
 

@@ -66,5 +66,30 @@
         }
       }
     }
+  },
+  "private": {
+    "proofs": {
+      "deposit": "27864a6b333f270a4d74593bb4d46d6d36a52842d6c22dcfe7a7171ce7d5b932",
+      "cardsRoot": "5c61afeed4873cfec482e985192cbed503634ffa7700245bfbefc28495fccfe8",
+      "spend1": "35732ce35ecbb175c561824225fd5ce463f05033aba287104ff6542ff1fa3f6b",
+      "spend2": "47e8bd3ff68b7cae7258cd65e654ad0c2190b081e3f03d012f1adb6269b41a04",
+      "replayRevert": "ecfd33910b74318e3c3a48c4bb04c5ccd749382a1499cbf3c574acc337beb067",
+      "tamperedRevert": "9ce2ccfabf1524fbae45c28837588abd10338e0dc819f621985315be70050a38",
+      "revoke": "019b111d94f87da89418c6baea6fabe135761c885d22c81b1ffb351d048b9d32",
+      "revokedRevert": "b699c8056a1ea1029ca62a085807cb6f857bf505675fc0fe615a5e11ad07956a",
+      "repay": "ccaf213d74d04ce1ed5beaab2b583b5d503d4d378791e3aca60c5c6d352fadb1"
+    },
+    "wasmHash": "f1d2f83bc5797800da02c9950b03f18016488119dcb2bc59d53823455b1a1b27",
+    "pool": "B",
+    "vault": "CAJQSMKHQFC6LKUW6DEN34DFOIRQ5LJBJIENYOC5MRVMQAZFOYMWBCDN",
+    "sponsor": "GB3JWKPVZZAKCB2YUB5ET4TIONP32WGPEUXZZGBPILFBGSPM676K2UQ6",
+    "relayer": "GCR3R3D6QGXA66QBI2AW77CZF2KCTWC5EFDLP7G65Q7HJ24F66OOUZUE",
+    "merchant": "GDMEEQ45D5CDC3YRJNGDBKATTSPW2O54HDOZF6YVV44YAQNYNWEG64VA",
+    "maxOracleAge": 1800,
+    "maxDeviationBps": 100,
+    "vaultMinStressHf": "13000000",
+    "shockBps": "2000",
+    "uploadTx": "a61df638ae8bd7acc951cd6053e9899280250de14545bdc77d892044701cf5b0",
+    "deployTx": "33468de2b30ec38950564d0e4969bd6d73dad4d302deccc4e6a0d77d1d937460"
   }
 }
