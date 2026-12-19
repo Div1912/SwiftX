@@ -32,6 +32,8 @@
 .ob-choice-t b { font-size: 15.5px; }
 .ob-choice-t span { font-size: 13px; color: var(--color-mute); }
 .ob-arrow { color: var(--color-mute); }
+.ob-or { margin: 10px 0 0; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-mute); }
+.ob-note { margin: 0; padding: 12px 14px; border-radius: 16px; border: 1px dashed var(--color-line); font-size: 13px; color: var(--color-mute); }
 .ob-link { justify-self: center; background: none; border: 0; padding: 4px; font: inherit; font-size: 13px; color: var(--color-mute); text-decoration: underline; cursor: pointer; }
 .ob-card { display: grid; gap: 4px; justify-items: center; padding: 30px 20px; border-radius: 26px; color: #fff; background: linear-gradient(135deg, #2a2450, #6a5ce0); animation: rise 0.5s ease backwards; }
 .ob-card b { font-size: 34px; letter-spacing: -0.035em; }

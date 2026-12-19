@@ -69,7 +69,7 @@ export default function Onboarding() {
   }, []);
 
   const newPasskey = (where: "device" | "phone") => guard("Preparing…", async () => {
-    const s = await createPasskeyWallet(`SWITCH wallet ${new Date().toISOString().slice(0, 10)}`, where, setBusy);
+    const s = await createPasskeyWallet(`SWITCH wallet, ${new Date().toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}`, where, setBusy);
     await enter(asPasskey(s));
   });
   const existingPasskey = () => guard("Waiting for your passkey…", async () => enter(asPasskey(await signInPasskey())));
@@ -126,11 +126,12 @@ export default function Onboarding() {
           {stage === "start" && (
             <>
               <h1>Get started</h1>
-              <p className="muted">No seed phrase with a passkey, and SWITCH pays its network fees on Testnet.</p>
-              <Choice icon="device" title="Use this device" sub="Face ID, fingerprint or Windows Hello creates a new wallet." onClick={() => newPasskey("device")} disabled={!!busy} />
-              <Choice icon="phone" title="Use my phone" sub="Scan the code your browser shows; the phone's passkey signs." onClick={() => newPasskey("phone")} disabled={!!busy} />
+              <p className="muted">Been here before? Sign in the same way as last time and your ID comes back with it.</p>
+              <Choice icon="device" title="Sign in with passkey" sub="Opens the passkey wallet you already made." onClick={existingPasskey} disabled={!!busy} />
               <Choice icon="wallet" title="Connect Varial wallet" sub="Formerly Freighter. Needed for borrowing, repaying and switching." onClick={varial} disabled={!!busy} />
-              <button type="button" className="btn wide" onClick={existingPasskey} disabled={!!busy}>I already have a passkey</button>
+              <p className="ob-or">New to SWITCH?</p>
+              <Choice icon="phone" title="Create a new wallet" sub="Face ID, fingerprint or Windows Hello. No seed phrase. It gets its own new ID." onClick={() => newPasskey("device")} disabled={!!busy} />
+              <button type="button" className="ob-link" onClick={() => newPasskey("phone")} disabled={!!busy}>Create it with my phone instead</button>
               <p className="muted ids-none">Passkey wallets are Testnet Experimental (Unaudited Passkey Kit). Today they hold, send and receive; lending actions need Varial.</p>
             </>
           )}
@@ -139,13 +140,14 @@ export default function Onboarding() {
             <>
               <h1>Pick your ID</h1>
               <p className="muted">This is how people pay you. Signed in as <b>{short(account.address)}</b>{account.kind === "passkey" ? " (passkey wallet)" : " (Varial)"}.</p>
+              <p className="ob-note">This wallet has no ID yet, and one ID belongs to one wallet. Already have an ID? Go back and use the passkey or Varial account you made it with.</p>
               {unfunded && (
                 <div className="alert alert-warn">This wallet has no test XLM yet, so it cannot pay the small network fee.{" "}
                   <button type="button" className="btn btn-sm" onClick={fund} disabled={!!busy}>Get free test XLM</button>
                 </div>
               )}
               <ClaimId busy={!!busy} onClaim={claim} />
-              <button type="button" className="ob-link" onClick={() => { clearSession(); setAccount(null); setError(null); setStage("start"); }} disabled={!!busy}>Use a different sign-in</button>
+              <button type="button" className="ob-link" onClick={() => { clearSession(); setAccount(null); setError(null); setStage("start"); }} disabled={!!busy}>Go back, I already have an ID</button>
             </>
           )}
 
