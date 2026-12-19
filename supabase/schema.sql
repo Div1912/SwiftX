@@ -16,3 +16,39 @@ create index if not exists activity_wallet_at_idx on public.activity (wallet, at
 alter table public.activity enable row level security;
 revoke all on public.activity from anon, authenticated;
 grant all on public.activity to service_role;
+
+-- V4 private cards: encrypted spend records, vault repayments and used x402 receipts. Ciphertext only; the server
+-- never holds a view key. Every row is checked against the chain before it is written.
+create table if not exists public.v4_spends (
+  tx_hash    text primary key check (tx_hash ~ '^[0-9a-f]{64}$'),
+  vault_id   text not null check (vault_id ~ '^C[A-Z2-7]{55}$'),
+  memo_hash  text not null check (memo_hash ~ '^[0-9a-f]{64}$'),
+  ciphertext text check (char_length(ciphertext) <= 4096),
+  ledger     bigint,
+  new_debt   text,
+  stressed_hf text,
+  borrow_apy text,
+  d_rate     text,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.v4_repays (
+  tx_hash    text primary key check (tx_hash ~ '^[0-9a-f]{64}$'),
+  vault_id   text not null check (vault_id ~ '^C[A-Z2-7]{55}$'),
+  payer      text not null,
+  amount     text not null,
+  ledger     bigint,
+  d_rate     text,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.v4_receipts (
+  tx_hash    text primary key check (tx_hash ~ '^[0-9a-f]{64}$'),
+  resource   text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists v4_spends_vault_idx on public.v4_spends (vault_id, ledger desc);
+create index if not exists v4_repays_vault_idx on public.v4_repays (vault_id, ledger desc);
+alter table public.v4_spends enable row level security;
+alter table public.v4_repays enable row level security;
+alter table public.v4_receipts enable row level security;
+revoke all on public.v4_spends, public.v4_repays, public.v4_receipts from anon, authenticated;
+grant all on public.v4_spends, public.v4_repays, public.v4_receipts to service_role;

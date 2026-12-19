@@ -793,3 +793,10 @@ html.dark .cc {
 html.dark .cc.draft { background: linear-gradient(135deg, #1f1f27 0%, #2d2d39 45%, #191920 100%); }
 html.dark .qr-modal-backdrop { background: rgb(0 0 0 / 0.72) !important; backdrop-filter: blur(12px) !important; }
 html.dark .qr-modal-card { background: #141418 !important; border: 1px solid rgb(255 255 255 / 0.1) !important; color: #f5f5f7; }
+
+/* Printable credit statement (audit link and sponsor statement). */
+@media print {
+  .no-print, .rail, .top, .tabbar, .banner, .route-bar, .pills, .page-head, .cm-layer { display: none !important; }
+  .statement .card { box-shadow: none; transform: none; break-inside: avoid; border: 1px solid #999; }
+  .statement a { text-decoration: none; }
+}

@@ -36,6 +36,24 @@ const DELEGATE_FAILED: [string, string, string][] = [
   ["Spend above the remaining limit of the line", "cbb136af5814bb9230311bbff975f80ae014443e75abf53c4de895797c52f27e", "Error #4 LimitExceeded, collateral, merchant, vault USDC and used amount unchanged"],
   ["A spend that was valid until the sponsor revoked the line", "731ea1ded8a7de1cb6f5afd43dd0a971aa81aa2a896130bb56fdb50f7ada1fe1", "Error #2 LineRevoked, same checks"],
 ];
+// V4 private cards (PrivateCreditVault CAJQSMKHQFC6LKUW6DEN34DFOIRQ5LJBJIENYOC5MRVMQAZFOYMWBCDN). Gasless spends went through /api/relay; signed with stellar-cli test keys
+// where a signature is needed (scripts/v4-zk-proof.ts, scripts/v4-agent-x402-proof.ts).
+const PRIVATE_OK: [string, string, string][] = [
+  ["V4-P1: vault deployed on Pool B2, XLM deposited, card set committed", "33468de2b30ec38950564d0e4969bd6d73dad4d302deccc4e6a0d77d1d937460", "PrivateCreditVault, 1200 XLM"],
+  ["V4-P2: gasless private spend, the card holder has no Stellar account", "35732ce35ecbb175c561824225fd5ce463f05033aba287104ff6542ff1fa3f6b", "5 USDC to the merchant"],
+  ["V4-P3: chained spend on the state left by P2", "47e8bd3ff68b7cae7258cd65e654ad0c2190b081e3f03d012f1adb6269b41a04", "7 USDC, 12 of 100 used"],
+  ["V4-P5: sponsor revokes a card", "019b111d94f87da89418c6baea6fabe135761c885d22c81b1ffb351d048b9d32", "one transaction"],
+  ["V4 Repay: vault debt repaid to Blend", "ccaf213d74d04ce1ed5beaab2b583b5d503d4d378791e3aca60c5c6d352fadb1", "8 USDC, health factor 6.86 to 20.58"],
+  ["V4-P6: agent pays an HTTP 402 endpoint through the MCP server", "2c85732de8dbce3970f6afed8f18fd69422112efbe205863b713c91f7c12b250", "2 USDC, the endpoint checked this tx and released the data"],
+  ["V4-P6: the agent repays the job's borrow from its revenue", "3b06c4d90e21b42e4a7b5f3e0606ebb10cd85736828d316418159e51cb14ffc2", "2.000001 USDC, health factor 13.65 to 20.48"],
+  ["V4-P6: leftover profit sent to the sponsor", "c6d8c1420aef7efe35c0e2f712d758e08ecb6a00aa0c803ad868d5d3c974ee45", "0.4 USDC"],
+  ["Same loop with the proof built in the browser", "3719f0898bf1f879c056c41d7131596d69bbfc2471c2006e2907c24c8cbc2464", "2 USDC"],
+];
+const PRIVATE_FAILED: [string, string, string][] = [
+  ["V4-P4: a replayed spend forced on chain", "ecfd33910b74318e3c3a48c4bb04c5ccd749382a1499cbf3c574acc337beb067", "Error #4 NullifierSpent"],
+  ["V4-P4: a tampered amount forced on chain", "9ce2ccfabf1524fbae45c28837588abd10338e0dc819f621985315be70050a38", "Error #1 InvalidProof"],
+  ["V4-P5: the revoked card's next spend", "b699c8056a1ea1029ca62a085807cb6f857bf505675fc0fe615a5e11ad07956a", "Error #2 StaleActiveRoot"],
+];
 const FAILED: [string, string, string][] = [
   ["Destination health factor below the user's minimum", "e095bd5a54d4e6a255ebae6e2ce6d47178fb3c1c02b7364a0059a89557a43e4a", "Error #7 HfTooLow"],
   ["New destination debt above the user's maximum", "9d2a7d5f70239791577f3263c24c08250dbfb505a138c1c57841cb942844b5ef", "Error #8 DestDebtTooHigh"],
@@ -88,6 +106,12 @@ function Table({ title, rows, ok }: { title: string; rows: [string, string, stri
 export function ProofContent() {
   return (
     <>
+      <Table title="Private cards (V4): zero-knowledge spends and the agent loop" rows={PRIVATE_OK} ok />
+      <Table title="Private cards (V4): spends that reverted on chain" rows={PRIVATE_FAILED} />
+      <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+        One confirmed spend on Testnet used <b>87.5M of the 400M CPU instruction limit (22%)</b> and <b>8.1 MB of 41.9 MB memory (19%)</b>; the network fee was 0.07 to 0.11 XLM.
+        The verifier and circuit are unaudited, the trusted setup had one contributor, and the Testnet reference oracle is the same Reflector adapter the pool uses.
+      </p>
       <Table title="Migrations that succeeded" rows={SUCCESS} ok />
       <Table title="Migrations that reverted on chain (as they should)" rows={FAILED} />
       <Table title="Pay, borrow and repay (CreditPayRouter) that succeeded" rows={CREDIT_OK} ok />

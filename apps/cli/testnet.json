@@ -77,7 +77,13 @@
       "tamperedRevert": "9ce2ccfabf1524fbae45c28837588abd10338e0dc819f621985315be70050a38",
       "revoke": "019b111d94f87da89418c6baea6fabe135761c885d22c81b1ffb351d048b9d32",
       "revokedRevert": "b699c8056a1ea1029ca62a085807cb6f857bf505675fc0fe615a5e11ad07956a",
-      "repay": "ccaf213d74d04ce1ed5beaab2b583b5d503d4d378791e3aca60c5c6d352fadb1"
+      "repay": "ccaf213d74d04ce1ed5beaab2b583b5d503d4d378791e3aca60c5c6d352fadb1",
+      "p6CardsRoot": "d9101715d233706eb24e78f781fbfc03b6d22b109b39ae23318bbf608e9298fd",
+      "p6Spend": "2c85732de8dbce3970f6afed8f18fd69422112efbe205863b713c91f7c12b250",
+      "p6Revenue": "c310c2ef18f81bd59cf826449570e446d365ed13367a378dc6037700417b59d4",
+      "p6Repay": "3b06c4d90e21b42e4a7b5f3e0606ebb10cd85736828d316418159e51cb14ffc2",
+      "p6Profit": "c6d8c1420aef7efe35c0e2f712d758e08ecb6a00aa0c803ad868d5d3c974ee45",
+      "p6BrowserSpend": "3719f0898bf1f879c056c41d7131596d69bbfc2471c2006e2907c24c8cbc2464"
     },
     "wasmHash": "f1d2f83bc5797800da02c9950b03f18016488119dcb2bc59d53823455b1a1b27",
     "pool": "B",
@@ -90,6 +96,8 @@
     "vaultMinStressHf": "13000000",
     "shockBps": "2000",
     "uploadTx": "a61df638ae8bd7acc951cd6053e9899280250de14545bdc77d892044701cf5b0",
-    "deployTx": "33468de2b30ec38950564d0e4969bd6d73dad4d302deccc4e6a0d77d1d937460"
+    "deployTx": "33468de2b30ec38950564d0e4969bd6d73dad4d302deccc4e6a0d77d1d937460",
+    "viewPublicKey": "886a5e53f57b668715d5a787ee63db20d86927ee9a730a0814d9fcc1f1de1f37",
+    "revenue": "GBO7L2DDFXBE3DUSVBYPFN24ZJ6PEZQ3GM5OPUFUZTA3EYRQZHJYIHFZ"
   }
 }

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { StrKey } from "@stellar/stellar-sdk";
 import deploy from "../../../../cli/testnet.json";
@@ -101,7 +102,7 @@ export default function Cards() {
 
   return (
     <>
-      <PageHead title="Credit lines" sub="Share your borrowing power with a wallet you trust. They can spend up to a limit you set, and you stay in control." />
+      <PageHead title="Credit lines" sub="Share your borrowing power with a wallet you trust. They can spend up to a limit you set, and you stay in control." right={<Link href="/app/private" className="btn btn-ghost btn-sm">Private cards (V4)</Link>} />
       <Pills tabs={["Issue credit", "My credit line"]} tab={shown} onTab={switchTab} />
       {err && <div className="alert alert-bad evac"><span>{err}</span>{picked && <button className="btn btn-sm" onClick={() => { setViewAs(null); setVaultId(null); }}>Back to my vault</button>}</div>}
       {(!vs || mineState === "checking") && !err && (
