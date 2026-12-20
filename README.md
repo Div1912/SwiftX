@@ -241,7 +241,7 @@ sequenceDiagram
 
 ### Authorization tree (asserted in test #10)
 
-Only the borrower signs, and exactly this tree — no other address, no extra call:
+Only the borrower signs, and only this tree. There is no other address and no extra call:
 
 ```
 SwitchRouter.migrate(intent)
