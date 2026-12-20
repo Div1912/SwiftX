@@ -859,3 +859,9 @@ html.dark .cardpill { background: rgb(255 255 255 / 0.06); border-color: rgb(255
 html.dark .modal { background: #191630; }
 html.dark .pcard-amt span { color: #a8a5bd; }
 @media (max-width: 600px) { .cardpill { border-radius: 24px; } .private-page { padding-bottom: 200px; } }
+
+/* ----- fund & swap ----- */
+.swap-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; align-items: end; margin-bottom: 14px; }
+.swap-flip { height: 56px; min-width: 48px; cursor: pointer; font-size: 18px; }
+.quote { margin: 6px 0 12px; }
+@media (max-width: 560px) { .swap-pair { grid-template-columns: minmax(0, 1fr); } .swap-flip { height: 40px; justify-self: center; } }

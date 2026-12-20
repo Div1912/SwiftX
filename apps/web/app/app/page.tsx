@@ -156,6 +156,10 @@ export default function Overview() {
               <span style={{ textAlign: "right" }}><b className="num" style={{ display: "block" }}>{r.bal === undefined ? <Skel w={90} h={16} /> : amt(r.bal, 7, 2)}</b><span className="muted num" style={{ fontSize: 13 }}>{r.bal === undefined ? "" : r.usd === null ? (px ? "price unavailable" : "price loading…") : `$${usdText(r.usd)}`}</span></span>
             </div>
           ))}
+          <div className="chips" style={{ marginTop: 14 }}>
+            <Link href="/app/fund" className="chip">Swap assets</Link>
+            <Link href="/app/fund?tab=swap&mode=repay" className="chip">Repay with XLM or Circle USDC</Link>
+          </div>
         </section>
 
         <section className="card">

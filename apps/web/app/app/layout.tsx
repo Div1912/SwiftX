@@ -174,7 +174,7 @@ function Shell({ children }: { children: ReactNode }) {
   const [railOpen, setRailOpen] = useState(false);
   const railRef = useRef<HTMLElement>(null);
   const risky = radar && [...radar.a, ...radar.b].some((s) => s.level === "alert");
-  const here = [...NAV, { href: "/app/proof", label: "Proof", icon: "proof" }, { href: "/app/private", label: "Private cards", icon: "privatecard" }, { href: "/app/business", label: "Business", icon: "home" }].find((n) => isOn(path, n.href));
+  const here = [...NAV, { href: "/app/proof", label: "Proof", icon: "proof" }, { href: "/app/private", label: "Private cards", icon: "privatecard" }, { href: "/app/business", label: "Business", icon: "home" }, { href: "/app/fund", label: "Fund & Swap", icon: "switch" }].find((n) => isOn(path, n.href));
   const hue = address ? (address.charCodeAt(1) * 7 + address.charCodeAt(5) * 13) % 360 : 250;
 
   useEffect(() => {

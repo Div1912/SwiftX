@@ -140,5 +140,16 @@
       "gaianBorrow": "a20a331744f835377c75ab37f34c3287e8d7e81a21d47f8247da128edccb8beb",
       "inrStreamDraw": "34af7271d928a5921ad04680a85ec618e170d6c4b5aa21e4692874fcc1a91163"
     }
+  },
+  "swap": {
+    "marketMaker": "GCCFGOO2WQNVSVJGDFMEAOPZKFWOR5A2MS2JTYK7ZCLNTSLBM55YUQNJ",
+    "seedTx": "9d5843c70bd83dc7ff1ed401ca478ca64b99201068f858bbfb1e540efecd2a08",
+    "proofs": {
+      "swapWithNewTrustline": "4c65eff142e696e3cf2088b6e0d14a7377d22ff26c4f3110cd213754d7d73841",
+      "repayXlmSwap": "af358f4c9eceb2da41ddf9149b52ba625a2d70fab5fb5b43125385f74597133c",
+      "repayXlmRepay": "1ee8b69da4553a436e875be05ed4b3f8d1b533216bb62d2a72e684c42cef27e0",
+      "repayCircleSwap": "d199960de543574a6de81d0b4e56d440d34b18ba148f4005c0813cc8f5764782",
+      "repayCircleRepay": "f1b4b9efe399e2be22c974d8934d4d231d9f3314dcb2c012cbc279838b41797e"
+    }
   }
 }

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { walletName } from "../../../lib/wallet";
 import { useEffect, useMemo, useState } from "react";
 import { DEFAULT_STRESS, REQUEST, blendRequests, healthOf, projectLines, readMarket, stressedCapacity, stressedHfOf, submitArgs, type BlendRequest, type Market } from "../../../../../sdk/credit";
@@ -69,6 +70,7 @@ export default function Borrow() {
   return (
     <>
       <PageHead title="Borrow" sub="Supply XLM as collateral and borrow test USDC. The limit keeps you healthy even if prices fall." />
+      <p className="muted" style={{ margin: "0 0 4px", fontSize: 14 }}>Holding something else? <Link href="/app/fund">Swap it for XLM first</Link></p>
       <div className="app-grid">
         <section className="card">
           <div className="card-head"><h2>Open or grow a position</h2></div>

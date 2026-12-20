@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { walletName } from "../../../lib/wallet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { quoteRepay, repayEffect, repayRequests, submitArgs, stressedHfOf, DEFAULT_STRESS, type RepayInput } from "../../../../../sdk/credit";
@@ -75,6 +76,7 @@ export default function Repay() {
   return (
     <>
       <PageHead title="Repay" sub="Pay back part or all of your USDC debt. Pick an amount, check the result on the right, sign once." />
+      <p className="muted" style={{ margin: "0 0 4px", fontSize: 14 }}>Need USDC? <Link href="/app/fund?tab=swap&mode=repay">Swap XLM or Circle USDC and repay</Link></p>
       <div className="app-grid">
         <section className="card">
           <div className="card-head"><h2>Repay debt</h2></div>

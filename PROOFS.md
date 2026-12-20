@@ -145,3 +145,14 @@ Streaming vault: [`CAKXTF3PEVCCHAGBKRYBH2BPGL7GYTMWN5IS2CAIC3BUAMBLWALXGZ6X`](ht
 | Vendor invoice paid, recorded from the chain (second claim refused) | [`63c97da3…9fd3`](https://stellar.expert/explorer/testnet/tx/63c97da330685c06a9526305c9d1a2c5a56cfba4dff8fcd206a374aebf799fd3) |
 
 Reproduce: `npx tsx scripts/streaming-proof.ts`, `npx tsx scripts/cashout-proof.ts`, `npx tsx scripts/business-proof.ts` (they need the Testnet keys in `stellar-cli`).
+
+## Swaps and repaying with another asset
+
+| What | Transaction |
+|---|---|
+| Real offers posted on Stellar's exchange by the market-maker account | [`9d5843c7…2a08`](https://stellar.expert/explorer/testnet/tx/9d5843c70bd83dc7ff1ed401ca478ca64b99201068f858bbfb1e540efecd2a08) |
+| Swap of XLM to Circle USDC, trustline added in the same signature | [`4c65eff1…3841`](https://stellar.expert/explorer/testnet/tx/4c65eff142e696e3cf2088b6e0d14a7377d22ff26c4f3110cd213754d7d73841) |
+| Repay with XLM, step 1: XLM swapped into exactly 5 USDC | [`af358f4c…133c`](https://stellar.expert/explorer/testnet/tx/af358f4c9eceb2da41ddf9149b52ba625a2d70fab5fb5b43125385f74597133c) |
+| Repay with XLM, step 2: Blend Pool A loan repaid | [`1ee8b69d…27e0`](https://stellar.expert/explorer/testnet/tx/1ee8b69da4553a436e875be05ed4b3f8d1b533216bb62d2a72e684c42cef27e0) |
+| Repay with Circle USDC, step 1: swapped into exactly 3 USDC | [`d199960d…4782`](https://stellar.expert/explorer/testnet/tx/d199960de543574a6de81d0b4e56d440d34b18ba148f4005c0813cc8f5764782) |
+| Repay with Circle USDC, step 2: Blend Pool A loan repaid | [`f1b4b9ef…797e`](https://stellar.expert/explorer/testnet/tx/f1b4b9efe399e2be22c974d8934d4d231d9f3314dcb2c012cbc279838b41797e) |
