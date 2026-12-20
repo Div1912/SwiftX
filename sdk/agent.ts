@@ -4,7 +4,8 @@
 import { rpc } from "@stellar/stellar-sdk";
 import { buildCardSpend, cardStatus, reconcileCard, remainingOf, type CardFile } from "./card";
 import { criticize, type CriticPolicy, type Verdict } from "./critic";
-import { DEFAULT_STRESS, readRisk, stressedCapacity } from "./credit";
+import { effectiveBorrowable } from "./blend";
+import { DEFAULT_STRESS, readMarket, readRisk, stressedCapacity } from "./credit";
 import { read } from "./positions";
 import { loadStateTree, type Artifacts } from "./zk";
 import { X402_NETWORK, X402_SCHEME, decodeHeader, encodeHeader, type PaymentPayload, type PaymentRequired, type PaymentRequirements } from "./x402";
@@ -35,16 +36,18 @@ export async function checkBudget(e: AgentEnv): Promise<Budget> {
   const card = await reconciled(e);
   const [root, cfg, risk] = await Promise.all([
     read<bigint>(e.vaultId, "get_active_root"),
-    read<{ vault_min_stress_hf: bigint; shock_bps: bigint | number }>(e.vaultId, "get_config"),
+    read<{ vault_min_stress_hf: bigint; shock_bps: bigint | number; coll_asset: string }>(e.vaultId, "get_config"),
     readRisk(e.pool, e.vaultId),
   ]);
   const debt = risk.lines.find((l) => l.asset === e.debtAsset);
   const status = cardStatus(card.card, BigInt(root.value), root.ledger);
   // A vault with no debt yet has no line for the debt asset; then only the card limit is known here and the
   // contract's own stress check still applies.
-  const headroom = debt
+  const safe = debt
     ? stressedCapacity(risk.health, debt, { shockBps: BigInt(cfg.value.shock_bps), minHf: BigInt(cfg.value.vault_min_stress_hf) || DEFAULT_STRESS.minHf }).maxExtra
     : remainingOf(card.card);
+  // the pool may lend less than the vault could safely owe (max_util)
+  const headroom = effectiveBorrowable(safe, await readMarket(e.pool, String(cfg.value.coll_asset), e.debtAsset)).amount;
   const remaining = remainingOf(card.card);
   return {
     cardStatus: status, cardRemaining: remaining, cardLimit: BigInt(card.card.limit), expiryLedger: card.card.expiryLedger, ledger: root.ledger,

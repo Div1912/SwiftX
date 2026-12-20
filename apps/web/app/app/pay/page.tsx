@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { StrKey, nativeToScVal } from "@stellar/stellar-sdk";
 import deploy from "../../../../cli/testnet.json";
 import { CREDIT_EXPIRY_LEDGERS, DEFAULT_STRESS, USDC_CLASSIC, creditPayToScVal, hasUsdcTrustline, quotePay, readMarket, type CreditPayIntent, type Market } from "../../../../../sdk/credit";
+import { poolCapText } from "../../../../../sdk/blend";
 import {
   DELEGATE_ERRORS, effectiveLimit, findVaultsFor, lineStatus, lineStress, parsePayLink, quoteDelegatedSpend, readLine, readVaultState, spendCall, spendInput, vaultCapacity, vaultIsPinned,
   type VaultLine, type VaultState,
@@ -237,6 +238,7 @@ export default function Pay() {
             hint={onCard ? undefined : <label className="consent !my-0"><input type="checkbox" checked={useCash} onChange={(e) => setUseCash(e.target.checked)} /><span>Use my wallet cash first</span></label>} />
           {!onCard && mErr && <div className="alert alert-bad">{mErr}</div>}
           {scanNote && <div className="alert alert-warn">{scanNote}</div>}
+          {!onCard && credit && quote?.cappedByPool && <div className="alert alert-warn">{poolCapText(poolLabel(pool), poolLabel(POOLS.find((p) => p.id !== pool)!.id))}</div>}
           {problems.map((p) => <div key={p} className="alert alert-bad">{p}</div>)}
           <button className="btn btn-accent wide" onClick={submit} disabled={!ready}>
             {tx.running ? "Working…" : (payment ?? 0n) === 0n ? "Enter an amount" : onCard ? "Pay with shared card" : credit ? "Pay with cash + credit" : `Pay with ${walletName(address)}`}

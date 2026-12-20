@@ -4,6 +4,7 @@
 import { StrKey, Asset, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { SCALAR_12, SCALAR_7, addr, ceilDiv, getPosition, getReserve, read, server, type Position } from "./positions";
 import { MAX_ORACLE_AGE } from "./risk";
+import { effectiveBorrowable } from "./blend";
 
 // ---------- pricing and health ----------
 const stellarAsset = (a: string) => xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Stellar"), addr(a)]);
@@ -266,22 +267,23 @@ export function creditPayToScVal(i: CreditPayIntent): xdr.ScVal {
 
 export interface PayQuote {
   split: Split;
-  eligible: bigint; // max extra debt that keeps the stressed HF bound (also capped by pool liquidity)
+  eligible: bigint; // max extra debt that keeps the stressed HF bound (also capped by pool liquidity and max_util)
+  cappedByPool: boolean; // the pool, not the collateral, is what limits `eligible`
   finalDebt: bigint; hfAfter: bigint | null; stressedAfter: bigint | null;
   ok: boolean; reasons: string[];
 }
 /** Estimate for one payment. `lines` = the borrower's priced position on the pool, `m` = live market of the pinned pair. */
 export function quotePay(payment: bigint, spendable: bigint, lines: PricedLine[], m: Market, stress: Stress = DEFAULT_STRESS, useCash = true): PayQuote {
   const split = splitPayment(payment, useCash ? spendable : 0n);
-  const utilRoom = (m.maxUtil * m.supplied) / SCALAR_7 > m.borrowed ? (m.maxUtil * m.supplied) / SCALAR_7 - m.borrowed : 0n;
-  const cap = stressedCapacity(healthOf(lines), { price: m.debtPrice, decimals: m.debtDecimals, lFactor: m.lFactor }, stress, { liquidity: m.available < utilRoom ? m.available : utilRoom });
+  const safe = stressedCapacity(healthOf(lines), { price: m.debtPrice, decimals: m.debtDecimals, lFactor: m.lFactor }, stress);
+  const cap = effectiveBorrowable(safe.maxExtra, m);
   const after = projectLines(lines, m, 0n, split.borrow);
   const reasons: string[] = [];
   if (payment <= 0n) reasons.push("enter an amount");
   if (split.borrow > 0n && !m.usable) reasons.push(`pool prices are not usable: ${m.why}`);
-  if (split.borrow > cap.eligible) reasons.push(`needs ${split.borrow} borrowed but the safe limit is ${cap.eligible}`);
+  if (split.borrow > cap.amount) reasons.push(`needs ${split.borrow} borrowed but the safe limit is ${cap.amount}`);
   const debtNow = lines.find((l) => l.asset === m.debtAsset)?.debt ?? 0n;
-  return { split, eligible: cap.eligible, finalDebt: debtNow + split.borrow, hfAfter: healthOf(after).hf, stressedAfter: stressedHfOf(after, stress.shockBps), ok: reasons.length === 0, reasons };
+  return { split, eligible: cap.amount, cappedByPool: cap.cappedByPool, finalDebt: debtNow + split.borrow, hfAfter: healthOf(after).hf, stressedAfter: stressedHfOf(after, stress.shockBps), ok: reasons.length === 0, reasons };
 }
 
 /** The Testnet USDC the pools use is a classic asset wrapped as a Stellar Asset Contract: a G-address can only receive it with a trustline. */

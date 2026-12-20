@@ -2,6 +2,7 @@
 import { walletName } from "../../../lib/wallet";
 import { useEffect, useMemo, useState } from "react";
 import { DEFAULT_STRESS, REQUEST, blendRequests, healthOf, projectLines, readMarket, stressedCapacity, stressedHfOf, submitArgs, type BlendRequest, type Market } from "../../../../../sdk/credit";
+import { effectiveBorrowable, poolCapText } from "../../../../../sdk/blend";
 import { poolRates } from "../../../../../sdk/discover";
 import { fmt, parseUnits } from "../../../../../sdk/positions";
 import { pctText } from "../../../../../sdk/rates";
@@ -38,10 +39,8 @@ export default function Borrow() {
     if (!market || !rk || coll === null || borrow === null) return null;
     const base = rk.lines;
     const withColl = projectLines(base, market, coll, 0n);
-    const headroom = (market.maxUtil * market.supplied) / 10_000_000n;
-    const utilRoom = headroom > market.borrowed ? headroom - market.borrowed : 0n;
-    const cap = stressedCapacity(healthOf(withColl), { price: market.debtPrice, decimals: market.debtDecimals, lFactor: market.lFactor }, DEFAULT_STRESS,
-      { liquidity: market.available < utilRoom ? market.available : utilRoom });
+    const safe = stressedCapacity(healthOf(withColl), { price: market.debtPrice, decimals: market.debtDecimals, lFactor: market.lFactor }, DEFAULT_STRESS);
+    const cap = effectiveBorrowable(safe.maxExtra, market);
     const after = projectLines(base, market, coll, borrow);
     return { cap, now: rk.health.hf, hfAfter: healthOf(after).hf, stressedAfter: stressedHfOf(after, DEFAULT_STRESS.shockBps), stressedNow: stressedHfOf(base, DEFAULT_STRESS.shockBps) };
   }, [market, rk, coll, borrow]);
@@ -51,7 +50,9 @@ export default function Borrow() {
   if (borrow === null) problems.push("Borrow amount must be a number like 50");
   if (market && !market.usable) problems.push(`Pool prices are not usable: ${market.why}. Borrowing is disabled until they are fresh.`);
   if (coll !== null && balances && coll > maxColl) problems.push(`You can supply at most ${amt(maxColl, 7)} XLM (3 XLM stay in your wallet for fees)`);
-  if (calc && borrow !== null && borrow > calc.cap.eligible) problems.push(`Above the safe limit: you can borrow up to ${amt(calc.cap.eligible, 7, 4)} USDC with a ${Number(DEFAULT_STRESS.shockBps) / 100}% price drop still at health ${hfText(DEFAULT_STRESS.minHf)}`);
+  if (calc && borrow !== null && borrow > calc.cap.amount) problems.push(calc.cap.cappedByPool
+    ? `${poolLabel(pool)} can lend up to ${amt(calc.cap.amount, 7, 4)} USDC right now (its max utilization)`
+    : `Above the safe limit: you can borrow up to ${amt(calc.cap.amount, 7, 4)} USDC with a ${Number(DEFAULT_STRESS.shockBps) / 100}% price drop still at health ${hfText(DEFAULT_STRESS.minHf)}`);
   const none = (coll ?? 0n) === 0n && (borrow ?? 0n) === 0n;
   const ready = !!calc && problems.length === 0 && !none && !tx.running;
 
@@ -63,7 +64,7 @@ export default function Borrow() {
     const note = `${coll > 0n ? `Supplied ${amt(coll, 7)} XLM` : ""}${coll > 0n && borrow > 0n ? ", " : ""}${borrow > 0n ? `borrowed ${amt(borrow, 7, 4)} USDC` : ""} on ${poolLabel(pool)}`;
     tx.run(pool, "submit", submitArgs(address, reqs), "open", note);
   }
-  const pctOf = (p: bigint) => calc && setBorrowText(fmt((calc.cap.eligible * p) / 100n, 7).replace(/0+$/, "").replace(/\.$/, ""));
+  const pctOf = (p: bigint) => calc && setBorrowText(fmt((calc.cap.amount * p) / 100n, 7).replace(/0+$/, "").replace(/\.$/, ""));
 
   return (
     <>
@@ -78,8 +79,9 @@ export default function Borrow() {
           <AmountField label="Collateral to supply" unit="XLM" value={collText} onChange={(v) => { setCollText(v); tx.reset(); }}
             max={balances ? `${amt(maxColl, 7)} XLM` : undefined} onMax={() => setCollText(fmt(maxColl, 7).replace(/0+$/, "").replace(/\.$/, ""))} disabled={tx.running} />
           <AmountField label="USDC to borrow" unit="USDC" value={borrowText} onChange={(v) => { setBorrowText(v); tx.reset(); }}
-            max={calc ? `${amt(calc.cap.eligible, 7, 4)} USDC safe limit` : undefined} disabled={tx.running}
+            max={calc ? `${amt(calc.cap.amount, 7, 4)} USDC safe limit` : undefined} disabled={tx.running}
             hint={<span className="chips">{[25n, 50n, 75n, 100n].map((p) => <button key={String(p)} type="button" className="chip" onClick={() => pctOf(p)} disabled={!calc || tx.running}>{String(p)}%</button>)}</span>} />
+          {calc?.cap.cappedByPool && <div className="alert alert-warn">{poolCapText(poolLabel(pool), poolLabel(POOLS.find((p) => p.id !== pool)!.id))}</div>}
           {problems.map((p) => <div key={p} className="alert alert-bad">{p}</div>)}
           <button className="btn btn-accent wide" onClick={submit} disabled={!ready}>
             {tx.running ? "Working…" : none ? "Enter an amount" : `Confirm with ${walletName(address)}`}
@@ -95,7 +97,7 @@ export default function Borrow() {
                 <HfBadge hf={none ? calc.now : calc.hfAfter} big />
                 <Row k="Now" v={hfText(calc.now)} />
                 <Row k={`After a ${Number(DEFAULT_STRESS.shockBps) / 100}% price drop`} v={hfText(none ? calc.stressedNow : calc.stressedAfter)} strong />
-                <Row k="Safe borrow limit" v={`${amt(calc.cap.eligible, 7, 4)} USDC`} />
+                <Row k="Safe borrow limit" v={`${amt(calc.cap.amount, 7, 4)} USDC`} />
                 <Row k="USDC available in pool" v={market ? `${amt(market.available, 7)} USDC` : "–"} />
                 <Row k="Borrow rate" v={apy === null ? "–" : `${pctText(apy)} APY`} />
                 <Row k="Existing collateral" v={pos ? `${amt(rk?.lines.find((l) => l.asset === XLM)?.collateral ?? 0n, 7)} XLM` : "…"} />
