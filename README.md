@@ -8,7 +8,7 @@
 
 SWITCH is a credit layer on top of **Blend V2**. It moves a whole loan to a better pool in **one atomic transaction with no upfront repayment capital**, lets you **pay anyone in USDC by borrowing the shortfall** in the same transaction, and lets a wallet you trust spend a **capped credit line**. It also has **private spend cards backed by zero-knowledge (ZK) proofs**, and lets **AI agents pay for data over x402 (HTTP 402)** with such a card. Spending limits and safety checks are enforced by Soroban contracts, not by the app.
 
-[![CI](https://github.com/Div1912/SwiftX/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/SwiftX/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Contract tests](https://img.shields.io/badge/contract_tests-37-brightgreen) &nbsp;•&nbsp; ![Unit tests](https://img.shields.io/badge/unit_tests-40-brightgreen)
+[![CI](https://github.com/Div1912/SwiftX/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/SwiftX/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Contract tests](https://img.shields.io/badge/contract_tests-41-brightgreen) &nbsp;•&nbsp; ![Unit tests](https://img.shields.io/badge/unit_tests-40-brightgreen)
 
 ### 🔗 [Live demo: https://swift-six-peach.vercel.app/](https://swift-six-peach.vercel.app/)
 
@@ -30,6 +30,8 @@ SWITCH is a credit layer on top of **Blend V2**. It moves a whole loan to a bett
 | 🕶️ | **ZK private cards** | A zero-knowledge proof pays the merchant. The card, its limit and its balance stay hidden. |
 | 🤖 | **x402 for AI agents** | An agent buys data over HTTP 402 and pays with a private card, through an MCP server. |
 | 🔑 | **No seed phrase** | Sign in with a passkey and receive money at `name@switch`. |
+| 🏦 | **Pay hub** | Pay a Stellar address, a local bank QR or cash out to INR (bank leg simulated), from four funding sources. |
+| 🏢 | **Business treasury** | Salary streams, private cards, vendor invoices and a CFO statement in one screen. |
 
 ## Table of Contents
 
@@ -42,7 +44,7 @@ SWITCH is a credit layer on top of **Blend V2**. It moves a whole loan to a bett
 7. [Testnet proof: real transactions](#testnet-proof-real-transactions)
 8. [V2: Borrow, Pay and Repay](#v2-borrow-pay-and-repay)
 9. [V3: Credit lines (shared credit)](#v3-credit-lines-shared-credit)
-10. [V4: ZK private spend and x402](#v4-private-zk-spend-and-x402-payments-testnet)
+10. [V4: ZK private spend and x402](#v4-private-zk-spend-and-x402-payments-testnet) and [V5: Pay hub, business, salary](#v5-pay-hub-business-treasury-and-streaming-salary)
 11. [SDK (`@switch/sdk`)](#sdk-switchsdk)
 12. [CLI](#cli)
 13. [API reference](#api-reference)
@@ -377,7 +379,7 @@ The receiver pre-authorizes only the exact deeper call `debt.transfer(receiver �
 
 ## Smart contracts
 
-Eight Soroban contracts on **Stellar Testnet**. Click an address to open it on Stellar Expert.
+Nine Soroban contracts on **Stellar Testnet**. Click an address to open it on Stellar Expert.
 
 | # | Contract | What it does | Testnet address | Code |
 |---|---|---|---|---|
@@ -389,6 +391,7 @@ Eight Soroban contracts on **Stellar Testnet**. Click an address to open it on S
 | 6 | **SwitchNames** | `name@switch` universal IDs | [`CALAIPPGZN6NIYVVUI564IEU56J2BDVMSHN3KGCGNQ6OOS2LENS5PYDQ`](https://stellar.expert/explorer/testnet/contract/CALAIPPGZN6NIYVVUI564IEU56J2BDVMSHN3KGCGNQ6OOS2LENS5PYDQ) | [112 lines](./contracts/switch-names) |
 | 7 | **ReflectorAdapter** | Turns the Reflector price feed into the SEP-40 oracle Blend reads | [`CAX2QB43UZDQVNDLDGK4J2JR6X4FVNS4DZQOI5A2E5RK53DP3OLXQE4C`](https://stellar.expert/explorer/testnet/contract/CAX2QB43UZDQVNDLDGK4J2JR6X4FVNS4DZQOI5A2E5RK53DP3OLXQE4C) | [67 lines](./contracts/reflector-adapter) |
 | 8 | **MockOracle** | Controllable prices, for tests and the first pools only | [`CCKOV2W2MK7LTUHZXTIYKLN2V22C7V45YQ5HHBRJLGFAHHXVSRMUNEWC`](https://stellar.expert/explorer/testnet/contract/CCKOV2W2MK7LTUHZXTIYKLN2V22C7V45YQ5HHBRJLGFAHHXVSRMUNEWC) | [48 lines](./contracts/mock-oracle) |
+| 9 | **StreamingCreditVault** | Salary that vests ledger by ledger against the company's credit | [`Demo vault: CAKXTF3P…GZ6X`](https://stellar.expert/explorer/testnet/contract/CAKXTF3PEVCCHAGBKRYBH2BPGL7GYTMWN5IS2CAIC3BUAMBLWALXGZ6X) | [289 lines, 4 tests](./contracts/streaming-credit-vault) |
 
 ### Pools and tokens they use
 
@@ -759,6 +762,64 @@ npx tsx scripts/v4-agent-x402-proof.ts setup               # card files, view ke
 npx tsx scripts/v4-agent-x402-proof.ts p6                  # the agent loop on Testnet
 ```
 
+## V5: Pay hub, business treasury and streaming salary
+
+### Ecosystem tools: Reflector + ZK on Soroban + Passkey Kit + Gaian v2
+
+| Tool | What it does here |
+|---|---|
+| **Reflector** | SEP-40 price feed behind the pools and every vault's oracle checks |
+| **ZK on Soroban** | Private card spends proven with Groth16 and verified with BLS12-381 host functions |
+| **Passkey Kit** | Sign in with Face ID, fingerprint or Windows Hello; the app pays the fee (experimental, unaudited) |
+| **Gaian v2** | Server-side proxy for local bank QRs (PIX, VietQR, QRPh, PromptPay). Testnet settlement is a sandbox |
+
+### What you can do
+
+- **Pay hub (`/app/pay`):** three destinations (Stellar QR, Local Bank QR, Cash Out INR) and four ways to fund them (my wallet and credit, a shared card, a private ZK card, a salary stream). A bank QR (`000201…`) is recognised by the scanner, and two sample QRs are one click away. Every payout has a downloadable PDF receipt.
+- **Cash out to INR:** UPI or bank account (IMPS), ₹100 to ₹2,00,000. The server accepts a payment only after it sees the exact USDC amount on chain, and a transaction can be used once. Bank details are encrypted in the browser; the ledger never sees them.
+- **Business treasury (`/app/business`):** treasury health with the pool's max utilization taken into account, a refinance warning when Pool A costs over 2% more than Pool B, salary streams and private cards on one screen with freeze and revoke, approved vendors, invoice-to-pay behind a deterministic Policy Critic, and a 4-leg CFO statement (payments, borrow and interest, repayments, on-chain proof) as PDF, QuickBooks CSV, Tally CSV or a no-login auditor link.
+- **Streaming salary (`StreamingCreditVault`):** an employee's borrowing limit vests every ledger against the company's XLM. Nothing is borrowed until they draw.
+
+### Live or simulated
+
+| Part | Status |
+|---|---|
+| Blend V2 borrow, repay, USDC transfer, on-chain health and oracle checks | **Live on Testnet** |
+| Reading a bank QR (checksum, merchant, masked account) | **Live in this app** |
+| Gaian v2 parse and quote | Used only when `GAIAN_API_KEY` and `GAIAN_API_SECRET` are set. **No key was available, so no live Gaian call has been made or is claimed** |
+| Money reaching a bank (bank QR and INR) | **Simulated**: status `SETTLED_TESTNET_SANDBOX`, `SIM-UTR-…` / `SIM-GAIAN-…` reference. A licensed off-ramp partner is needed on Mainnet |
+| Exchange rate | Live market rate from [Exchange Rate API](https://www.exchangerate-api.com) ("Rates by Exchange Rate API") |
+
+### V5 Testnet proof
+
+Streaming vault: [`CAKXTF3PEVCCHAGBKRYBH2BPGL7GYTMWN5IS2CAIC3BUAMBLWALXGZ6X`](https://stellar.expert/explorer/testnet/contract/CAKXTF3PEVCCHAGBKRYBH2BPGL7GYTMWN5IS2CAIC3BUAMBLWALXGZ6X)
+
+| Step | Transaction |
+|---|---|
+| Deposit 2000 XLM collateral | [`e5745699…a668`](https://stellar.expert/explorer/testnet/tx/e5745699521b1b4bd3ee3fb0a5c6523ff8b9dfa320ce0ee37fceab1fa567a668) |
+| Start a 40 USDC salary stream | [`1292915f…5cf2`](https://stellar.expert/explorer/testnet/tx/1292915f3a3abb3297bd2b97fc1aa76877cfa567c2ce9c73e7444f07ac9d5cf2) |
+| Employee draws 5 USDC to a merchant | [`9ff98368…0ef7`](https://stellar.expert/explorer/testnet/tx/9ff98368de6b5e2ae35ed05f07f35eb96dc5989b6130b8b6dfc8e27398e90ef7) |
+| Draw above the earned amount, **reverted** (`ExceedsVested`) | [`e4807dc0…4b73`](https://stellar.expert/explorer/testnet/tx/e4807dc03d273637add8511d7aa50351c6500afc48ce44f06b5faac209ac4b73) |
+| Soft termination (freeze at earned) | [`1ec31588…84d9`](https://stellar.expert/explorer/testnet/tx/1ec31588a3a2712eb62f8ad76932b0f9c62d21389ad140747003fc6c2d1684d9) |
+| Sponsor repays the vault debt | [`8dc7d40d…64be`](https://stellar.expert/explorer/testnet/tx/8dc7d40dd9d5659c255cd35aa070ebf179dfef2070baa0b0c0aa7ef5c54a64be) |
+| INR 500 cash-out funded by a salary draw (replay refused) | [`34af7271…1163`](https://stellar.expert/explorer/testnet/tx/34af7271d928a5921ad04680a85ec618e170d6c4b5aa21e4692874fcc1a91163) |
+| Sample VietQR, VND 250,000, funded by a Blend borrow (replay refused) | [`a20a3317…8beb`](https://stellar.expert/explorer/testnet/tx/a20a331744f835377c75ab37f34c3287e8d7e81a21d47f8247da128edccb8beb) |
+| Vendor invoice paid, recorded from the chain (second claim refused) | [`63c97da3…9fd3`](https://stellar.expert/explorer/testnet/tx/63c97da330685c06a9526305c9d1a2c5a56cfba4dff8fcd206a374aebf799fd3) |
+
+Reproduce: `npx tsx scripts/streaming-proof.ts`, `npx tsx scripts/cashout-proof.ts`, `npx tsx scripts/business-proof.ts` (they need the Testnet keys in `stellar-cli`).
+
+### V5 honest notes
+
+- `ref_oracle` is the same Reflector adapter the pool uses, so the deviation check cannot catch a fault in that feed on Testnet.
+- A salary stream's storage is extended to 500,000 ledgers (about 29 days) each time it is written; a stream nobody touches for that long needs its TTL restored.
+- `roll_cycle` **before the end of a cycle replaces it**: the drawn amount restarts at zero and pay that was earned but not drawn is lost. The contract was not changed; the app shows a warning and asks first.
+- A memo hash is committed on chain only for private-card and salary-stream payments. The other contracts have no memo field.
+- Vendor and invoice records need a Varial wallet (a passkey cannot sign the message that derives the view key). Passkey wallets can receive a salary stream; a passkey draw from a salary vault has not been run live.
+- The statement finds vault transactions through RPC events, which cover about 7 days, plus the records the app stores. Interest in it is an estimate at today's APY.
+- `snarkjs` and `circomlib` are **GPL-3.0** licensed (see the V4 licence note).
+
+---
+
 ## SDK (`@switch/sdk`)
 
 One shared TypeScript implementation: quote, simulation, decoding and receipts. The web app and the CLI are thin clients on top of it. All amounts are raw `bigint` (i128); there are no floats near amounts.
@@ -843,6 +904,14 @@ only after the transaction is confirmed to be a call to the pinned vault and, fo
 
 See [V4](#v4-private-zk-spend-and-x402-payments-testnet).
 
+### V5 payout and business routes
+
+| Route | What it does |
+|---|---|
+| `/api/gaian/parse-qr`, `/quote`, `/order` | Read a bank QR, lock a 120 s quote, and claim an on-chain payment for it |
+| `/api/cashout/quote`, `/confirm` | The same for UPI and IMPS; `GET /confirm?payer=` lists receipts |
+| `/api/business/vendors`, `/invoices`, `/streams` | Business records. Writes need a wallet signature from the vault's owner and are checked against the chain |
+
 ### `/api/faucet`: test USDC (Testnet only)
 
 `GET` → `{ "available": true, "amount": "500" }` (or `false` when the server has no key). `POST { "wallet": "G…" }` sends **500 test USDC** from the pools' USDC issuer to that wallet and returns `{ hash, amount }`.
@@ -896,7 +965,9 @@ The first run also installs and bundles the passkey package in `apps/web/passkey
 | `SWITCH_RELAYER_SECRET` (any funded Testnet account) | **Passkey wallets** and private (ZK) spends: this account pays their fees | Passkey sign-in says it is not set up. Use Varial |
 | `SPONSOR_SECRET_KEY` (a funded Testnet account) | Fee sponsorship for loan moves signed with Varial | The "Gas sponsored" option is disabled and you pay the fee yourself |
 | `USDC_FAUCET_SECRET_KEY` (the issuer of the pools' test USDC, held by this deployment) | The "Get test USDC" button | The button does not appear |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (schema in `supabase/schema.sql`) | History and saved settings that follow a wallet across devices, and durable V4 records | They stay in the browser, and V4 records go to a local file |
+| `GAIAN_API_KEY`, `GAIAN_API_SECRET`, optional `GAIAN_API_BASE_URL` | Live Gaian v2 parse and quote for bank QRs | Sandbox: the QR is read locally and the rate is the market rate |
+| `SWITCH_INR_ANCHOR_ADDRESS` (optional) | Your own Testnet settlement wallet for payouts | The published Testnet wallet in `testnet.json` |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (schema in `supabase/schema.sql`; V5 needs the `v5_*` tables) | History and saved settings that follow a wallet across devices, and durable V4 records | They stay in the browser, and V4 records go to a local file |
 | `COINGECKO_API_KEY` (free demo key) | Token logos on the wallet card | Plain fallback icons |
 
 To make a funded Testnet account for the first two:
@@ -911,7 +982,7 @@ You can also create and fund one in [Stellar Lab](https://lab.stellar.org/accoun
 ### Tests
 
 ```bash
-cargo test --workspace         # 37 contract integration tests: 15 SwitchRouter + 6 CreditPayRouter + 6 DelegatedCreditVault + 10 PrivateCreditVault (real Blend V2 pools, no mocked lending)
+cargo test --workspace         # 41 contract integration tests: 15 SwitchRouter + 6 CreditPayRouter + 6 DelegatedCreditVault + 10 PrivateCreditVault + 4 StreamingCreditVault (real Blend V2 pools, no mocked lending)
 npm test                       # 22 SDK / sponsor-route / credit-math / delegate unit tests (node:test, no network)
 npm run test:v4                # 11 V4 tests: relayer refusals, memos, statements, critic, x402, MCP (no network)
 npm run test:zk                # 7 circuit and prover tests
@@ -968,6 +1039,7 @@ SwiftX/
 ├── contracts/
 │   ├── switch-router/        # SwitchRouter.migrate (272 lines) + tests/migrate.rs (15 tests)
 │   ├── flash-receiver/       # FlashReceiver.{prepare, exec_op} (99 lines)
+│   ├── streaming-credit-vault/ # StreamingCreditVault, salary vesting against a Blend credit line (289 lines, 4 tests)
 │   ├── reflector-adapter/    # SEP-40 adapter over the real Reflector feed (67 lines)
 │   ├── credit-pay-router/    # V2: borrow + pay in one transaction (166 lines, 6 tests)
 │   ├── delegated-credit-vault/ # V3: sponsor vault with capped delegate credit lines (218 lines, 6 tests)

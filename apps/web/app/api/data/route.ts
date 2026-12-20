@@ -1,14 +1,14 @@
 // A wallet's private settings in Supabase (rescue rules, tracked credit lines, the encrypted card file). Server only.
 // The wallet proves itself by signing one message (SEP-53). The signature is kept in an HttpOnly cookie and checked on
 // every read and write, so nobody can see or change another wallet's rows. No server secret and no session table.
-import { Keypair, hash } from "@stellar/stellar-sdk";
-import { DATA_KEY, signInMessage } from "../../../lib/saved-message";
+import { DATA_KEY } from "../../../lib/saved-message";
+import { COOKIE, signedBy, signedIn } from "../../../lib/wallet-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const WALLET = /^G[A-Z2-7]{55}$/;
-const COOKIE = "switch_data", MAX_DAYS = 30, MAX_VALUE = 16000, LIMIT = 300, WINDOW_MS = 60 * 60 * 1000;
+const MAX_VALUE = 16000, LIMIT = 300, WINDOW_MS = 60 * 60 * 1000;
 const hits = new Map<string, number[]>(); // in-memory rate limit, resets on restart
 
 const cfg = () => {
@@ -24,21 +24,6 @@ const limited = (req: Request) => {
   return v.length > LIMIT;
 };
 
-function signedBy(wallet: string, until: number, signature: string) {
-  const now = Math.floor(Date.now() / 1000);
-  if (!WALLET.test(wallet) || !Number.isInteger(until) || until < now || until > now + MAX_DAYS * 86400 + 600) return false;
-  try {
-    const digest = hash(Buffer.from(`Stellar Signed Message:\n${signInMessage(wallet, until)}`, "utf8"));
-    return Keypair.fromPublicKey(wallet).verify(Buffer.from(digest), Buffer.from(signature, "base64"));
-  } catch { return false; }
-}
-function signedIn(req: Request, wallet: string) {
-  const raw = new RegExp(`(?:^|;\\s*)${COOKIE}_${wallet}=([^;]+)`).exec(req.headers.get("cookie") ?? "")?.[1];
-  if (!raw) return false;
-  const [until, sig] = decodeURIComponent(raw).split(".");
-  return signedBy(wallet, Number(until), sig ?? "");
-}
-
 export async function POST(req: Request) {
   if (!cfg()) return Response.json({ enabled: false });
   if (limited(req)) return fail(429, "too many requests, try again later");
@@ -46,7 +31,7 @@ export async function POST(req: Request) {
   if (!b || typeof b.wallet !== "string" || typeof b.until !== "number" || typeof b.signature !== "string" || !signedBy(b.wallet, b.until, b.signature)) return fail(401, "that signature does not match the wallet");
   const secure = new URL(req.url).protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";
   const age = b.until - Math.floor(Date.now() / 1000);
-  return Response.json({ ok: true }, { headers: { "Set-Cookie": `${COOKIE}_${b.wallet}=${encodeURIComponent(`${b.until}.${b.signature}`)}; Path=/api/data; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? "; Secure" : ""}` } });
+  return Response.json({ ok: true }, { headers: { "Set-Cookie": `${COOKIE}_${b.wallet}=${encodeURIComponent(`${b.until}.${b.signature}`)}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? "; Secure" : ""}` } });
 }
 
 export async function GET(req: Request) {

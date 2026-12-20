@@ -82,6 +82,39 @@ const REFUSED: [string, string][] = [
   ["Stale or missing destination oracle, B price off the reference oracle, unauthorized exec_op, low liquidity", "refused in simulation; covered by contract tests #2, #3, #4, #8"],
 ];
 
+// V5: streaming salary (StreamingCreditVault CAKXTF3PEVCCHAGBKRYBH2BPGL7GYTMWN5IS2CAIC3BUAMBLWALXGZ6X), fiat payouts and business treasury
+// (scripts/streaming-proof.ts, scripts/cashout-proof.ts, scripts/business-proof.ts). The fiat leg is always simulated.
+const V5_OK: [string, string, string][] = [
+  ["V5: salary vault gets XLM collateral", "e5745699521b1b4bd3ee3fb0a5c6523ff8b9dfa320ce0ee37fceab1fa567a668", "2000 XLM, the company keeps it earning until someone draws"],
+  ["V5: sponsor starts a salary stream", "1292915f3a3abb3297bd2b97fc1aa76877cfa567c2ce9c73e7444f07ac9d5cf2", "40 USDC vesting ledger by ledger"],
+  ["V5: employee draws earned salary", "9ff98368de6b5e2ae35ed05f07f35eb96dc5989b6130b8b6dfc8e27398e90ef7", "5 USDC borrowed from Blend at that moment, paid straight to the merchant"],
+  ["V5: soft termination", "1ec31588a3a2712eb62f8ad76932b0f9c62d21389ad140747003fc6c2d1684d9", "earned amount stays drawable, vesting stops"],
+  ["V5: sponsor repays the vault's Blend debt", "8dc7d40dd9d5659c255cd35aa070ebf179dfef2070baa0b0c0aa7ef5c54a64be", "debt cleared"],
+  ["INR cash-out funded by a salary draw", "34af7271d928a5921ad04680a85ec618e170d6c4b5aa21e4692874fcc1a91163", "INR 500 = 5.3956019 USDC to the settlement wallet; bank leg simulated"],
+  ["Local bank QR (VietQR sample) funded by a fresh Blend borrow", "a20a331744f835377c75ab37f34c3287e8d7e81a21d47f8247da128edccb8beb", "VND 250,000 = 9.607947 USDC; bank leg simulated"],
+  ["Business: vendor invoice paid and recorded from the chain", "63c97da330685c06a9526305c9d1a2c5a56cfba4dff8fcd206a374aebf799fd3", "1.25 USDC, the same transaction cannot pay a second invoice"],
+];
+const V5_FAILED: [string, string, string][] = [
+  ["Draw above what has been earned", "e4807dc03d273637add8511d7aa50351c6500afc48ce44f06b5faac209ac4b73", "Error #4 ExceedsVested"],
+];
+// What is real on Testnet and what stands in for a licensed partner.
+const LIVE: [string, string, string][] = [
+  ["Blend V2 borrow, repay and USDC transfer", "Live", "every hash on this page"],
+  ["Reflector price checks and the 20% stressed health floor", "Live", "enforced by the vault contracts"],
+  ["Zero-knowledge spend verification (V4)", "Live", "BLS12-381 Groth16 on Soroban; unaudited setup"],
+  ["Passkey smart wallet (Passkey Kit)", "Live, experimental", "unaudited"],
+  ["Local bank QR: reading the code", "Live in this app", "Gaian v2 parse and quote are used only when an API key is set; none was, so no live Gaian call is claimed"],
+  ["Local bank QR and INR payout: money reaching a bank", "Simulated", "status SETTLED_TESTNET_SANDBOX, SIM- reference, no fiat moves"],
+  ["Exchange rate", "Live market rate", "open.er-api.com, not a licensed FX quote"],
+  ["Vendor and invoice details", "Encrypted in your browser", "the server stores ciphertext, a mask and a hash"],
+];
+const TOOLS: [string, string][] = [
+  ["Reflector", "SEP-40 price feed behind the pools and every vault's oracle checks"],
+  ["ZK on Soroban", "private card spends proven with Groth16 and verified with BLS12-381 host functions"],
+  ["Passkey Kit", "sign in with Face ID or Windows Hello, fees paid for you"],
+  ["Gaian v2", "server-side proxy for local bank QRs (PIX, VietQR, QRPh, PromptPay); sandbox settlement"],
+];
+
 function Table({ title, rows, ok }: { title: string; rows: [string, string, string][]; ok?: boolean }) {
   return (
     <section className="card">
@@ -106,6 +139,23 @@ function Table({ title, rows, ok }: { title: string; rows: [string, string, stri
 export function ProofContent() {
   return (
     <>
+      <section className="card">
+        <div className="card-head"><h2>Ecosystem tools: Reflector + ZK on Soroban + Passkey Kit + Gaian v2</h2></div>
+        <table className="cmp"><tbody>{TOOLS.map(([tool, use]) => <tr key={tool}><td><b>{tool}</b></td><td className="muted">{use}</td></tr>)}</tbody></table>
+      </section>
+      <section className="card">
+        <div className="card-head"><h2>Live on Testnet, or simulated</h2></div>
+        <table className="cmp">
+          <thead><tr><th>Part</th><th>Status</th></tr></thead>
+          <tbody>{LIVE.map(([part, status, note]) => <tr key={part}><td>{part}</td><td><span className={`badge ${status === "Simulated" ? "" : "ok"}`}>{status}</span> <span className="muted">{note}</span></td></tr>)}</tbody>
+        </table>
+      </section>
+      <Table title="Streaming salary, fiat payouts and business treasury (V5)" rows={V5_OK} ok />
+      <Table title="Streaming salary: a draw that reverted on chain" rows={V5_FAILED} />
+      <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+        V5 notes: the reference oracle is the same Reflector adapter the pool uses. A salary stream's storage lives about 29 days after it was last touched unless extended.
+        Starting a new pay cycle early replaces the old one, and pay earned but not drawn is lost (the app asks first). Exchange rates by <a href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer">Exchange Rate API</a>.
+      </p>
       <Table title="Private cards (V4): zero-knowledge spends and the agent loop" rows={PRIVATE_OK} ok />
       <Table title="Private cards (V4): spends that reverted on chain" rows={PRIVATE_FAILED} />
       <p className="muted" style={{ margin: 0, fontSize: 13 }}>

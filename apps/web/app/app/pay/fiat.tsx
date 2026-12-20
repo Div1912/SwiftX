@@ -11,7 +11,7 @@ import { useApp } from "../../../lib/app-context";
 import { AmountField, Row, TxPanel, amt } from "../../../lib/ui";
 import { useSources, type Paid } from "./sources";
 
-interface Quote { quoteId: string; usdcAmount: string; fxRate: string; anchorAddress: string; expiresAt: string; destinationMask: string }
+export interface Quote { quoteId: string; usdcAmount: string; fxRate: string; anchorAddress: string; expiresAt: string; destinationMask: string }
 export interface Receipt {
   quote_id: string; rail_type: string; fiat_currency: string; fiat_amount: string; fx_rate: string; usdc_amount: string; destination_mask: string;
   source_rail: string | null; tx_hash: string | null; status: string; payout_ref: string | null; created_at: string;
@@ -37,8 +37,9 @@ export function receiptPdf(r: Receipt) {
 const usdcStroops = (q: Quote | null) => (q ? BigInt(q.usdcAmount) : 0n);
 
 /** Quote countdown, funding source, payment and receipt: the same for both fiat rails. */
-function Checkout({ quote, endpoint, beneficiary, merchant, category, notice, onReset, form }: {
+export function Checkout({ quote, endpoint, beneficiary, merchant, category, notice, onReset, form, onSettled }: {
   quote: Quote | null; endpoint: string; beneficiary: string; merchant: string; category: string; notice: string; onReset: () => void; form: ReactNode;
+  onSettled?: (r: Receipt) => void;
 }) {
   const { address } = useApp();
   const [left, setLeft] = useState(0);
@@ -61,7 +62,7 @@ function Checkout({ quote, endpoint, beneficiary, merchant, category, notice, on
 
   async function claim(p: { paid: Paid; claim: object }) {
     setClaiming(true); setErr(null);
-    try { setReceipt(await api<Receipt>(endpoint, p.claim)); setPaid(null); loadHistory(); }
+    try { const r = await api<Receipt>(endpoint, p.claim); setReceipt(r); setPaid(null); loadHistory(); onSettled?.(r); }
     catch (e) { setErr((e as Error).message); }
     finally { setClaiming(false); }
   }

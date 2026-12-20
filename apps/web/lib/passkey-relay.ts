@@ -13,7 +13,7 @@ const MAX_FEE = 30_000_000n; // 3 XLM
 const MAX_BODY = 24_000;
 const WINDOW_MS = 10 * 60 * 1000, PER_IP = 30, DEPLOYS_PER_IP = 5;
 
-export interface PasskeyRelayDeps { key: () => Keypair | null; server: rpc.Server; apps: string[]; vaultWasm: string; vaultConfig: (sponsor: string) => Promise<string> }
+export interface PasskeyRelayDeps { key: () => Keypair | null; server: rpc.Server; apps: string[]; vaultWasm: string; /** another pinned vault type that may be called, never created */ alsoWasm?: string; vaultConfig: (sponsor: string) => Promise<string> }
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 const hex = (b: { toBytes?: () => Uint8Array } | Uint8Array) => Buffer.from("toBytes" in b && b.toBytes ? b.toBytes() : (b as Uint8Array)).toString("hex"); // SDK 17 wraps XDR opaques
@@ -110,7 +110,7 @@ export function createPasskeyRelay(deps: PasskeyRelayDeps) {
     if ("why" in verdict) return fail(403, verdict.why);
     try {
       if (verdict.wallet && !(await vaultIsPinned(verdict.wallet, WALLET_WASM))) return fail(403, "only passkey wallets are paid for");
-      if (verdict.vault && !(await vaultIsPinned(verdict.vault, deps.vaultWasm))) return fail(403, "this contract is not part of the app");
+      if (verdict.vault && !(await vaultIsPinned(verdict.vault, deps.vaultWasm)) && !(deps.alsoWasm && (await vaultIsPinned(verdict.vault, deps.alsoWasm)))) return fail(403, "this contract is not part of the app");
       if (verdict.config && verdict.config !== (await deps.vaultConfig(verdict.wallet!))) return fail(403, "a vault must use the app's standard limits");
     } catch { return fail(403, "could not verify the contracts in this call"); }
     const deploy = func.type === "hostFunctionTypeCreateContractV2" && !verdict.wallet; // a new passkey wallet

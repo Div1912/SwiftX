@@ -9,6 +9,7 @@ const P: Record<string, string> = {
   activity: "M4 12h4l2.5-6 3 12 2.5-6H20",
   proof: "m5 12.5 4.5 4.5L19 7.5",
   logout: "M14 5h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-4M10 8l-4 4 4 4M6 12h9",
+  business: "M4 20V6l8-2v16M12 9h8v11M3 20h18M7 9h2M7 13h2M15 13h2M15 16h2",
   arrow: "M7 17 17 7M9 7h8v8",
   check: "m5 12.5 4.5 4.5L19 7.5",
 };

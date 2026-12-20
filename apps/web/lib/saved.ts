@@ -14,16 +14,19 @@ async function sign(wallet: string, message: string): Promise<Uint8Array> {
 }
 const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
 
+/** One wallet signature that proves ownership to the app's own API (kept 30 days in an HttpOnly cookie). */
+export async function signIn(wallet: string): Promise<void> {
+  const until = Math.floor(Date.now() / 1000) + 30 * 86400;
+  const signature = b64(await sign(wallet, signInMessage(wallet, until)));
+  const r = await fetch("/api/data", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ wallet, until, signature }) });
+  if (!r.ok) throw new Error("The server did not accept the wallet signature.");
+}
+
 async function read(wallet: string): Promise<Record<string, string> | null> {
   if (wallet.startsWith("C")) return null; // a passkey wallet cannot sign a message: its settings stay in this browser
   const get = () => fetch(`/api/data?wallet=${wallet}`, { cache: "no-store" });
   let r = await get();
-  if (r.status === 401) {
-    const until = Math.floor(Date.now() / 1000) + 30 * 86400;
-    const signature = b64(await sign(wallet, signInMessage(wallet, until)));
-    await fetch("/api/data", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ wallet, until, signature }) });
-    r = await get();
-  }
+  if (r.status === 401) { await signIn(wallet); r = await get(); }
   const j = (await r.json()) as { enabled?: boolean; items?: Record<string, string> };
   return r.ok && j.enabled ? j.items ?? {} : null;
 }

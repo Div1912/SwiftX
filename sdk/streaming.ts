@@ -1,8 +1,8 @@
 // V5 Streaming Salary Credit: an employee's borrow limit on the sponsor's vault vests ledger by ledger.
 // Reads, the same vesting formula as contracts/streaming-credit-vault (bigint, rounds down), a draw quote and the calls.
-import { hash, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { Address, Operation, StrKey, hash, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { readRisk } from "./credit";
-import { addr, read, server } from "./positions";
+import { NET, addr, read, server } from "./positions";
 
 /** What the vault pins at deploy (get_config). */
 export interface StreamConfig {
@@ -97,3 +97,37 @@ export const drawCall = (vault: string, x: DrawInput): StreamCall => ({
   args: [addr(x.employee), addr(x.recipient), i128(x.amount), i128(x.maxFinalDebt), u32(x.txExpiry), xdr.ScVal.scvBytes(Buffer.from(x.memoHash))],
 });
 export const streamRepayCall = (vault: string, payer: string, amount: bigint): StreamCall => ({ contract: vault, fn: "repay", args: [addr(payer), i128(amount)] });
+
+// ---------- one salary vault per sponsor ----------
+/** The constructor argument: a Soroban struct = ScMap with symbol keys in sorted order. */
+export function streamConfigScVal(c: StreamConfig): xdr.ScVal {
+  const i = (v: bigint) => nativeToScVal(v, { type: "i128" }), a = (v: string) => new Address(v).toScVal();
+  const fields: [string, xdr.ScVal][] = [
+    ["coll_asset", a(c.coll_asset)], ["debt_asset", a(c.debt_asset)], ["max_deviation_bps", i(c.max_deviation_bps)],
+    ["max_oracle_age", nativeToScVal(c.max_oracle_age, { type: "u64" })], ["pool", a(c.pool)], ["ref_oracle", a(c.ref_oracle)],
+    ["shock_bps", i(c.shock_bps)], ["sponsor", a(c.sponsor)], ["vault_min_stress_hf", i(c.vault_min_stress_hf)],
+  ];
+  return xdr.ScVal.scvMap(fields.map(([k, v]) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val: v })));
+}
+/** Fixed salt: a wallet's salary vault address is always the same, so it is found again on any device. */
+const SALT = hash(Buffer.from("SWITCH salary vault v1"));
+export function streamVaultAddress(sponsor: string): string {
+  const preimage = xdr.HashIdPreimage.envelopeTypeContractId(new xdr.HashIdPreimageContractId({
+    networkId: hash(Buffer.from(NET.passphrase)),
+    contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(new xdr.ContractIdPreimageFromAddress({ address: new Address(sponsor).toScAddress(), salt: SALT })),
+  }));
+  return StrKey.encodeContract(hash(preimage.toXDR()));
+}
+/** Deploy the pinned streaming WASM with the same pool and limits as `template`, `sponsor` as owner. G wallets only. */
+export const deployStreamVaultOp = (sponsor: string, wasmHash: string, template: StreamConfig): xdr.Operation =>
+  Operation.createCustomContract({ address: new Address(sponsor), salt: SALT, wasmHash: Buffer.from(wasmHash, "hex"), constructorArgs: [streamConfigScVal({ ...template, sponsor })] });
+
+/** Transactions that emitted an event from any of these vaults, within the RPC's recent window (about 7 days). One read, no watcher. */
+export async function vaultTxHashes(vaults: string[], lookbackLedgers = 120_000): Promise<string[]> {
+  const s = server(), latest = (await s.getLatestLedger()).sequence, window = 9_000;
+  const filters = [{ type: "contract" as const, contractIds: vaults.slice(0, 5) }];
+  const starts: number[] = [];
+  for (let start = Math.max(1, latest - lookbackLedgers); start <= latest; start += window) starts.push(start);
+  const pages = await Promise.all(starts.map((start) => s.getEvents({ startLedger: start, endLedger: Math.min(start + window, latest + 1), filters, limit: 1000 }).catch(() => null)));
+  return [...new Set(pages.flatMap((p) => p?.events ?? []).sort((a, b) => b.ledger - a.ledger).map((e) => e.txHash))];
+}

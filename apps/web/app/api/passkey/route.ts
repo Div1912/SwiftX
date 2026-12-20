@@ -21,7 +21,7 @@ const apps = [
 ];
 // A new vault copies the limits of the published Pool B demo vault; only the owner differs.
 const vaultConfig = async (sponsor: string) => vaultConfigScVal({ ...(await readVaultState(deploy.delegate.vaults.B.vault)).config, sponsor }).toXDR("base64");
-const relay = createPasskeyRelay({ key, server: server(), apps, vaultWasm: deploy.delegate.wasmHash, vaultConfig });
+const relay = createPasskeyRelay({ key, server: server(), apps, vaultWasm: deploy.delegate.wasmHash, alsoWasm: deploy.streaming.wasmHash, vaultConfig });
 
 export const GET = (req: Request) => relay.get(req);
 export const POST = (req: Request) => relay.post(req);

@@ -171,7 +171,7 @@ function Shell({ children }: { children: ReactNode }) {
   const [railOpen, setRailOpen] = useState(false);
   const railRef = useRef<HTMLElement>(null);
   const risky = radar && [...radar.a, ...radar.b].some((s) => s.level === "alert");
-  const here = [...NAV, { href: "/app/proof", label: "Proof", icon: "proof" }, { href: "/app/private", label: "Private cards", icon: "credit" }].find((n) => isOn(path, n.href));
+  const here = [...NAV, { href: "/app/proof", label: "Proof", icon: "proof" }, { href: "/app/private", label: "Private cards", icon: "credit" }, { href: "/app/business", label: "Business", icon: "home" }].find((n) => isOn(path, n.href));
   const hue = address ? (address.charCodeAt(1) * 7 + address.charCodeAt(5) * 13) % 360 : 250;
 
   useEffect(() => {
@@ -220,6 +220,10 @@ function Shell({ children }: { children: ReactNode }) {
           <Link href="/app/activity" className="ri" aria-label="Activity" aria-current={isOn(path, "/app/activity") ? "page" : undefined}>
             <span className="ri-ic"><Icon name="activity" /></span>
             <span className="ri-txt"><span>Activity</span></span>
+          </Link>
+          <Link href="/app/business" className="ri" aria-label="Business treasury" aria-current={isOn(path, "/app/business") ? "page" : undefined}>
+            <span className="ri-ic"><Icon name="business" /></span>
+            <span className="ri-txt"><span>Business</span></span>
           </Link>
           <Link href="/app/proof" className="ri" aria-label="Proof on Testnet" aria-current={isOn(path, "/app/proof") ? "page" : undefined}>
             <span className="ri-ic"><Icon name="proof" /></span>

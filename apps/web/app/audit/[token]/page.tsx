@@ -7,8 +7,18 @@ import { server } from "../../../../../sdk/positions";
 import { fetchTx } from "../../../../../sdk/private";
 import { readDisclosure, repayLeg, spendLeg, totalsOf, type RepayRecord, type SpendRecord, type Statement } from "../../../../../sdk/statements";
 import { StatementTable, downloadCsv, money } from "../../../lib/StatementTable";
+import { CfoAudit } from "./CfoAudit";
+import deploy from "../../../../cli/testnet.json";
 
 export default function Audit() {
+  const { token } = useParams<{ token: string }>();
+  // A business statement link names a business vault; a private card link names the V4 vault.
+  const [business, setBusiness] = useState(false);
+  useEffect(() => { const l = readDisclosure(String(token), window.location.hash); setBusiness(!!l && l.d.vault !== deploy.private.vault); }, [token]);
+  return business ? <CfoAudit token={String(token)} /> : <CardAudit />;
+}
+
+function CardAudit() {
   const { token } = useParams<{ token: string }>();
   const [state, setState] = useState<{ error?: string; statement?: Statement; until?: number }>({});
 
