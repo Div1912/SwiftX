@@ -275,11 +275,13 @@ function feeFrom(r: rpc.Api.GetSuccessfulTransactionResponse | rpc.Api.GetFailed
 }
 
 /** A plain Stellar (classic) operation such as a trustline: no Soroban simulation, just build, sign, submit and wait. */
-export async function executeClassic(op: xdr.Operation, sourceAccount: string, sign: Signer, onStatus: (s: Status) => void = () => {}): Promise<Receipt> {
+export async function executeClassic(op: xdr.Operation | xdr.Operation[], sourceAccount: string, sign: Signer, onStatus: (s: Status) => void = () => {}): Promise<Receipt> {
   const s = server();
   onStatus("simulating");
   const source = await s.getAccount(sourceAccount);
-  const tx = new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: NET.passphrase }).addOperation(op).setTimeout(TX_TIMEOUT_SEC).build();
+  const builder = new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: NET.passphrase });
+  for (const o of [op].flat()) builder.addOperation(o);
+  const tx = builder.setTimeout(TX_TIMEOUT_SEC).build();
   onStatus("signing");
   const signedXdr = await sign(tx.toXDR(), { networkPassphrase: NET.passphrase });
   const sent = await s.sendTransaction(TransactionBuilder.fromXDR(signedXdr, NET.passphrase));

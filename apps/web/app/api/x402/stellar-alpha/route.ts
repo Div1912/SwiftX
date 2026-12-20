@@ -6,6 +6,7 @@ import { fmt, server } from "../../../../../../sdk/positions";
 import { fetchTx } from "../../../../../../sdk/private";
 import { createPaywall, X402_NETWORK, X402_SCHEME } from "../../../../lib/paywall";
 import { serverStore } from "../../../../lib/store";
+import { isPrivateVault } from "../../../../lib/private-vaults";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,10 +15,11 @@ const PRICE = "20000000"; // 2 USDC (7 decimals)
 const { private: v4, assets, pools } = deploy;
 const pct = (v: bigint) => `${fmt(v * 100n, 7)}%`;
 
-const paywall = createPaywall({
+// ?vault=C… lets a card of another vault of this app pay; the money still goes to the same merchant.
+const paywallFor = (vaultId: string) => createPaywall({
   requirements: {
     scheme: X402_SCHEME, network: X402_NETWORK, amount: PRICE, asset: assets.USDC, payTo: v4.merchant, maxTimeoutSeconds: 900,
-    extra: { vaultId: v4.vault, relay: "/api/relay", decimals: 7, assetCode: "USDC" },
+    extra: { vaultId, relay: "/api/relay", decimals: 7, assetCode: "USDC" },
   },
   description: "Stellar Alpha: live Blend rate report (Testnet)",
   fetchTx: (hash) => fetchTx(server(), hash),
@@ -31,4 +33,8 @@ const paywall = createPaywall({
   },
 });
 
-export const GET = (req: Request) => paywall(req);
+export async function GET(req: Request) {
+  const asked = new URL(req.url).searchParams.get("vault");
+  if (asked && !(await isPrivateVault(asked).catch(() => false))) return Response.json({ error: "not a private card vault of this app" }, { status: 404 });
+  return paywallFor(asked ?? v4.vault)(req);
+}

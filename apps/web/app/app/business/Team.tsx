@@ -15,10 +15,12 @@ import type { CardFile } from "../../../../../sdk/card";
 import { short, walletName } from "../../../lib/wallet";
 import { getSaved, openCard } from "../../../lib/saved";
 import { CARD_KEY, localCard } from "../../../lib/zk-card";
+import { useSponsor } from "../../../lib/card-vaults";
 import { CreditCard } from "../../../lib/CreditCard";
 import { Icon } from "../../../lib/icons";
 import { AmountField, Row, Stat, TxPanel, amt, useTx } from "../../../lib/ui";
 import { LEDGERS_PER_DAY, bizApi, why, type Business } from "./model";
+import { Payroll } from "./Payroll";
 
 const validAddr = (a: string) => StrKey.isValidEd25519PublicKey(a) || StrKey.isValidContract(a);
 interface Person { employee: string; label: string; line: StreamingLine }
@@ -29,7 +31,7 @@ export function Salaries({ address, biz, onChange }: { address: string; biz: Bus
   const [ledger, setLedger] = useState(0);
   const [tick, setTick] = useState(0);
   const [note, setNote] = useState<string | null>(null);
-  const [panel, setPanel] = useState<"add" | "fund" | null>(null);
+  const [panel, setPanel] = useState<"add" | "fund" | "file" | null>(null);
   const refresh = useCallback(() => { setTick((t) => t + 1); onChange(); }, [onChange]);
   const tx = useTx(address, refresh);
 
@@ -67,6 +69,7 @@ export function Salaries({ address, biz, onChange }: { address: string; biz: Bus
           <p className="muted" style={{ margin: "4px 0 0", fontSize: 14 }}>Pay vests every ledger. Nothing is borrowed until someone draws.{!owner && vault ? " You are looking at the demo company." : ""}</p>
         </div>
         <div className="actions" style={{ margin: 0 }}>
+          <button className={`btn ${owner ? "btn-ghost" : "btn-primary"}`} aria-expanded={panel === "file"} onClick={() => setPanel(panel === "file" ? null : "file")}>Upload payroll file</button>
           {owner && <button className="btn btn-primary" onClick={() => setPanel(panel === "add" ? null : "add")}>+ Add person</button>}
           {owner && <button className="btn btn-ghost" onClick={() => setPanel(panel === "fund" ? null : "fund")}>Fund or repay</button>}
           {!hasOwn && address.startsWith("G") && <button className="btn btn-primary" disabled={tx.running} onClick={createVault}>{tx.running ? "Working…" : "Create my salary vault"}</button>}
@@ -75,8 +78,9 @@ export function Salaries({ address, biz, onChange }: { address: string; biz: Bus
       {!hasOwn && !address.startsWith("G") && <div className="alert alert-warn">A salary vault needs a Varial wallet. A passkey wallet can receive a salary stream.</div>}
       {owner && panel === "fund" && <Funding vault={vault!} busy={tx.running} run={run} address={address} onClose={() => setPanel(null)} />}
       {owner && panel === "add" && <AddPerson vault={vault!} address={address} ledger={ledger} busy={tx.running} run={run} onSaved={() => { setPanel(null); refresh(); }} say={setNote} onClose={() => setPanel(null)} />}
+      {panel === "file" && <Payroll address={address} vault={owner ? vault : null} tx={tx} onSaved={refresh} onClose={() => setPanel(null)} />}
       {note && <div className="alert alert-bad">{note}</div>}
-      <TxPanel tx={tx} done="Confirmed" />
+      {panel !== "file" && <TxPanel tx={tx} done="Confirmed" />}
       {!people ? <section className="card"><div className="empty">Reading streams…</div></section>
         : !people.length ? (
           <div className="gate">
@@ -208,8 +212,8 @@ function AddPerson({ vault, address, ledger, busy, run, onSaved, say, onClose }:
 
 /** Private cards: the chain holds only one root over all cards, so the list comes from a card file of this vault. */
 export function CompanyCards({ address, onChange }: { address: string; onChange: () => void }) {
-  const v4 = deploy.private, owner = v4.sponsor === address;
   const [card, setCard] = useState<CardFile | null>(null);
+  const vaultId = card?.vaultId ?? "", sponsor = useSponsor(vaultId), owner = sponsor === address;
   const [sealed, setSealed] = useState("");
   const [state, setState] = useState<{ current: boolean; expired: boolean } | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -222,24 +226,24 @@ export function CompanyCards({ address, onChange }: { address: string; onChange:
     if (local) setCard(local); else getSaved(address, "card", CARD_KEY).then((s) => setSealed(s ?? ""));
   }, [address]);
   useEffect(() => {
-    if (!card || card.vaultId !== v4.vault) return;
+    if (!card) return;
     let live = true;
     (async () => {
       const { activeTreeOf } = await import("../../../../../sdk/card");
-      const [root, latest] = await Promise.all([read<bigint>(v4.vault, "get_active_root"), server().getLatestLedger()]);
+      const [root, latest] = await Promise.all([read<bigint>(card.vaultId, "get_active_root"), server().getLatestLedger()]);
       if (live) setState({ current: activeTreeOf(card).root() === BigInt(root.value), expired: latest.sequence > card.expiryLedger });
     })().catch((e) => live && setErr(why(e)));
     return () => { live = false; };
-  }, [card, tick, v4.vault]);
+  }, [card, tick]);
 
   async function revoke(slot: string) {
     if (!card || !window.confirm(`Revoke the card in slot ${slot}? It stops at once. Other cards need a refreshed card file afterwards.`)) return;
     const { activeTreeOf } = await import("../../../../../sdk/card");
     const tree = activeTreeOf(card);
     tree.set(Number(slot), 0n);
-    await tx.run(v4.vault, "set_active_cards_root", [u256(tree.root())], "open", `Revoked the private card in slot ${slot}`);
+    await tx.run(card.vaultId, "set_active_cards_root", [u256(tree.root())], "open", `Revoked the private card in slot ${slot}`);
   }
-  const mine = card?.vaultId === v4.vault ? card : null;
+  const mine = card;
   const spent = BigInt(mine?.state?.spent ?? "0"), limit = BigInt(mine?.limit ?? "0");
   const status = state?.expired ? "expired" as const : state && !state.current ? "revoked" as const : "active" as const;
 
@@ -266,7 +270,7 @@ export function CompanyCards({ address, onChange }: { address: string; onChange:
                 </div>
               );
             })}
-            {!owner && <p className="muted" style={{ fontSize: 12.5 }}>Only the vault owner ({short(v4.sponsor)}) can revoke.</p>}
+            {!owner && <p className="muted" style={{ fontSize: 12.5 }}>Only the vault owner{sponsor ? ` (${short(sponsor)})` : ""} can revoke.</p>}
           </div>
         </div>
       ) : (

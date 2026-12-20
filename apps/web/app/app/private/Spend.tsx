@@ -28,7 +28,7 @@ const left = (c: Kept) => { const v = BigInt(c.limit) - spentOfCard(c); return v
 function agentEnv(card: Kept, wallet: CardWallet, policy: CriticPolicy, log: (l: string) => void): AgentEnv {
   let current = card;
   return {
-    vaultId: v4.vault, pool: deploy.pools.B, debtAsset: deploy.assets.USDC, networkPassphrase: NET.passphrase, server: server(),
+    vaultId: card.vaultId, pool: deploy.pools.B, debtAsset: deploy.assets.USDC, networkPassphrase: NET.passphrase, server: server(),
     relayUrl: "/api/relay", artifacts: { wasm: "/zk/private_spend.wasm", zkey: "/zk/private_spend.zkey" }, policy,
     loadCard: async () => current, saveCard: async (c) => { current = c as Kept; await wallet.update(current); }, log,
   };
@@ -43,13 +43,11 @@ function Steps({ steps, at, failed }: { steps: string[]; at: number; failed: boo
   );
 }
 
-export function Spend({ wallet, set, onChanged, onIssue }: { wallet: CardWallet; set: VaultSet | null; onChanged: () => void; onIssue: () => void }) {
-  const { address } = useApp();
+export function Spend({ owner, wallet, set, onChanged, onIssue }: { owner: boolean; wallet: CardWallet; set: VaultSet | null; onChanged: () => void; onIssue: () => void }) {
   const [mode, setMode] = useState(0);
   const [pasted, setPasted] = useState("");
   const card = wallet.card;
   const state = card ? set?.states[card.secret] ?? "checking" : null;
-  const sponsor = address === v4.sponsor;
 
   async function paste() {
     try { await wallet.add(parseCard(pasted)); setPasted(""); wallet.setNote(null); }
@@ -78,8 +76,8 @@ export function Spend({ wallet, set, onChanged, onIssue }: { wallet: CardWallet;
           <p>{wallet.locked ? "One wallet signature opens it in this tab." : "Both flows below pay from a private card."}</p>
           <div className="actions" style={{ margin: 0 }}>
             {wallet.locked && <button className="btn btn-primary" onClick={() => wallet.unlock().catch((e) => wallet.setNote(why(e)))}>Unlock my cards</button>}
-            {sponsor && <button className="btn btn-primary" onClick={onIssue}>Issue a card in Cards tab</button>}
-            <Upload wallet={wallet} className={`btn ${wallet.locked || sponsor ? "btn-ghost" : "btn-primary"}`} />
+            {owner && <button className="btn btn-primary" onClick={onIssue}>Issue a card in Cards tab</button>}
+            <Upload wallet={wallet} className={`btn ${wallet.locked || owner ? "btn-ghost" : "btn-primary"}`} />
           </div>
         </div>
       )}
@@ -167,16 +165,18 @@ function Agent({ wallet, set, onChanged }: { wallet: CardWallet; set: VaultSet |
   const [err, setErr] = useState<string | null>(null);
   const [result, setResult] = useState<{ hash: string | null; data: Report; amount: bigint; paid: boolean } | null>(null);
   const [repaid, setRepaid] = useState<string | null>(null);
+  const vault = card?.vaultId ?? v4.vault;
+  const feed = vault === v4.vault ? FEED : `${FEED}?vault=${vault}`; // the feed asks for a payment from this card's vault
 
   const challenge = async () => {
-    const r = await fetch(FEED);
+    const r = await fetch(feed);
     const h = r.headers.get("PAYMENT-REQUIRED");
     if (r.status !== 402 || !h) throw new Error(`The feed answered ${r.status} instead of HTTP 402.`);
     const body = decodeHeader<PaymentRequired>(h);
     setTerms(body);
     return body;
   };
-  useEffect(() => { challenge().catch((e) => setErr(why(e))); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { challenge().catch((e) => setErr(why(e))); }, [feed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const price = terms ? BigInt(terms.accepts[0].amount) : 2_0000000n;
   const expected = parseUnits(revenue, 7) ?? 0n;
@@ -193,7 +193,7 @@ function Agent({ wallet, set, onChanged }: { wallet: CardWallet; set: VaultSet |
       setAt(1);
       const { payX402 } = await import("../../../../../sdk/agent");
       const env = agentEnv(fresh(card!, set), wallet, AGENT_POLICY, (l) => l.startsWith("sending") && setAt(2));
-      const r = await payX402(env, { url: new URL(FEED, window.location.origin).href, expectedRevenue: expected });
+      const r = await payX402(env, { url: new URL(feed, window.location.origin).href, expectedRevenue: expected });
       if (!r.ok) { setFailed(true); return setErr(r.error); }
       setAt(4); setResult({ hash: r.transaction, data: r.data as Report, amount: r.amount, paid: r.paid }); onChanged();
     } catch (e) { setFailed(true); setErr(why(e)); } finally { setBusy(false); }
@@ -201,10 +201,10 @@ function Agent({ wallet, set, onChanged }: { wallet: CardWallet; set: VaultSet |
   async function repay() {
     setBusy(true); setErr(null);
     try {
-      const r = await executeCall(v4.vault, "repay", [addr(address), i128(result!.amount)], address, varialSigner);
+      const r = await executeCall(vault, "repay", [addr(address), i128(result!.amount)], address, varialSigner);
       if (r.status !== "confirmed") return setErr(r.error ?? "The repayment did not go through. Nothing changed.");
       setRepaid(r.hash);
-      await fetch("/api/v4/records", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "repay", hash: r.hash }) });
+      await fetch("/api/v4/records", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "repay", hash: r.hash, vault }) });
       await load(); onChanged();
     } catch (e) { setErr(why(e)); } finally { setBusy(false); }
   }

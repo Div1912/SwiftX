@@ -4,6 +4,7 @@
 // authorizes itself is creating such a wallet's credit vault, with the app's standard limits and that wallet as owner.
 import { Address, BASE_FEE, Keypair, Networks, Operation, StrKey, TransactionBuilder, hash, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { vaultIsPinned } from "../../../sdk/delegate";
+import { privateVaultSalt } from "../../../sdk/private-vault";
 
 export const WALLET_WASM = "97ce047884106b1c6c3bb40b8973cc48db1c4dad95c9e20462bf2c701daa764e";
 /** Passkey Kit's shared public deployer: it only salts wallet addresses, it controls nothing. */
@@ -13,7 +14,7 @@ const MAX_FEE = 30_000_000n; // 3 XLM
 const MAX_BODY = 24_000;
 const WINDOW_MS = 10 * 60 * 1000, PER_IP = 30, DEPLOYS_PER_IP = 5;
 
-export interface PasskeyRelayDeps { key: () => Keypair | null; server: rpc.Server; apps: string[]; vaultWasm: string; /** another pinned vault type that may be called, never created */ alsoWasm?: string; vaultConfig: (sponsor: string) => Promise<string> }
+export interface PasskeyRelayDeps { key: () => Keypair | null; server: rpc.Server; apps: string[]; vaultWasm: string; /** another pinned vault type that may be called, never created */ alsoWasm?: string; vaultConfig: (sponsor: string) => Promise<string>; /** private card vaults: may be created (with exactly these arguments) and called */ privateVault?: { wasm: string; args: (sponsor: string) => Promise<string> } }
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 const hex = (b: { toBytes?: () => Uint8Array } | Uint8Array) => Buffer.from("toBytes" in b && b.toBytes ? b.toBytes() : (b as Uint8Array)).toString("hex"); // SDK 17 wraps XDR opaques
@@ -21,14 +22,17 @@ type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- dec
 const who = (a: Any) => Address.fromScAddress(a).toString();
 
 /** Whether to pay. `wallet`, `vault` and `config` must still be checked on chain. */
-export function judge(func: Any, auth: Any[], deps: { apps: string[]; vaultWasm: string; relayer: string }): { why: string } | { wallet?: string; vault?: string; config?: string } {
+export function judge(func: Any, auth: Any[], deps: { apps: string[]; vaultWasm: string; privateWasm?: string; relayer: string }): { why: string } | { wallet?: string; vault?: string; config?: string; privateArgs?: string } {
   const made = func.type === "hostFunctionTypeCreateContractV2" ? func.createContractV2 : null;
   if (made?.contractIdPreimage.type === "contractIdPreimageFromAddress" && who(made.contractIdPreimage.fromAddress.address) === deps.relayer) {
-    const config = made.constructorArgs[0];
-    const sponsor = made.constructorArgs.length === 1 ? String((scValToNative(config) as { sponsor?: unknown } | null)?.sponsor ?? "") : "";
-    const ok = StrKey.isValidContract(sponsor) && made.executable.type === "contractExecutableWasm" && hex(made.executable.wasmHash) === deps.vaultWasm
-      && hex(made.contractIdPreimage.fromAddress.salt) === hex(hash(Buffer.from(sponsor)));
-    return ok ? { wallet: sponsor, config: config.toXDR("base64") } : { why: "only a passkey wallet's own credit vault can be created" };
+    const args: Any[] = made.constructorArgs, config = args[0];
+    const wasm = made.executable.type === "contractExecutableWasm" ? hex(made.executable.wasmHash) : "";
+    const isPrivate = !!deps.privateWasm && wasm === deps.privateWasm;
+    const sponsor = args.length === (isPrivate ? 2 : 1) ? String((scValToNative(config) as { sponsor?: unknown } | null)?.sponsor ?? "") : "";
+    const ok = StrKey.isValidContract(sponsor) && (isPrivate || wasm === deps.vaultWasm)
+      && hex(made.contractIdPreimage.fromAddress.salt) === hex(isPrivate ? privateVaultSalt(sponsor, deps.relayer) : hash(Buffer.from(sponsor)));
+    if (!ok) return { why: "only a passkey wallet's own credit vault can be created" };
+    return isPrivate ? { wallet: sponsor, privateArgs: args.map((a: Any) => a.toXDR("base64")).join() } : { wallet: sponsor, config: config.toXDR("base64") };
   }
   if (auth.length !== 1) return { why: "exactly one authorization is expected" };
   const entry = auth[0];
@@ -106,19 +110,22 @@ export function createPasskeyRelay(deps: PasskeyRelayDeps) {
       func = xdr.HostFunction.fromXDR(String(b.func), "base64");
       auth = (b.auth ?? []).map((a) => xdr.SorobanAuthorizationEntry.fromXDR(a, "base64"));
     } catch { return fail(400, "invalid transaction data"); }
-    const verdict = judge(func, auth, { apps: deps.apps, vaultWasm: deps.vaultWasm, relayer: k.publicKey() });
+    const verdict = judge(func, auth, { apps: deps.apps, vaultWasm: deps.vaultWasm, privateWasm: deps.privateVault?.wasm, relayer: k.publicKey() });
     if ("why" in verdict) return fail(403, verdict.why);
     try {
       if (verdict.wallet && !(await vaultIsPinned(verdict.wallet, WALLET_WASM))) return fail(403, "only passkey wallets are paid for");
-      if (verdict.vault && !(await vaultIsPinned(verdict.vault, deps.vaultWasm)) && !(deps.alsoWasm && (await vaultIsPinned(verdict.vault, deps.alsoWasm)))) return fail(403, "this contract is not part of the app");
+      const pinned = async (vault: string) => { for (const w of [deps.vaultWasm, deps.alsoWasm, deps.privateVault?.wasm]) if (w && (await vaultIsPinned(vault, w))) return true; return false; };
+      if (verdict.vault && !(await pinned(verdict.vault))) return fail(403, "this contract is not part of the app");
+      if (verdict.privateArgs && verdict.privateArgs !== (await deps.privateVault!.args(verdict.wallet!))) return fail(403, "a vault must use the app's standard limits");
       if (verdict.config && verdict.config !== (await deps.vaultConfig(verdict.wallet!))) return fail(403, "a vault must use the app's standard limits");
     } catch { return fail(403, "could not verify the contracts in this call"); }
     const deploy = func.type === "hostFunctionTypeCreateContractV2" && !verdict.wallet; // a new passkey wallet
+    const byRelayer = !!(verdict.config || verdict.privateArgs); // a vault the relayer creates: simulation supplies its authorization
     if (deploy && recent("deploy:" + ip).length >= DEPLOYS_PER_IP) return fail(429, "Too many new wallets from this address, try again later.");
 
     const turn = queue.then(async () => {
       const tx = new TransactionBuilder(await s.getAccount(k.publicKey()), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
-        .addOperation(Operation.invokeHostFunction({ func, auth: verdict.config ? [] : auth })).setTimeout(60).build(); // a vault: the simulation supplies the relayer's own authorization
+        .addOperation(Operation.invokeHostFunction({ func, auth: byRelayer ? [] : auth })).setTimeout(60).build();
       const sim = await s.simulateTransaction(tx);
       if (rpc.Api.isSimulationError(sim)) return Response.json({ error: "The network would reject this. Nothing was sent.", detail: sim.error.slice(0, 400) }, { status: 422 });
       const ready = rpc.assembleTransaction(tx, sim).build();

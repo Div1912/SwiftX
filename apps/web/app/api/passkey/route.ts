@@ -4,6 +4,7 @@ import deploy from "../../../../cli/testnet.json";
 import { server } from "../../../../../sdk/positions";
 import { readVaultState, vaultConfigScVal } from "../../../../../sdk/delegate";
 import { createPasskeyRelay } from "../../../lib/passkey-relay";
+import { privateVaultArgs } from "../../../../../sdk/private-vault";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,7 +22,9 @@ const apps = [
 ];
 // A new vault copies the limits of the published Pool B demo vault; only the owner differs.
 const vaultConfig = async (sponsor: string) => vaultConfigScVal({ ...(await readVaultState(deploy.delegate.vaults.B.vault)).config, sponsor }).toXDR("base64");
-const relay = createPasskeyRelay({ key, server: server(), apps, vaultWasm: deploy.delegate.wasmHash, alsoWasm: deploy.streaming.wasmHash, vaultConfig });
+// A private card vault copies the demo vault's pool, limits and verifying key; only the sponsor differs.
+const privateVault = { wasm: deploy.private.wasmHash, args: async (sponsor: string) => (await privateVaultArgs(deploy.private.vault, sponsor)).map((a) => a.toXDR("base64")).join() };
+const relay = createPasskeyRelay({ key, server: server(), apps, vaultWasm: deploy.delegate.wasmHash, alsoWasm: deploy.streaming.wasmHash, vaultConfig, privateVault });
 
 export const GET = (req: Request) => relay.get(req);
 export const POST = (req: Request) => relay.post(req);

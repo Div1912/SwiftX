@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { server } from "../../../../../sdk/positions";
+import { vaultIsPinned } from "../../../../../sdk/delegate";
 import { fetchTx } from "../../../../../sdk/private";
 import { readDisclosure, repayLeg, spendLeg, totalsOf, type RepayRecord, type SpendRecord, type Statement } from "../../../../../sdk/statements";
 import { StatementTable, downloadCsv, money } from "../../../lib/StatementTable";
@@ -14,7 +15,11 @@ export default function Audit() {
   const { token } = useParams<{ token: string }>();
   // A business statement link names a business vault; a private card link names the V4 vault.
   const [business, setBusiness] = useState(false);
-  useEffect(() => { const l = readDisclosure(String(token), window.location.hash); setBusiness(!!l && l.d.vault !== deploy.private.vault); }, [token]);
+  useEffect(() => {
+    const l = readDisclosure(String(token), window.location.hash);
+    if (!l || l.d.vault === deploy.private.vault) return setBusiness(false);
+    vaultIsPinned(l.d.vault, deploy.private.wasmHash).then((card) => setBusiness(!card));
+  }, [token]);
   return business ? <CfoAudit token={String(token)} /> : <CardAudit />;
 }
 
@@ -29,7 +34,7 @@ function CardAudit() {
       if (!link) return setState({ error: "This link is incomplete or damaged. The part after # holds the keys; copy the whole link." });
       const { d, keys } = link;
       if (d.exp * 1000 < Date.now()) return setState({ error: "This link has expired. Ask the sponsor for a new one." });
-      const res = await fetch("/api/v4/records");
+      const res = await fetch(`/api/v4/records?vault=${d.vault}`);
       if (!res.ok) throw new Error("could not load the encrypted records");
       const records = (await res.json()) as { vaultId: string; spends: SpendRecord[]; repayments: RepayRecord[] };
       if (records.vaultId !== d.vault) return setState({ error: "This link is for a different vault." });

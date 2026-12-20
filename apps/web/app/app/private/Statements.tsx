@@ -1,6 +1,6 @@
 "use client";
-// Statements tab: the sponsor's view key opens the encrypted memos. The key stays in this tab (from a wallet signature
-// or a key file) and is never sent anywhere.
+// Statements tab: the sponsor's view key opens the encrypted memos of the vault on screen. The key comes from a wallet
+// signature, a key file, or (passkey vaults) this browser, and is never sent anywhere.
 import { useEffect, useRef, useState } from "react";
 import { signMessage } from "@stellar/varial-sdk";
 import deploy from "../../../../cli/testnet.json";
@@ -8,18 +8,17 @@ import { contentKeyOf, fromB64, viewKeyFromSecret, viewKeyFromSignature, viewKey
 import { NET, addr, getPosition, read, server } from "../../../../../sdk/positions";
 import { fetchTx } from "../../../../../sdk/private";
 import { buildStatement, disclosurePath, type RepayRecord, type SpendRecord, type Statement } from "../../../../../sdk/statements";
+import { knownViewPublicKey, storedViewSecret } from "../../../lib/card-vaults";
 import { Icon } from "../../../lib/icons";
 import { StatementTable, downloadCsv } from "../../../lib/StatementTable";
 import { Stat, amt } from "../../../lib/ui";
 
-const vault = deploy.private.vault;
-const expectedKey = (deploy.private as { viewPublicKey?: string }).viewPublicKey;
 const why = (e: unknown) => (e as Error).message.split("\n")[0];
 
 interface Loaded { statement: Statement; keys: Record<string, string> }
 
-async function load(view: ViewKey): Promise<Loaded> {
-  const res = await fetch("/api/v4/records");
+async function load(view: ViewKey, vault: string): Promise<Loaded> {
+  const res = await fetch(`/api/v4/records?vault=${vault}`);
   if (!res.ok) throw new Error("Could not load the encrypted records.");
   const records = (await res.json()) as { spends: SpendRecord[]; repayments: RepayRecord[] };
   const [position, reserve, leaves] = await Promise.all([
@@ -36,7 +35,15 @@ async function load(view: ViewKey): Promise<Loaded> {
   return { statement, keys };
 }
 
-export function Statements() {
+export function Statements({ vault, expected }: { vault: string; expected?: string }) {
+  const expectedKey = knownViewPublicKey(vault) ?? expected;
+  const secret = storedViewSecret(vault);
+  function saveKey() {
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ vault, viewKey: secret }, null, 2)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = "switch-view-key.json"; a.click();
+    URL.revokeObjectURL(url);
+  }
   const [view, setView] = useState<ViewKey | null>(null);
   const [data, setData] = useState<Loaded | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -47,9 +54,9 @@ export function Statements() {
     if (!view) return;
     let live = true;
     setData(null); setLink("");
-    load(view).then((d) => live && setData(d)).catch((e) => live && setErr(why(e)));
+    load(view, vault).then((d) => live && setData(d)).catch((e) => live && setErr(why(e)));
     return () => { live = false; };
-  }, [view]);
+  }, [view, vault]);
 
   async function useKey(make: () => Promise<ViewKey>) {
     setErr(null);
@@ -87,7 +94,9 @@ export function Statements() {
         <h2>Statements are locked</h2>
         <p>Every spend carries an encrypted memo. Only the vault sponsor's key opens them, and it never leaves this tab.</p>
         <div className="actions" style={{ margin: 0 }}>
-          <button className="btn btn-primary" onClick={withWallet}>Unlock with Wallet</button>
+          {secret
+            ? <><button className="btn btn-primary" onClick={() => useKey(() => viewKeyFromSecret(secret))}>Unlock with this browser's key</button><button className="btn btn-ghost" onClick={saveKey}>Download view key</button></>
+            : <button className="btn btn-primary" onClick={withWallet}>Unlock with Wallet</button>}
           <button className="btn btn-ghost" onClick={() => file.current?.click()}>Upload Key File</button>
           <input ref={file} type="file" hidden aria-label="View key file" onChange={(e) => withFile(e.target.files?.[0])} />
         </div>

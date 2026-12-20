@@ -1,16 +1,20 @@
 "use client";
-// Cards tab: what the vault can still lend, the cards held here, and (for the vault sponsor) issue and revoke.
+// Cards tab: the vault on screen (switch, create, fund), the cards held for it, and for its sponsor issue and revoke.
 import { useEffect, useState } from "react";
 import deploy from "../../../../cli/testnet.json";
 import { effectiveBorrowable } from "../../../../../sdk/blend";
 import { quotePay, readMarket, readRisk } from "../../../../../sdk/credit";
 import { server } from "../../../../../sdk/positions";
-import { u256 } from "../../../../../sdk/private";
+import { i128, u256 } from "../../../../../sdk/private";
+import { deployPrivateVaultOp, privateVaultArgs } from "../../../../../sdk/private-vault";
+import { addr } from "../../../../../sdk/positions";
 import { useApp } from "../../../lib/app-context";
 import { cardShareLink } from "../../../lib/card-link";
+import { vaultViewPublicKey, type CardVaults } from "../../../lib/card-vaults";
+import { vaultDeployer } from "../../../lib/passkey";
 import { spentOfCard, type CardState, type CardWallet, type Kept, type Leaves, type VaultSet } from "../../../lib/card-wallet";
 import { Icon } from "../../../lib/icons";
-import { Stat, TxPanel, amt, hfText, parseUnits, useTx } from "../../../lib/ui";
+import { AmountField, Stat, TxPanel, amt, hfText, parseUnits, useTx } from "../../../lib/ui";
 import { short } from "../../../lib/wallet";
 import { Upload } from "./Upload";
 
@@ -41,54 +45,97 @@ function ShareButtons({ card }: { card: Kept }) {
   );
 }
 
-interface VaultStats { headroom: bigint; stressed: bigint | null }
+interface VaultStats { vault: string; headroom: bigint; stressed: bigint | null; collateral: bigint; debt: bigint }
 
-export function Cards({ wallet, set, tick, onChanged, onSpend }: { wallet: CardWallet; set: VaultSet | null; tick: number; onChanged: () => void; onSpend: () => void }) {
-  const { address } = useApp();
-  const sponsor = address === v4.sponsor;
-  const [stats, setStats] = useState<VaultStats | null>(null);
-  const [issuing, setIssuing] = useState(false);
-  const tx = useTx(address, onChanged);
+export function Cards({ vaults, sponsor, wallet, set, tick, onChanged, onSpend }: { vaults: CardVaults; sponsor: string | null; wallet: CardWallet; set: VaultSet | null; tick: number; onChanged: () => void; onSpend: () => void }) {
+  const { address, load } = useApp();
+  const vault = vaults.vault, owner = !!sponsor && sponsor === address;
+  const demoSponsor = address === v4.sponsor;
+  const [read, setRead] = useState<VaultStats | null>(null);
+  const [issuing, setIssuing] = useState(false), [funding, setFunding] = useState(false);
+  const [creating, setCreating] = useState(false), [createErr, setCreateErr] = useState<string | null>(null);
+  const tx = useTx(address, async () => { onChanged(); await load(); });
+  const create = useTx(address, () => {});
+  const stats = read?.vault === vault ? read : null;
 
   useEffect(() => {
+    if (!vault) return;
     let live = true;
     (async () => {
-      const [market, risk] = await Promise.all([readMarket(deploy.pools.B, deploy.assets.XLM, deploy.assets.USDC), readRisk(deploy.pools.B, v4.vault)]);
+      const [market, risk] = await Promise.all([readMarket(deploy.pools.B, deploy.assets.XLM, deploy.assets.USDC), readRisk(deploy.pools.B, vault)]);
       const q = quotePay(0n, 0n, risk.lines, market, { shockBps: BigInt(v4.shockBps), minHf: BigInt(v4.vaultMinStressHf) }, false);
-      if (live) setStats({ headroom: effectiveBorrowable(q.eligible, market).amount, stressed: q.stressedAfter });
-    })().catch(() => live && setStats(null));
+      const collateral = risk.lines.find((l) => l.asset === deploy.assets.XLM)?.collateral ?? 0n;
+      const debt = risk.lines.find((l) => l.asset === deploy.assets.USDC)?.debt ?? 0n;
+      if (live) setRead({ vault, headroom: effectiveBorrowable(q.eligible, market).amount, stressed: q.stressedAfter, collateral, debt });
+    })().catch(() => live && setRead(null));
     return () => { live = false; };
-  }, [tick]);
+  }, [vault, tick]);
 
+  async function createVault() {
+    setCreating(true); setCreateErr(null);
+    try {
+      const deployer = await vaultDeployer(address);
+      const r = await create.runOp(deployPrivateVaultOp(address, v4.wasmHash, await privateVaultArgs(v4.vault, address), deployer), "open", "Created my private card vault");
+      if (r?.status === "confirmed") { vaults.reload(); vaults.choose(vaults.own); }
+    } catch (e) { setCreateErr((e as Error).message.split("\n")[0]); } finally { setCreating(false); }
+  }
   async function revoke(card: Kept) {
     if (!set?.leaves) return;
     const { activeTreeOf } = await import("../../../../../sdk/card");
     const leaves: Leaves = { ...set.leaves };
     delete leaves[card.slot];
-    const r = await tx.run(v4.vault, "set_active_cards_root", [u256(activeTreeOf({ ...card, activeLeaves: leaves }).root())], "open", `Revoked private card “${card.nickname}”`);
-    if (r?.status === "confirmed") { await wallet.setLeaves(leaves); onChanged(); }
+    const r = await tx.run(vault, "set_active_cards_root", [u256(activeTreeOf({ ...card, activeLeaves: leaves }).root())], "open", `Revoked private card “${card.nickname}”`);
+    if (r?.status === "confirmed") { await wallet.setLeaves(vault, leaves); onChanged(); }
   }
 
   const count = set?.leaves ? String(Object.keys(set.leaves).length) : "—";
   return (
     <div className="stack">
+      {vaults.ready && !vaults.hasOwn && !demoSponsor && (
+        <div className="gate">
+          <span className="lock-ico"><Icon name="privatecard" /></span>
+          <h2>Get your own card vault</h2>
+          <p>Deploys your own isolated BLS12-381 vault on Blend Pool B, using the already uploaded V4 WASM and verifying key. You become its sponsor.</p>
+          <button className="btn btn-primary" disabled={creating || create.running} onClick={createVault}>{creating || create.running ? "Creating your vault…" : "Create My Private Vault"}</button>
+          {createErr && <div className="alert alert-bad">{createErr}</div>}
+        </div>
+      )}
+      <TxPanel tx={create} done="Your vault is ready. Deposit XLM, then issue a card" />
+
       <section className="card">
-        <div className="card-head"><h2>Card vault</h2><a className="mono muted" href={`https://stellar.expert/explorer/testnet/contract/${v4.vault}`} target="_blank" rel="noreferrer">{short(v4.vault)} ↗</a></div>
-        <div className="stats">
+        <div className="card-head">
+          <h2>Card vault</h2>
+          <div className="vault-pick">
+            <select aria-label="Card vault" value={vault} onChange={(e) => vaults.choose(e.target.value)}>
+              {vaults.options.map((o) => <option key={o.id} value={o.id}>{o.label} · {short(o.id)}</option>)}
+            </select>
+            {vault && <a className="muted" href={`https://stellar.expert/explorer/testnet/contract/${vault}`} target="_blank" rel="noreferrer" aria-label="Open the vault on Stellar Expert">↗</a>}
+          </div>
+        </div>
+        <div className="stats four">
+          <Stat label="XLM collateral" value={stats ? amt(stats.collateral, 7) : "…"} unit="XLM" />
           <Stat label="Safe to borrow" value={stats ? amt(stats.headroom, 7) : "…"} unit="USDC" sub="Survives a 20% price drop" />
           <Stat label="Stressed health factor" value={stats ? hfText(stats.stressed) : "…"} sub="The vault refuses spends under 1.3" />
           <Stat label="Active cards" value={count} sub={set?.leaves ? "Committed on chain" : "Upload a current card file to see"} />
         </div>
+        {owner && (
+          <div className="actions" style={{ alignItems: "center" }}>
+            <button className={`btn ${stats && stats.collateral === 0n ? "btn-primary" : "btn-ghost"}`} aria-expanded={funding} onClick={() => setFunding(!funding)}>Deposit XLM</button>
+            {stats && stats.collateral === 0n && <span className="muted">Cards can spend only after the vault holds XLM.</span>}
+          </div>
+        )}
+        {!owner && sponsor && <p className="muted" style={{ margin: "12px 0 0", fontSize: 13 }}>Sponsored by <span className="mono">{short(sponsor)}</span>. You can hold and spend its cards{vaults.hasOwn ? "; switch to My vault to issue your own." : "."}</p>}
       </section>
+      {owner && funding && <Funding vault={vault} address={address} debt={stats?.debt ?? 0n} busy={tx.running} run={tx.run} />}
+      {!issuing && <TxPanel tx={tx} done="Confirmed. After a card change, other holders need a new share link" />}
 
       <div className="lines-head">
         <div><h2>Your cards</h2><p className="muted" style={{ margin: "4px 0 0", fontSize: 14 }}>The card holder needs no XLM and no USDC. The relayer pays the fee.</p></div>
         <div className="actions" style={{ margin: 0 }}>
-          {sponsor && <button className="btn btn-primary" onClick={() => setIssuing(true)}>+ Issue Private Card</button>}
-          <Upload wallet={wallet} className={`btn ${sponsor ? "btn-ghost" : "btn-primary"}`} />
+          {owner && <button className="btn btn-primary" onClick={() => setIssuing(true)}>+ Issue Private Card</button>}
+          <Upload wallet={wallet} className="btn btn-ghost" />
         </div>
       </div>
-      {!sponsor && <div className="alert alert-warn">Only the vault sponsor (<span className="mono">{short(v4.sponsor)}</span>) can issue or revoke cards. You can hold and spend any card they give you.</div>}
 
       {wallet.locked && (
         <div className="gate">
@@ -102,8 +149,8 @@ export function Cards({ wallet, set, tick, onChanged, onSpend }: { wallet: CardW
       {wallet.ready && !wallet.locked && wallet.cards.length === 0 && (
         <div className="gate">
           <span className="lock-ico"><Icon name="credit" /></span>
-          <h2>No cards here yet</h2>
-          <p>{sponsor ? "Issue a card for a teammate or an AI agent, or upload a card file you already have." : "Upload the card file you were given, or open the share link."}</p>
+          <h2>No cards for this vault yet</h2>
+          <p>{owner ? "Issue a card for a teammate or an AI agent, or upload a card file you already have." : "Upload the card file you were given, or open the share link."}</p>
         </div>
       )}
       <div className="pcards">
@@ -122,20 +169,49 @@ export function Cards({ wallet, set, tick, onChanged, onSpend }: { wallet: CardW
               <div className="pcard-actions">
                 <button className="btn btn-primary btn-sm" disabled={state !== "active"} onClick={() => { void wallet.select(c.secret); onSpend(); }}>Spend with it</button>
                 <ShareButtons card={fresh(c, set)} />
-                {sponsor && state === "active" && <button className="btn btn-sm btn-danger" disabled={tx.running} onClick={() => revoke(c)}>Revoke</button>}
+                {owner && state === "active" && <button className="btn btn-sm btn-danger" disabled={tx.running} onClick={() => revoke(c)}>Revoke</button>}
                 <button className="btn btn-ghost btn-sm" onClick={() => confirm("Remove this card from this browser? Without its file or link it cannot be restored.") && wallet.remove(c.secret)}>Remove</button>
               </div>
             </article>
           );
         })}
       </div>
-      {!issuing && <TxPanel tx={tx} done="Card revoked. Other holders need a new share link" />}
-      {issuing && <Issue wallet={wallet} set={set} onChanged={onChanged} onClose={() => setIssuing(false)} />}
+      {issuing && <Issue vault={vault} wallet={wallet} set={set} onChanged={onChanged} onClose={() => setIssuing(false)} />}
     </div>
   );
 }
 
-function Issue({ wallet, set, onChanged, onClose }: { wallet: CardWallet; set: VaultSet | null; onChanged: () => void; onClose: () => void }) {
+type Run = ReturnType<typeof useTx>["run"];
+
+/** The sponsor's money in the vault: XLM in and out, and paying down what cards borrowed. */
+function Funding({ vault, address, debt, busy, run }: { vault: string; address: string; debt: bigint; busy: boolean; run: Run }) {
+  const { balances } = useApp();
+  const [xlm, setXlm] = useState(""), [usdc, setUsdc] = useState("");
+  const x = parseUnits(xlm, 7), u = parseUnits(usdc, 7);
+  return (
+    <section className="card">
+      <div className="card-head"><h2>Deposit XLM</h2>{balances && <span className="muted">Wallet: {amt(balances.xlm, 7)} XLM</span>}</div>
+      <div className="grid2s">
+        <div>
+          <AmountField label="XLM collateral" unit="XLM" value={xlm} onChange={setXlm} disabled={busy} />
+          <div className="chips">
+            <button className="btn btn-primary btn-sm" disabled={busy || !x} onClick={() => run(vault, "deposit_collateral", [i128(x!)], "open", `Deposited ${amt(x!, 7)} XLM into my card vault`)}>Deposit</button>
+            <button className="btn btn-ghost btn-sm" disabled={busy || !x} onClick={() => run(vault, "withdraw_collateral", [i128(x!)], "open", `Withdrew ${amt(x!, 7)} XLM from my card vault`)}>Withdraw</button>
+          </div>
+        </div>
+        <div>
+          <AmountField label={`Repay card debt (${amt(debt, 7)} USDC)`} unit="USDC" value={usdc} onChange={setUsdc} disabled={busy} hint="Blend refunds anything above the debt." />
+          <button className="btn btn-ghost btn-sm" disabled={busy || !u} onClick={async () => {
+            const r = await run(vault, "repay", [addr(address), i128(u!)], "repay", `Repaid ${amt(u!, 7, 4)} USDC of card debt`);
+            if (r?.status === "confirmed") await fetch("/api/v4/records", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "repay", hash: r.hash, vault }) }).catch(() => {});
+          }}>Repay</button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Issue({ vault, wallet, set, onChanged, onClose }: { vault: string; wallet: CardWallet; set: VaultSet | null; onChanged: () => void; onClose: () => void }) {
   const { address } = useApp();
   const [name, setName] = useState(""), [limit, setLimit] = useState("10"), [days, setDays] = useState(30);
   const [kind, setKind] = useState<"team" | "agent">("team");
@@ -157,11 +233,12 @@ function Issue({ wallet, set, onChanged, onClose }: { wallet: CardWallet; set: V
       if (slot > 255) throw new Error("The vault already has 256 cards.");
       const secret = randomField(), expiryLedger = (await server().getLatestLedger()).sequence + days * 17_280;
       const leaves = { ...base, [slot]: cardLeaf({ secret, limit: value!, expiryLedger, slot }).toString() };
-      const card: Kept = { vaultId: v4.vault, nickname: name.trim(), kind, secret: secret.toString(), limit: value!.toString(), expiryLedger, slot, activeLeaves: leaves, viewPublicKey: v4.viewPublicKey };
+      const viewPublicKey = await vaultViewPublicKey(vault, address); // memos of this card are readable with this vault's key
+      const card: Kept = { vaultId: vault, nickname: name.trim(), kind, secret: secret.toString(), limit: value!.toString(), expiryLedger, slot, activeLeaves: leaves, viewPublicKey };
       await wallet.add(card); // saved before signing, so a confirmed card can never be lost
-      const r = await tx.run(v4.vault, "set_active_cards_root", [u256(activeTreeOf(card).root())], "open", `Issued private card “${card.nickname}”`);
+      const r = await tx.run(vault, "set_active_cards_root", [u256(activeTreeOf(card).root())], "open", `Issued private card “${card.nickname}”`);
       if (r?.status !== "confirmed") return void (await wallet.remove(card.secret));
-      await wallet.setLeaves(leaves);
+      await wallet.setLeaves(vault, leaves);
       setMade(card); onChanged();
     } catch (e) { setErr((e as Error).message.split("\n")[0]); } finally { setBusy(false); }
   }

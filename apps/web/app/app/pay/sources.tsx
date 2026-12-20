@@ -151,7 +151,7 @@ export function useSources(recipient: string, amount: bigint | null, after?: () 
   const agentEnv = useCallback((c: CardFile, payee: string, max: bigint) => {
     let current = c;
     return {
-      vaultId: deploy.private.vault, pool: deploy.pools.B, debtAsset: USDC, networkPassphrase: NET.passphrase, server: server(),
+      vaultId: c.vaultId, pool: deploy.pools.B, debtAsset: USDC, networkPassphrase: NET.passphrase, server: server(),
       relayUrl: "/api/relay", artifacts: { wasm: "/zk/private_spend.wasm", zkey: "/zk/private_spend.zkey" },
       policy: { allowedMerchants: [payee], maxSingleTx: max, burstMax: 3, burstWindowSec: 600, minMarginBps: 0 },
       loadCard: async () => current,
@@ -175,7 +175,7 @@ export function useSources(recipient: string, amount: bigint | null, after?: () 
   const rk = pool === deploy.pools.A ? risk.a : risk.b;
   const quote = useMemo(() => (market && rk && balances && amount !== null ? quotePay(amount, balances.usdc, rk.lines, market, DEFAULT_STRESS, useCash) : null), [market, rk, balances, amount, useCash]);
   const cardQuote = useMemo(() => (card ? quoteDelegatedSpend(pay, card.vs, card.line, recipient) : null), [card, pay, recipient]);
-  const vaultView = useVaultView(isZk ? deploy.private.vault : stream?.vault ?? null, isZk ? deploy.pools.B : stream?.pool ?? POOL_B, tick);
+  const vaultView = useVaultView(isZk ? zk?.vaultId ?? null : stream?.vault ?? null, isZk ? deploy.pools.B : stream?.pool ?? POOL_B, tick);
   const stressAfter = vaultView && pay > 0n ? quotePay(pay, 0n, vaultView.risk.lines, vaultView.market,
     stream ? { shockBps: stream.shockBps, minHf: stream.minHf } : DEFAULT_STRESS, false).stressedAfter : null;
 

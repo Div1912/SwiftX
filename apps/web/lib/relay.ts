@@ -8,7 +8,9 @@ import { decodeZkError, type ZkError } from "../../../sdk/zk-errors";
 import type { StoredSpend } from "./store";
 
 export interface RelayDeps {
-  vaultId: string | undefined; // the only contract the relayer ever pays for
+  vaultId: string | undefined; // the demo vault
+  /** Other vaults the relayer also pays for (same pinned code); without it only `vaultId` is served. */
+  allows?: (vaultId: string) => Promise<boolean>;
   key: () => Keypair | null;
   server: rpc.Server;
   /** Keep the encrypted memo of a confirmed spend. A failure here never fails the spend. */
@@ -20,6 +22,7 @@ const MAX_FEE = 30_000_000n; // 3 XLM hard cap per submission (rent re-extension
 const MAX_BODY = 8_192;
 const WINDOW_MS = 10 * 60 * 1000;
 const REQUESTS_PER_IP = 60, SPENDS_PER_IP = 20, SPENDS_PER_VAULT = 100; // per window, in memory (resets on restart)
+const SPENDS_ALL_OTHER_VAULTS = 60; // anyone can make a vault, so they share one budget of the relayer's XLM
 
 const fail = (status: number, error: ZkError & { source: "relay" | "vault" | "external" }, extra: object = {}) => Response.json({ error, ...extra }, { status });
 const refuse = (status: number, name: string, message: string) => fail(status, { code: null, name, message, source: "relay" }, { gasCharged: "0" });
@@ -56,21 +59,23 @@ async function post(req: Request): Promise<Response> {
   try { raw = JSON.parse(text); } catch { return refuse(400, "BadRequest", "body must be JSON"); }
   const p = parseRelayPayload(raw);
   if (typeof p === "string") return refuse(400, "BadRequest", p);
-  if (p.vaultId !== VAULT) return refuse(403, "UnknownVault", "this relayer only serves the pinned PrivateCreditVault");
+  const other = p.vaultId !== VAULT;
+  if (other && !(deps.allows && (await deps.allows(p.vaultId).catch(() => false)))) return refuse(403, "UnknownVault", "this relayer only serves the pinned PrivateCreditVault");
+  if (other && recent("others").length >= SPENDS_ALL_OTHER_VAULTS) return refuse(429, "RateLimited", "the relayer is busy with other vaults, try later");
 
   const nullifier = p.publicInputs.nullifier;
   if (inFlight.has(nullifier)) return refuse(409, "AlreadySubmitting", "a spend with this nullifier is being submitted");
   if (recent("ip:" + ip).length >= SPENDS_PER_IP || recent("vault:" + p.vaultId).length >= SPENDS_PER_VAULT)
     return refuse(429, "RateLimited", "too many spends for this address or vault, try later");
 
-  const op = new Contract(VAULT).call("zk_spend", ...zkSpendArgs(p));
+  const op = new Contract(p.vaultId).call("zk_spend", ...zkSpendArgs(p));
   const build = async () => new TransactionBuilder(await s.getAccount(k.publicKey()), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET }).addOperation(op).setTimeout(60).build();
 
   inFlight.add(nullifier);
   try {
     // 1. Simulate. Anything the vault or Blend would reject stops here, before a stroop is spent.
     const sim = await s.simulateTransaction(await build());
-    if (rpc.Api.isSimulationError(sim)) return fail(422, explain(VAULT, sim.error, sim.events), { gasCharged: "0" });
+    if (rpc.Api.isSimulationError(sim)) return fail(422, explain(p.vaultId, sim.error, sim.events), { gasCharged: "0" });
     if (rpc.Api.isSimulationRestore(sim)) return refuse(503, "StateArchived", "a ledger entry must be restored before this spend");
     if (sim.result?.auth?.length) return refuse(500, "UnexpectedAuth", "zk_spend must not need any authorization");
 
@@ -87,6 +92,7 @@ async function post(req: Request): Promise<Response> {
       if (sent.status === "ERROR" || sent.status === "TRY_AGAIN_LATER") return refuse(502, "NetworkRefused", `the network refused the transaction (${sent.status})`);
       recent("ip:" + ip).push(Date.now());
       recent("vault:" + p.vaultId).push(Date.now());
+      if (other) recent("others").push(Date.now());
       for (let i = 0; i < 30; i++) {
         await sleep(1000);
         const got = await s.getTransaction(sent.hash);

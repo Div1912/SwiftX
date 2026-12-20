@@ -3,6 +3,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { server } from "../../../../../sdk/positions";
 import { VAULT, saveSpend } from "../../../lib/records";
 import { createRelay } from "../../../lib/relay";
+import { isPrivateVault } from "../../../lib/private-vaults";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,7 +14,7 @@ function relayerKey(): Keypair | null {
   if (!s) return null;
   try { return Keypair.fromSecret(s); } catch { return null; }
 }
-const relay = createRelay({ vaultId: VAULT, key: relayerKey, server: server(), save: saveSpend });
+const relay = createRelay({ vaultId: VAULT, allows: isPrivateVault, key: relayerKey, server: server(), save: saveSpend });
 
 export const GET = () => relay.get();
 export const POST = (req: Request) => relay.post(req);
