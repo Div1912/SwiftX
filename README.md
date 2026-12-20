@@ -8,6 +8,8 @@
 
 **SWITCH is a credit layer on top of Blend V2 on Stellar.** Lock XLM, borrow USDC, and use that credit to pay people and bank QRs, hand out spending cards (public or private with zero-knowledge proofs), let an AI agent buy data over x402, and run payroll from a spreadsheet. When another pool gets cheaper, move your whole loan there in one signature, with no cash to repay first.
 
+**Don't have the right asset?** One screen lets you **swap** on Stellar's exchange, **buy** through a Stellar anchor, or **bridge USDC** to and from Base, Arbitrum and Ethereum with Circle, and you can **repay your loan with XLM**.
+
 The rules that protect your money are enforced by Soroban smart contracts, not by the app.
 
 [![CI](https://github.com/Div1912/SwiftX/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/SwiftX/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Contract tests](https://img.shields.io/badge/contract_tests-41-brightgreen) &nbsp;•&nbsp; ![Unit tests](https://img.shields.io/badge/unit_tests-40-brightgreen)
@@ -32,6 +34,7 @@ Borrowing on Stellar is easy to start and hard to live with. A Blend loan sits i
 |---|---|
 | Paying more interest than another pool charges | Find cash for the **whole debt**, repay, withdraw, deposit and borrow again |
 | Holding XLM but need to pay in USDC | Sell your XLM, or borrow first and send later |
+| Owing USDC but holding XLM, or USDC on another chain | Find an exchange or a bridge, move the money yourself, then come back to repay |
 | A parent or team lead whose people need to spend | Send money up front, or share a key with no limit and no way to take it back |
 | A company that wants cards but not public budgets | Accept that every limit and balance is visible on chain |
 | Running payroll | Type each wallet and amount, one payment at a time |
@@ -80,14 +83,28 @@ Issue a capped, expiring USDC line to a family member, teammate or bot. They pay
 | <img alt="Business treasury overview" src="./assets/screenshots/14-business.jpg" /> | <img alt="Payroll from a file" src="./assets/screenshots/15-payroll.jpg" /> |
 |---|---|
 
-### 7. Get the asset you need
-One screen, three ways, all real on Testnet:
+### 7. Get the asset you need: swap, buy or bridge
+Everything is on one screen, **Fund & Swap**, linked from Overview, Borrow and Business. It runs on real Testnet services, and each step ends in a transaction you can open.
 
-- **Swap** XLM and USDC on Stellar's exchange, or **repay a loan with XLM or Circle USDC**.
-- **Buy** through a Stellar anchor: your wallet signs in (SEP-10) and you pay on the anchor's page (SEP-24).
-- **Bridge** USDC between Stellar and Base, Arbitrum or Ethereum Sepolia with Circle's CCTP V2.
+**Swap, and repay with what you hold**
+- Swap XLM, the loan's USDC, Circle USDC and SRT on **Stellar's own exchange**. A missing trustline is added in the same signature.
+- **Repay a loan with XLM or Circle USDC:** you type how much debt to clear, the app buys exactly that much USDC, then repays Blend. Two signatures.
+
+**Buy through a Stellar anchor**
+- Your wallet signs in to the anchor (**SEP-10**), you pay on the anchor's own page (**SEP-24**), and XLM, Circle USDC or SRT arrives on chain.
+- The app follows the deposit until it lands. The Testnet anchor takes test money, not real money.
+
+**Bridge USDC with Circle CCTP V2**
+- Between Stellar and **Base, Arbitrum or Ethereum Sepolia**, Fast or Standard, with Circle's live fee shown first. USDC is burned on one side and minted on the other, so there is no wrapped token.
+- From Stellar, Circle can deliver it for you, with no gas needed on the other chain. Into Stellar, you can claim it yourself or have it minted at no fee.
+- Close the tab and come back: unfinished transfers can be picked up, any burn can be tracked by its hash, and history is read from Stellar.
+
+| <img alt="Repay a loan with XLM or Circle USDC" src="./assets/screenshots/18-fund-repay.jpg" /> | <img alt="Buy through a Stellar anchor" src="./assets/screenshots/19-fund-buy.jpg" /> |
+|---|---|
 
 <img width="820" alt="Bridge USDC with Circle CCTP" src="./assets/screenshots/17-fund-bridge.jpg" />
+
+This screen needs a Varial wallet; passkey wallets cannot use it yet.
 
 ### 8. Start without a wallet
 Create a **passkey** wallet with Face ID, fingerprint or Windows Hello. There is no seed phrase, the app pays the network fee, and you get a `name@switch` ID. [Varial](https://www.freighter.app/) (formerly Freighter) works too.
@@ -112,6 +129,8 @@ graph LR
     SDK --> C["SWITCH contracts"]
     S --> C
     C --> B["Blend V2 pools"]
+    U --> F["Fund & Swap<br/>Stellar exchange · anchor · Circle CCTP"]
+    F -->|repay| B
     O["Reflector oracle"] --> B
     O --> C
 ```
