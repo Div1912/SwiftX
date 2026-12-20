@@ -888,3 +888,13 @@ html.dark .wact-tile small, html.dark .wact-repay small { color: #a1a1aa; }
 html.dark .wact-repay:hover .wact-go { color: #f5f5f7; }
 @media (prefers-reduced-motion: reduce) { .wact-tile, .wact-repay, .wact-go { transition: none; } .wact-tile:hover, .wact-repay:hover { transform: none; } }
 .wact-ico .ic { width: 19px; height: 19px; } .wact-go .ic { width: 18px; height: 18px; }
+
+/* ----- profile form (onboarding and profile page) ----- */
+.pf { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.pf .field { margin: 8px 0; }
+.pf-set { margin: 10px 0 6px; padding: 0; border: 0; min-width: 0; display: grid; gap: 10px; }
+.pf-set legend { padding: 0; margin-bottom: 10px; }
+.pf-chips { gap: 8px; }
+.pf-chips .chip { height: 36px; padding: 0 14px; font-size: 13px; }
+.pf-chips .chip.on { background: rgb(106 92 224 / 0.1); }
+html.dark .pf-chips .chip.on { background: #f5f5f7; color: #09090b; border-color: #f5f5f7; }

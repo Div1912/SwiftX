@@ -1,5 +1,6 @@
 "use client";
-// Onboarding: 1. choose how to sign in (passkey smart wallet or Varial), 2. claim a universal ID, 3. done.
+// Onboarding: 1. choose how to sign in (passkey smart wallet or Varial), 2. claim a universal ID, 3. a short profile
+// (saved in the database), 4. done. A returning wallet with an ID but no profile on this device goes to step 3 only.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type PointerEvent } from "react";
@@ -10,6 +11,9 @@ import { ClaimId, NAMES } from "../../lib/ids";
 import { clearSession, createPasskeyWallet, friendly, loadSession, passkeyWallet, signInPasskey, type PasskeySession } from "../../lib/passkey";
 import { connect, currentAddress, short, varialInstallUrl, varialSigner } from "../../lib/wallet";
 import { NameStage } from "./NameStage";
+import { ProfileForm } from "../../lib/ProfileForm";
+import { EMPTY_PROFILE, type Profile } from "../../lib/profile-shape";
+import { cachedProfile, loadProfile, saveProfile } from "../../lib/profile";
 import "./onboarding.css";
 
 type Account = { kind: "varial"; address: string } | { kind: "passkey"; address: string; session: PasskeySession };
@@ -41,7 +45,7 @@ function Choice({ icon, title, sub, onClick, disabled }: { icon: keyof typeof IC
 
 export default function Onboarding() {
   const router = useRouter();
-  const [stage, setStage] = useState<"loading" | "start" | "id" | "done">("loading");
+  const [stage, setStage] = useState<"loading" | "start" | "id" | "profile" | "done">("loading");
   const [account, setAccount] = useState<Account | null>(null);
   const [mine, setMine] = useState<Named | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -49,12 +53,21 @@ export default function Onboarding() {
   const [needVarial, setNeedVarial] = useState(false);
   const [unfunded, setUnfunded] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [returning, setReturning] = useState(false); // had an ID already: after the profile, straight to the app
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [savedNote, setSavedNote] = useState<string | null>(null);
 
-  /** After sign-in: straight to the app if this wallet already has an ID, otherwise ask for one. */
+  /** After sign-in: a wallet with an ID and a profile goes straight to the app; otherwise ask for what is missing. */
   async function enter(a: Account) {
     setAccount(a);
     const rec = await nameOf(NAMES, a.address);
-    if (rec) { router.replace("/app"); return; }
+    if (rec) {
+      if (cachedProfile(a.address)) { router.replace("/app"); return; }
+      // Signed in on this device before? Then the database answers without asking the wallet again.
+      const got = await loadProfile(a.address).catch(() => null);
+      if (got?.state === "ok" && got.profile) { router.replace("/app"); return; }
+      setMine(rec); setReturning(true); setStage("profile"); return;
+    }
     if (a.kind === "varial") setUnfunded((await fetch(`${HORIZON}/accounts/${a.address}`, { cache: "no-store" })).status === 404);
     setStage("id");
   }
@@ -97,10 +110,18 @@ export default function Onboarding() {
     const r = await executeCall(NAMES, "claim", claimArgs(a.address, name, label), a.address, varialSigner, undefined, undefined, undefined, NAME_ERRORS);
     if (r.status !== "confirmed") throw new Error(r.error ?? "The claim did not go through. Nothing changed.");
     setMine({ name, label, owner: a.address });
-    setStage("done");
+    setStage("profile");
   });
 
-  const step = stage === "id" ? 2 : stage === "done" ? 3 : 1;
+  const saveMine = (p: Profile) => guard(account!.kind === "passkey" ? "Confirm with your passkey to save…" : "Sign the message in Varial to save…", async () => {
+    const r = await saveProfile(account!.address, p, true);
+    setProfile(r.profile);
+    setSavedNote(r.existed ? "We found the profile you saved before and kept it." : r.where === "device" ? "Saved on this device. The server database is not set up yet." : null);
+    if (returning) router.replace("/app"); else setStage("done");
+  });
+  const skipProfile = () => { if (returning) router.replace("/app"); else setStage("done"); };
+
+  const step = stage === "id" ? 2 : stage === "profile" ? 3 : stage === "done" ? 4 : 1;
   return (
     <div className="ob">
       <aside className="ob-side">
@@ -119,8 +140,8 @@ export default function Onboarding() {
           <ThemeToggle />
         </div>
         <div className="ob-panel">
-          <ol className="ob-steps" aria-label={`Step ${step} of 3`}>
-            {["Sign in", "Your ID", "Ready"].map((t, i) => <li key={t} className={i + 1 < step ? "done" : i + 1 === step ? "now" : ""}>{t}</li>)}
+          <ol className="ob-steps" aria-label={`Step ${step} of 4`}>
+            {["Sign in", "Your ID", "Profile", "Ready"].map((t, i) => <li key={t} className={i + 1 < step ? "done" : i + 1 === step ? "now" : ""}>{t}</li>)}
           </ol>
 
           {stage === "loading" && <p className="muted">Checking this device…</p>}
@@ -154,9 +175,21 @@ export default function Onboarding() {
             </>
           )}
 
+          {stage === "profile" && account && (
+            <>
+              <h1>{returning ? "Finish your profile" : "Tell us about you"}</h1>
+              <p className="muted">A few answers help SWITCH show you the right things first. Only your name is required, and you can change any of it later in Profile.</p>
+              <ProfileForm initial={{ ...EMPTY_PROFILE, displayName: mine?.label ?? "" }} busy={!!busy} submitLabel={busy ? "Saving…" : returning ? "Save and open SWITCH" : "Save and continue"} onSubmit={saveMine}>
+                <p className="muted ids-none">Your profile is private. It is stored on the SWITCH server, not on chain, and saving asks your {account.kind === "passkey" ? "passkey" : "wallet"} to confirm it is you.</p>
+                <button type="button" className="ob-link" onClick={skipProfile} disabled={!!busy}>Skip for now</button>
+              </ProfileForm>
+            </>
+          )}
+
           {stage === "done" && account && mine && (
             <>
-              <h1>You are set, {mine.label.split(" ")[0]}</h1>
+              <h1>You are set, {(profile?.displayName || mine.label).split(" ")[0]}</h1>
+              {savedNote && <p className="ob-note">{savedNote}</p>}
               <div className="ob-card">
                 <span>Your SWITCH ID</span>
                 <b>{mine.name}<i>{ID_SUFFIX}</i></b>

@@ -1,8 +1,9 @@
 // A wallet's private settings in Supabase (rescue rules, tracked credit lines, the encrypted card file). Server only.
-// The wallet proves itself by signing one message (SEP-53). The signature is kept in an HttpOnly cookie and checked on
-// every read and write, so nobody can see or change another wallet's rows. No server secret and no session table.
+// The wallet proves itself by signing one message (SEP-53; a passkey wallet signs it with its passkey instead). The proof
+// is kept in an HttpOnly cookie and checked on every read and write, so nobody can see or change another wallet's rows.
+// No server secret and no session table. POST is the one sign-in for every route under /api (see lib/wallet-auth.ts).
 import { DATA_KEY } from "../../../lib/saved-message";
-import { COOKIE, signedBy, signedIn } from "../../../lib/wallet-auth";
+import { hostOf, passkeySignedBy, sessionCookie, signedBy, signedIn, type PasskeyProof } from "../../../lib/wallet-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,11 +28,14 @@ const limited = (req: Request) => {
 export async function POST(req: Request) {
   if (!cfg()) return Response.json({ enabled: false });
   if (limited(req)) return fail(429, "too many requests, try again later");
-  const b = (await req.json().catch(() => null)) as { wallet?: unknown; until?: unknown; signature?: unknown } | null;
-  if (!b || typeof b.wallet !== "string" || typeof b.until !== "number" || typeof b.signature !== "string" || !signedBy(b.wallet, b.until, b.signature)) return fail(401, "that signature does not match the wallet");
-  const secure = new URL(req.url).protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";
-  const age = b.until - Math.floor(Date.now() / 1000);
-  return Response.json({ ok: true }, { headers: { "Set-Cookie": `${COOKIE}_${b.wallet}=${encodeURIComponent(`${b.until}.${b.signature}`)}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? "; Secure" : ""}` } });
+  const b = (await req.json().catch(() => null)) as { wallet?: unknown; until?: unknown; signature?: unknown; passkey?: PasskeyProof } | null;
+  if (!b || typeof b.wallet !== "string" || typeof b.until !== "number") return fail(400, "wallet and until are required");
+  if (b.passkey && typeof b.passkey === "object") {
+    if (!(await passkeySignedBy(b.wallet, b.until, b.passkey, hostOf(req)))) return fail(401, "that passkey signature does not match the wallet");
+    return Response.json({ ok: true }, { headers: { "Set-Cookie": sessionCookie(req, b.wallet, b.until, b.passkey) } });
+  }
+  if (typeof b.signature !== "string" || !signedBy(b.wallet, b.until, b.signature)) return fail(401, "that signature does not match the wallet");
+  return Response.json({ ok: true }, { headers: { "Set-Cookie": sessionCookie(req, b.wallet, b.until, b.signature) } });
 }
 
 export async function GET(req: Request) {

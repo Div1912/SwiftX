@@ -141,3 +141,19 @@ alter table public.v5_cashout_orders enable row level security;
 alter table public.v5_streaming_lines enable row level security;
 revoke all on public.v5_vendors, public.v5_invoices, public.v5_cashout_orders, public.v5_streaming_lines from anon, authenticated;
 grant all on public.v5_vendors, public.v5_invoices, public.v5_cashout_orders, public.v5_streaming_lines to service_role;
+
+-- 2026-12-20: user profiles, asked for during onboarding and shown on the profile page. One row per wallet, G- or
+-- C-address (passkey wallets sign in with a passkey assertion, see apps/web/lib/wallet-auth.ts). Safe to run again.
+create table if not exists public.profiles (
+  wallet       text primary key check (wallet ~ '^[GC][A-Z2-7]{55}$'),
+  display_name text not null check (char_length(display_name) between 2 and 40),
+  email        text check (email is null or (char_length(email) <= 254 and email ~ '^[^\s@]+@[^\s@]+\.[^\s@]{2,}$')),
+  country      text check (country is null or char_length(country) <= 60),
+  goals        text[] not null default '{}' check (goals <@ array['send', 'borrow', 'cards', 'business', 'explore']::text[]),
+  experience   text check (experience is null or experience in ('new', 'some', 'pro')),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+alter table public.profiles enable row level security;
+revoke all on public.profiles from anon, authenticated;
+grant all on public.profiles to service_role;

@@ -52,6 +52,19 @@ export async function signInPasskey(): Promise<PasskeySession> {
   return s;
 }
 
+const b64url = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const fromB64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+
+/** Signs `challenge` with this wallet's passkey (a plain WebAuthn assertion, no transaction) to prove it to the app's API. */
+export async function provePasskey(session: PasskeySession, challenge: Uint8Array) {
+  const cred = (await navigator.credentials.get({
+    publicKey: { challenge: challenge as BufferSource, allowCredentials: [{ type: "public-key", id: fromB64url(session.keyId) as BufferSource }], userVerification: "preferred", timeout: 60_000 },
+  })) as PublicKeyCredential | null;
+  if (!cred) throw new Error("The passkey request was cancelled or timed out. Nothing changed.");
+  const r = cred.response as AuthenticatorAssertionResponse;
+  return { keyId: b64url(cred.rawId), authenticatorData: b64url(r.authenticatorData), clientDataJSON: b64url(r.clientDataJSON), signature: b64url(r.signature) };
+}
+
 /** Who creates this wallet's credit vault: the server for a passkey wallet, otherwise the wallet itself. */
 export const vaultDeployer = async (address: string) => (address.startsWith("C") ? relayer() : undefined);
 
