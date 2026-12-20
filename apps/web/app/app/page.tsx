@@ -11,8 +11,20 @@ import deploy from "../../../cli/testnet.json";
 import { POOL_A, POOL_B, USDC, XLM, poolLabel, tokenName, useApp } from "../../lib/app-context";
 import { Icon } from "../../lib/icons";
 import { Beads, Odo, Skel, Stat, TokenLogo, amt, hfText, hfTier, type Tier } from "../../lib/ui";
+import { PROFILE_EVENT, cachedProfile } from "../../lib/profile";
 
-const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
+/** The first name to greet: the saved profile's, then the ID's display name. */
+function useFirstName(address: string, label: string | undefined) {
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => {
+    if (!address) return;
+    const read = () => setName(cachedProfile(address)?.displayName ?? null);
+    read();
+    addEventListener(PROFILE_EVENT, read);
+    return () => removeEventListener(PROFILE_EVENT, read);
+  }, [address]);
+  return (name || label || "").trim().split(" ").filter(Boolean)[0] || null;
+}
 
 /** Inline token marks (no external images). */
 const XlmLogo = () => (
@@ -86,7 +98,8 @@ function PoolCard({ id, pos, risk, apy }: { id: string; pos: Position | null; ri
 
 
 export default function Overview() {
-  const { address, snap, risk, balances, radar, loadErr, load } = useApp();
+  const { address, me, snap, risk, balances, radar, loadErr, load } = useApp();
+  const first = useFirstName(address, me?.label);
   // Borrow rate per pool (undefined = still loading, null = unavailable). Loaded on the side, never blocks the page.
   const [apy, setApy] = useState<{ a?: bigint | null; b?: bigint | null }>({});
   useEffect(() => {
@@ -134,7 +147,11 @@ export default function Overview() {
   return (
     <>
       <header className="hello">
-        <div><h1>{greeting()}.</h1><p>Your loans, wallet and risk on Stellar Testnet.</p></div>
+        <div>
+          <h1>{first ? `Welcome back, ${first}` : "Welcome back"}</h1>
+          <p>{!balances || !snap ? "Reading your wallet and loans on Stellar Testnet…"
+            : `${totalUsd !== null ? `Your wallet holds $${usdText(totalUsd)}` : "Your wallet is ready"}${alertA ? ", and Pool A needs a look." : hfA !== null && hfA < 1_3000000n ? ", and your loan health is getting low." : noPositions ? ". Open a loan whenever you are ready." : ", and your loans look healthy."}`}</p>
+        </div>
         <button className="btn btn-ghost btn-sm" onClick={() => load()}>Refresh</button>
       </header>
       {loadErr && <div className="alert alert-bad">{loadErr}</div>}
