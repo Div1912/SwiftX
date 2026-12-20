@@ -17,6 +17,7 @@ const P: Record<string, string> = {
   swap: "M7 7h11m0 0-3-3m3 3-3 3M17 17H6m0 0 3 3m-3-3 3-3",
   bridge: "M3 17h18M5 17v-4a7 7 0 0 1 14 0v4M9 17v-3M15 17v-3M3 9h2M19 9h2",
   chevron: "m9 6 6 6-6 6",
+  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.5 20a7.5 7.5 0 0 1 15 0",
 };
 export function Icon({ name }: { name: keyof typeof P | string }) {
   return (

@@ -13,6 +13,8 @@ import { ThemeToggle } from "../../lib/ThemeToggle";
 import { short } from "../../lib/wallet";
 import { clearSession } from "../../lib/passkey";
 import { keepCardLink } from "../../lib/card-link";
+import { PROFILE_EVENT, cachedProfile } from "../../lib/profile";
+import { initials } from "../../lib/profile-shape";
 
 keepCardLink(); // a shared card link must be read before the login guard can redirect
 
@@ -84,6 +86,24 @@ function UsdcBanner() {
       <span className="banner-ico">!</span>
       <div><b>Add USDC to your wallet</b><p>{err ?? "Your wallet needs to be set up once to hold this app's USDC. It takes one click and a small network fee."}</p></div>
       <button className="btn btn-primary btn-sm" disabled={busy} onClick={add}>{busy ? "Waiting for Varial…" : "Add USDC"}</button>
+    </div>
+  );
+}
+
+/** A wallet with no profile on this device is asked once per visit to set one up (or open the one it saved before). */
+function ProfileBanner({ hasProfile }: { hasProfile: boolean }) {
+  const path = usePathname();
+  const [hidden, setHidden] = useState(true);
+  useEffect(() => { setHidden(sessionStorage.getItem("switch:profile-banner") === "hidden"); }, []);
+  if (hasProfile || hidden || path.startsWith("/app/profile")) return null;
+  return (
+    <div className="banner" style={{ marginBottom: 20 }}>
+      <span className="banner-ico"><Icon name="user" /></span>
+      <div><b>Set up your profile</b><p>Tell SWITCH your name and what you want to do, so the app can show the right things first. It takes a minute.</p></div>
+      <span className="row" style={{ gap: 8 }}>
+        <button className="btn btn-ghost btn-sm" onClick={() => { sessionStorage.setItem("switch:profile-banner", "hidden"); setHidden(true); }}>Not now</button>
+        <Link href="/app/profile" className="btn btn-primary btn-sm">Set up profile</Link>
+      </span>
     </div>
   );
 }
@@ -171,10 +191,20 @@ function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const { address, me, radar } = useApp();
   const who = me ? `${me.name}@switch` : short(address);
+  // The saved profile's name, from this browser's copy; the profile page and onboarding keep it in step with the database.
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => {
+    if (!address) return;
+    const read = () => setName(cachedProfile(address)?.displayName ?? null);
+    read();
+    addEventListener(PROFILE_EVENT, read);
+    return () => removeEventListener(PROFILE_EVENT, read);
+  }, [address]);
+  const avatar = initials(name ?? me?.label ?? "");
   const [railOpen, setRailOpen] = useState(false);
   const railRef = useRef<HTMLElement>(null);
   const risky = radar && [...radar.a, ...radar.b].some((s) => s.level === "alert");
-  const here = [...NAV, { href: "/app/proof", label: "Proof", icon: "proof" }, { href: "/app/private", label: "Private cards", icon: "privatecard" }, { href: "/app/business", label: "Business", icon: "home" }, { href: "/app/fund", label: "Fund & Swap", icon: "switch" }].find((n) => isOn(path, n.href));
+  const here = [...NAV, { href: "/app/proof", label: "Proof", icon: "proof" }, { href: "/app/private", label: "Private cards", icon: "privatecard" }, { href: "/app/business", label: "Business", icon: "home" }, { href: "/app/fund", label: "Fund & Swap", icon: "switch" }, { href: "/app/profile", label: "Profile", icon: "user" }].find((n) => isOn(path, n.href));
   const hue = address ? (address.charCodeAt(1) * 7 + address.charCodeAt(5) * 13) % 360 : 250;
 
   useEffect(() => {
@@ -237,22 +267,23 @@ function Shell({ children }: { children: ReactNode }) {
             <span className="ri-txt"><span>Proof</span></span>
           </Link>
         </nav>
-        <div className="rail-me" title={address}>
+        <Link href="/app/profile" className="rail-me" title="Profile and settings" aria-label="Profile and settings" aria-current={isOn(path, "/app/profile") ? "page" : undefined}>
           <span className="ri-ic"><span className="me"><Avatar3D hue={hue} /></span></span>
-          <span className="ri-txt"><span>{who}</span></span>
-        </div>
+          <span className="ri-txt"><span>{name ?? who}</span></span>
+        </Link>
       </aside>
       <div className="main">
         <header className="top">
           <div className="crumb"><span>SWITCH</span><i>/</i><b>{here?.label ?? "Overview"}</b></div>
           <div className="row">
             <span className="net"><i />Stellar Testnet</span>
-            <span className="addr" title={address}><span className="dot ok" />{who}</span>
+            <Link href="/app/profile" className="addr" title={address}><span className="dot ok" />{who}</Link>
             <ThemeToggle />
+            <Link href="/app/profile" className="top-me" aria-label="Profile and settings" title="Profile and settings" aria-current={isOn(path, "/app/profile") ? "page" : undefined}>{avatar === "?" ? <Icon name="user" /> : avatar}</Link>
             <Link href="/login?choose=1" onClick={clearSession} className="btn btn-ghost btn-sm">Log out</Link>
           </div>
         </header>
-        <div className="content page" key={path}><XlmBanner /><UsdcBanner />{children}</div>
+        <div className="content page" key={path}><XlmBanner /><UsdcBanner />{address && <ProfileBanner hasProfile={name !== null} />}{children}</div>
       </div>
       <nav className="tabbar" aria-label="Main">
         {NAV.map((n) => (
