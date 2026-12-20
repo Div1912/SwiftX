@@ -379,8 +379,24 @@ export function WalkingCat() {
     });
   }, []);
 
+  // Never sit on a form: when the cat or its bubble would cover an amount box or its "Available" label, it fades away.
+  const layerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const layer = layerRef.current;
+      if (!layer) return;
+      const mine = [".cm-cat-wrap", ".cm-speech"].map((s) => layer.querySelector(s)?.getBoundingClientRect()).filter((r): r is DOMRect => !!r);
+      const covering = Array.from(document.querySelectorAll(".content .field, .content .chips, .content .seg, .content .btn-accent, .content .card-head")).some((el) => {
+        const f = el.getBoundingClientRect();
+        return mine.some((r) => r.left < f.right && r.right > f.left && r.top < f.bottom && r.bottom > f.top);
+      });
+      layer.classList.toggle("cm-duck", covering);
+    }, 200);
+    return () => window.clearInterval(id);
+  }, []);
+
   return (
-    <div className="cm-layer" aria-label={`${MASCOT_NAME} walking companion`}>
+    <div className="cm-layer" ref={layerRef} aria-label={`${MASCOT_NAME} walking companion`}>
       <div
         ref={stageWrapRef}
         className="cm-cat-wrap"

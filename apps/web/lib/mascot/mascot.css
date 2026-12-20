@@ -279,3 +279,9 @@ html.dark .cm-fb-cap {
     transition: none;
   }
 }
+
+/* out of the way of forms (see WalkingCat) */
+.cm-cat-wrap { transition: opacity 0.25s; }
+.cm-duck .cm-cat-wrap { opacity: 0.1; }
+.cm-duck .cm-hit { pointer-events: none; }
+.cm-duck .cm-bubble-wrap:not(:has(input)) { visibility: hidden; }
