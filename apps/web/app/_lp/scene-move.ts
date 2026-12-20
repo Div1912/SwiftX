@@ -3,6 +3,7 @@
 // Coins the router is holding stack up on top of it; when every check passes, a lid drops and seals it.
 // The numbers stay in the HTML cards beside it; this draws only what moves. Transparent, so the panel colour shows through.
 import * as THREE from "three";
+import { drawUsdc, drawXlm, loaded } from "./coin-marks";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { smooth, win } from "./shared-state";
@@ -43,15 +44,15 @@ export function initMove(host: HTMLElement, canvas: HTMLCanvasElement, fonts: { 
   const shade = paint(256, 256, (g) => { const r = g.createRadialGradient(128, 128, 0, 128, 128, 128); r.addColorStop(0, "rgba(48,36,110,.42)"); r.addColorStop(1, "rgba(48,36,110,0)"); g.fillStyle = r; g.fillRect(0, 0, 256, 256); }).tex;
   const shadow = (into: THREE.Object3D, w: number, y: number) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.7), new THREE.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; add(m, into, 0, y, 0); return m; };
 
-  // ----- coins: the real logos, a plain coloured disc until they arrive (or if they cannot) -----
+  // ----- coins: our drawn marks, with the real logos over them when they load -----
   const images: Record<"USDC" | "XLM", HTMLImageElement> = { USDC: new Image(), XLM: new Image() };
   const faces = (["USDC", "XLM"] as const).map((sym) => {
     const face = paint(256, 256);
     const draw = () => {
       const g = face.g, img = images[sym];
       g.fillStyle = sym === "USDC" ? USDC : "#14121c"; g.fillRect(0, 0, 256, 256);
-      if (img.complete && img.naturalWidth) g.drawImage(img, 0, 0, 256, 256);
-      else { g.fillStyle = "#fff"; g.font = "700 72px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(sym, 128, 132); }
+      (sym === "USDC" ? drawUsdc : drawXlm)(g, 0, 0, 256); // always shows, even when the remote logo cannot load
+      if (loaded(img)) g.drawImage(img, 0, 0, 256, 256);
       face.tex.needsUpdate = true;
     };
     draw();

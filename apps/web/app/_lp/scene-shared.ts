@@ -2,6 +2,7 @@
 // grant: thousands of sparks swirl into an emerald card. spend: coins stream to the merchant.
 // limit: a shield closes round the merchant and throws the coins back. revoke: a lock drops and the card shatters.
 import * as THREE from "three";
+import { drawUsdc, loaded } from "./coin-marks";
 import { smooth, win, sharedState } from "./shared-state";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -39,9 +40,9 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
     return { g, tex };
   };
 
-  // the real USDC logo, the same one the app shows; if it cannot be fetched a plain USDC-blue disc stands in
+  // the real USDC logo, the same one the app shows, over our own drawn mark (which always shows, see coin-marks.ts)
   const logo = new Image(); logo.crossOrigin = "anonymous";
-  const hasLogo = () => logo.complete && logo.naturalWidth > 0;
+  const usdc = (g: CanvasRenderingContext2D, x: number, y: number, s: number) => { drawUsdc(g, x, y, s); if (loaded(logo)) g.drawImage(logo, x, y, s, s); };
   let gone = false;
 
   // ----- the card face, redrawn only when a number on it changes -----
@@ -66,7 +67,7 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
     g.fillStyle = gold; g.beginPath(); g.roundRect(70, 196, 132, 100, 18); g.fill();
     g.strokeStyle = "rgba(70,45,0,.55)"; g.lineWidth = 2.5; g.beginPath(); g.moveTo(70, 246); g.lineTo(202, 246); g.moveTo(114, 196); g.lineTo(114, 296); g.moveTo(158, 196); g.lineTo(158, 296); g.stroke();
     g.textAlign = "left"; g.fillStyle = "#ffffff"; g.font = `700 128px ${fonts.sans}`; g.fillText(left.toFixed(2), 66, 446);
-    const tw = g.measureText(left.toFixed(2)).width; g.font = `500 36px ${fonts.sans}`; g.fillStyle = "#bfe9d4"; if (hasLogo()) g.drawImage(logo, 90 + tw, 409, 42, 42); g.fillText("USDC left", (hasLogo() ? 144 : 88) + tw, 446);
+    const tw = g.measureText(left.toFixed(2)).width; g.font = `500 36px ${fonts.sans}`; g.fillStyle = "#bfe9d4"; usdc(g, 90 + tw, 409, 42); g.fillText("USDC left", 144 + tw, 446);
     g.fillStyle = "rgba(255,255,255,.18)"; g.beginPath(); g.roundRect(70, 478, W - 140, 14, 7); g.fill();
     g.fillStyle = bad ? "#ff6b6b" : "#e6c878"; if (used > 0.05) { g.beginPath(); g.roundRect(70, 478, (W - 140) * (used / 50), 14, 7); g.fill(); }
     g.font = `500 25px ${fonts.mono}`; g.fillStyle = "#cdeedd"; g.fillText("DELEGATE  GD7N…3SYJ", 70, 566);
@@ -251,8 +252,8 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
     tagText = t;
     const g = tagC.g; g.clearRect(0, 0, 512, 128); g.textAlign = "left";
     g.font = `700 58px ${fonts.sans}`;
-    const label = t + " USDC", icon = hasLogo() ? 72 : 0, left = (512 - icon - g.measureText(label).width) / 2;
-    if (icon) g.drawImage(logo, left, 14, 60, 60);
+    const label = t + " USDC", icon = 72, left = (512 - icon - g.measureText(label).width) / 2;
+    usdc(g, left, 14, 60);
     g.fillStyle = "#ffffff"; g.fillText(label, left + icon, 66);
     g.fillStyle = "#8fbcd8"; g.textAlign = "center"; g.font = `500 28px ${fonts.mono}`; g.fillText("MERCHANT", 256, 110);
     tagC.tex.needsUpdate = true;
@@ -276,7 +277,7 @@ export function initShared(host: HTMLElement, canvas: HTMLCanvasElement, fonts: 
   const coinFace = canvasTex(256, 256);
   const drawCoin = () => {
     const g = coinFace.g; g.fillStyle = "#2775ca"; g.fillRect(0, 0, 256, 256);
-    if (hasLogo()) g.drawImage(logo, 0, 0, 256, 256);
+    usdc(g, 0, 0, 256);
     coinFace.tex.needsUpdate = true;
   };
   drawCoin();
