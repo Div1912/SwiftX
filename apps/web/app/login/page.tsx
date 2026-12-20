@@ -1,6 +1,8 @@
 "use client";
-// Onboarding: 1. choose how to sign in (passkey smart wallet or Varial), 2. claim a universal ID, 3. a short profile
-// (saved in the database), 4. done. A returning wallet with an ID but no profile on this device goes to step 3 only.
+// Onboarding: 1. choose how to sign in (passkey smart wallet or Varial), 2. claim a universal ID and answer a short
+// profile on the same screen, 3. done. Step 2 is one passkey confirmation: it signs the claim, and the server signs the
+// wallet in from that accepted claim, so saving the profile asks nothing more. A returning wallet with an ID but no
+// profile on this device sees the profile questions alone.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type PointerEvent } from "react";
@@ -11,8 +13,8 @@ import { ClaimId, NAMES } from "../../lib/ids";
 import { clearSession, createPasskeyWallet, friendly, loadSession, passkeyWallet, signInPasskey, type PasskeySession } from "../../lib/passkey";
 import { connect, currentAddress, short, varialInstallUrl, varialSigner } from "../../lib/wallet";
 import { NameStage } from "./NameStage";
-import { ProfileForm } from "../../lib/ProfileForm";
-import { EMPTY_PROFILE, type Profile } from "../../lib/profile-shape";
+import { ProfileFields, ProfileForm } from "../../lib/ProfileForm";
+import { EMPTY_PROFILE, checkProfile, type Profile } from "../../lib/profile-shape";
 import { cachedProfile, loadProfile, saveProfile } from "../../lib/profile";
 import "./onboarding.css";
 
@@ -56,6 +58,7 @@ export default function Onboarding() {
   const [returning, setReturning] = useState(false); // had an ID already: after the profile, straight to the app
   const [profile, setProfile] = useState<Profile | null>(null);
   const [savedNote, setSavedNote] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Profile>(EMPTY_PROFILE); // the profile answers on the ID screen
 
   /** After sign-in: a wallet with an ID and a profile goes straight to the app; otherwise ask for what is missing. */
   async function enter(a: Account) {
@@ -104,14 +107,24 @@ export default function Onboarding() {
     if (!r.ok) throw new Error("Friendbot could not fund this wallet right now.");
     setUnfunded(false);
   });
-  const claim = (name: string, label: string) => guard(account!.kind === "passkey" ? "Confirm with your passkey…" : "Confirm in Varial…", async () => {
-    const a = account!;
-    if (a.kind === "passkey") setContractWallet(passkeyWallet(a.session)); // then the passkey signs instead of Varial
-    const r = await executeCall(NAMES, "claim", claimArgs(a.address, name, label), a.address, varialSigner, undefined, undefined, undefined, NAME_ERRORS);
-    if (r.status !== "confirmed") throw new Error(r.error ?? "The claim did not go through. Nothing changed.");
-    setMine({ name, label, owner: a.address });
-    setStage("profile");
-  });
+  const claim = (name: string, label: string) => {
+    const checked = checkProfile({ ...draft, displayName: label }); // check the answers before anything is signed
+    if (!checked.ok) { setError(checked.error); return; }
+    return guard(account!.kind === "passkey" ? "Confirm with your passkey…" : "Confirm in Varial…", async () => {
+      const a = account!;
+      if (a.kind === "passkey") setContractWallet(passkeyWallet(a.session)); // then the passkey signs instead of Varial
+      const r = await executeCall(NAMES, "claim", claimArgs(a.address, name, label), a.address, varialSigner, undefined, undefined, undefined, NAME_ERRORS);
+      if (r.status !== "confirmed") throw new Error(r.error ?? "The claim did not go through. Nothing changed.");
+      setMine({ name, label, owner: a.address });
+      setBusy("Saving your profile…");
+      try {
+        const saved = await saveProfile(a.address, checked.profile);
+        setProfile(saved.profile);
+        if (saved.where === "device") setSavedNote("Your profile is saved on this device. The server database is not set up yet.");
+      } catch { setSavedNote("Your ID is ready, but your profile did not save. You can add it any time in Profile."); }
+      setStage("done");
+    });
+  };
 
   const saveMine = (p: Profile) => guard(account!.kind === "passkey" ? "Confirm with your passkey to save…" : "Sign the message in Varial to save…", async () => {
     const r = await saveProfile(account!.address, p, true);
@@ -121,7 +134,7 @@ export default function Onboarding() {
   });
   const skipProfile = () => { if (returning) router.replace("/app"); else setStage("done"); };
 
-  const step = stage === "id" ? 2 : stage === "profile" ? 3 : stage === "done" ? 4 : 1;
+  const step = stage === "id" || stage === "profile" ? 2 : stage === "done" ? 3 : 1;
   return (
     <div className="ob">
       <aside className="ob-side">
@@ -140,8 +153,8 @@ export default function Onboarding() {
           <ThemeToggle />
         </div>
         <div className="ob-panel">
-          <ol className="ob-steps" aria-label={`Step ${step} of 4`}>
-            {["Sign in", "Your ID", "Profile", "Ready"].map((t, i) => <li key={t} className={i + 1 < step ? "done" : i + 1 === step ? "now" : ""}>{t}</li>)}
+          <ol className="ob-steps" aria-label={`Step ${step} of 3`}>
+            {["Sign in", "Your ID", "Ready"].map((t, i) => <li key={t} className={i + 1 < step ? "done" : i + 1 === step ? "now" : ""}>{t}</li>)}
           </ol>
 
           {stage === "loading" && <p className="muted">Checking this device…</p>}
@@ -162,7 +175,7 @@ export default function Onboarding() {
 
           {stage === "id" && account && (
             <>
-              <h1>Pick your ID</h1>
+              <h1>Your ID and profile</h1>
               <p className="muted">This is how people pay you. Signed in as <b>{short(account.address)}</b>{account.kind === "passkey" ? " (passkey wallet)" : " (Varial)"}.</p>
               <p className="ob-note">This wallet has no ID yet, and one ID belongs to one wallet. Already have an ID? Go back and use the passkey or Varial account you made it with.</p>
               {unfunded && (
@@ -170,7 +183,10 @@ export default function Onboarding() {
                   <button type="button" className="btn btn-sm" onClick={fund} disabled={!!busy}>Get free test XLM</button>
                 </div>
               )}
-              <ClaimId busy={!!busy} onClaim={claim} />
+              <ClaimId busy={!!busy} onClaim={claim} submitText={account.kind === "passkey" ? "Create my ID with one passkey tap" : "Create my ID"}>
+                <ProfileFields value={draft} onChange={(v) => { setDraft(v); setError(null); }} withName={false} />
+                <p className="muted ids-none">Only the ID and your name are required. One {account.kind === "passkey" ? "passkey confirmation" : "approval in Varial"} claims your ID and saves your profile. Your profile is private and stays on the SWITCH server.</p>
+              </ClaimId>
               <button type="button" className="ob-link" onClick={() => { clearSession(); setAccount(null); setError(null); setStage("start"); }} disabled={!!busy}>Go back, I already have an ID</button>
             </>
           )}

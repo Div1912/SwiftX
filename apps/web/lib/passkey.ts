@@ -34,7 +34,9 @@ export async function relayer(): Promise<string> {
 export async function createPasskeyWallet(userName: string, where: "device" | "phone", step: (s: string) => void): Promise<PasskeySession> {
   await relayer(); // fail before asking for a passkey if the server cannot deploy the wallet
   const k = await kit();
-  step("Waiting for your passkey…");
+  // The wallet contract needs two passkey ceremonies here: one creates the passkey, the second signs a proof that binds
+  // it to this wallet's address (which is only known once the passkey exists). Say so, so the second prompt is expected.
+  step("Your device asks twice: first to create the passkey, then to link it to your new wallet…");
   const made = await k.create(userName, where);
   const op = TransactionBuilder.fromXDR(made.tx, Networks.TESTNET).operations[0] as unknown as { func: xdr.HostFunction; auth: xdr.SorobanAuthorizationEntry[] };
   step("Creating your wallet on Testnet…");

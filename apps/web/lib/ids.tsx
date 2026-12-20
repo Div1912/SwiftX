@@ -1,6 +1,6 @@
 "use client";
 // Universal IDs in the UI: the claim form, the one-word payee search and the "paid before" memory.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { StrKey } from "@stellar/stellar-sdk";
 import deploy from "../../cli/testnet.json";
 import { ID_SUFFIX, cleanName, listNames, resolveName, searchPayees, validLabel, validName, type Named } from "../../../sdk/names";
@@ -70,8 +70,11 @@ export function PayeeSearch({ self, onPick, disabled }: { self: string; onPick: 
   );
 }
 
-/** Choose an ID and a display name, with a live availability check. `onClaim` signs and sends the claim. */
-export function ClaimId({ busy, onClaim }: { busy: boolean; onClaim: (name: string, label: string) => void }) {
+/**
+ * Choose an ID and a display name, with a live availability check. `onClaim` signs and sends the claim. `children`
+ * (more questions on the same screen) go between the name and the button, so one press and one signature does it all.
+ */
+export function ClaimId({ busy, onClaim, children, submitText }: { busy: boolean; onClaim: (name: string, label: string) => void; children?: ReactNode; submitText?: string }) {
   const [name, setName] = useState(""), [label, setLabel] = useState("");
   const [free, setFree] = useState<"" | "checking" | "free" | "taken" | "unknown">("");
   const n = cleanName(name);
@@ -86,7 +89,7 @@ export function ClaimId({ busy, onClaim }: { busy: boolean; onClaim: (name: stri
     : free === "free" ? `${n}${ID_SUFFIX} is available` : free === "taken" ? `${n}${ID_SUFFIX} is taken` : free === "unknown" ? "Could not check right now." : "Checking…";
   const ready = validName(n) && (free === "free" || free === "unknown") && validLabel(label) && !busy;
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (ready) onClaim(n, label.trim()); }}>
+    <form className="pf" onSubmit={(e) => { e.preventDefault(); if (ready) onClaim(n, label.trim()); }}>
       <label className="field">
         <span className="field-l">Your SWITCH ID</span>
         <span className="field-in"><input autoFocus placeholder="rahul" value={name} maxLength={27} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(e) => setName(e.target.value.toLowerCase().replace(/\s/g, ""))} /><span className="unit">{ID_SUFFIX}</span></span>
@@ -96,7 +99,8 @@ export function ClaimId({ busy, onClaim }: { busy: boolean; onClaim: (name: stri
         <span className="field-l">Your name (people search by this)</span>
         <span className="field-in"><input placeholder="Rahul Sharma" value={label} maxLength={40} onChange={(e) => setLabel(e.target.value)} /></span>
       </label>
-      <button className="btn btn-primary wide" disabled={!ready}>{busy ? "Claiming…" : validName(n) ? `Claim ${n}${ID_SUFFIX}` : "Claim my ID"}</button>
+      {children}
+      <button className="btn btn-primary wide" disabled={!ready}>{busy ? "Claiming…" : submitText ?? (validName(n) ? `Claim ${n}${ID_SUFFIX}` : "Claim my ID")}</button>
       <p className="muted ids-none">Your ID, name and address are public on Testnet and permanent. Anyone can send money to your ID.</p>
     </form>
   );
