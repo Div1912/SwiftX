@@ -6,7 +6,8 @@ import { pctText } from "../../../../sdk/rates";
 import { stressedHfOf, DEFAULT_STRESS } from "../../../../sdk/credit";
 import { worst } from "../../../../sdk/guard";
 import type { Position } from "../../../../sdk/positions";
-import type { Risk } from "../../../../sdk/credit";
+import { oraclePrices, type Risk } from "../../../../sdk/credit";
+import deploy from "../../../cli/testnet.json";
 import { POOL_A, POOL_B, USDC, XLM, poolLabel, tokenName, useApp } from "../../lib/app-context";
 import { Icon } from "../../lib/icons";
 import { Beads, Odo, Skel, Stat, TokenLogo, amt, hfText, hfTier, type Tier } from "../../lib/ui";
@@ -95,8 +96,14 @@ export default function Overview() {
     return () => { live = false; };
   }, []);
   const radarLevel = radar ? worst([...radar.a, ...radar.b]) : "ok";
-  const priceOf = (asset: string) => [risk.a, risk.b].flatMap((r) => r?.lines ?? []).find((l) => l.asset === asset && l.price > 0n)?.price ?? null;
-  const xlmPx = priceOf(XLM), usdcPx = priceOf(USDC);
+  // Wallet prices come straight from the oracle, so they show even without a loan. Test USDC falls back to $1.00.
+  const [px, setPx] = useState<{ xlm: bigint | null; usdc: bigint } | null>(null);
+  useEffect(() => {
+    let live = true;
+    oraclePrices(deploy.oracle.adapter, [XLM, USDC]).then(([xlm, usdc]) => live && setPx({ xlm, usdc: usdc ?? 1_0000000n }));
+    return () => { live = false; };
+  }, [snap]);
+  const xlmPx = px?.xlm ?? null, usdcPx = px?.usdc ?? null;
   const usdOf = (bal: bigint | undefined, px: bigint | null) => (bal === undefined || px === null ? null : (bal * px) / 10_000_000n); // 7-decimal balance x 7-decimal price
   const usdA = usdOf(balances?.xlm, xlmPx), usdB = usdOf(balances?.usdc, usdcPx);
   const totalUsd = usdA !== null && usdB !== null ? usdA + usdB : null;
@@ -137,7 +144,7 @@ export default function Overview() {
           <div className="card-head"><h2>Your wallet</h2><span className="badge ok">Connected</span></div>
           <span className="muted" style={{ fontSize: 14 }}>Total wallet value</span>
           <div className="num" style={{ fontSize: 46, fontWeight: 300, letterSpacing: "-0.05em", lineHeight: 1.1, margin: "6px 0 10px" }}>
-            {balances && totalUsd !== null ? <Odo text={`$${usdText(totalUsd)}`} /> : balances ? "–" : <Skel w="55%" h={48} r={12} />}
+            {balances && totalUsd !== null ? <Odo text={`$${usdText(totalUsd)}`} /> : balances && px ? "–" : <Skel w="55%" h={48} r={12} />}
           </div>
           <button type="button" className="chip" onClick={copyAddr} title="Copy wallet address" style={{ marginBottom: 14 }}>
             <span className="mono">{address.slice(0, 6)}…{address.slice(-6)}</span> · {copied ? "Copied" : "Copy"}
@@ -146,7 +153,7 @@ export default function Overview() {
             { k: "USDC", name: "USD Coin", logo: <TokenLogo sym="USDC" fallback={<UsdcLogo />} />, bal: balances?.usdc, usd: usdOf(balances?.usdc, usdcPx) }].map((r) => (
             <div key={r.k} className="kvrow" style={{ alignItems: "center", gap: 12 }}>
               <span style={{ display: "flex", alignItems: "center", gap: 12 }}>{r.logo}<span><b style={{ display: "block", fontWeight: 600 }}>{r.name}</b><span className="muted" style={{ fontSize: 13 }}>{r.k}</span></span></span>
-              <span style={{ textAlign: "right" }}><b className="num" style={{ display: "block" }}>{r.bal === undefined ? <Skel w={90} h={16} /> : amt(r.bal, 7, 2)}</b><span className="muted num" style={{ fontSize: 13 }}>{r.bal === undefined ? "" : r.usd === null ? "price loading…" : `$${usdText(r.usd)}`}</span></span>
+              <span style={{ textAlign: "right" }}><b className="num" style={{ display: "block" }}>{r.bal === undefined ? <Skel w={90} h={16} /> : amt(r.bal, 7, 2)}</b><span className="muted num" style={{ fontSize: 13 }}>{r.bal === undefined ? "" : r.usd === null ? (px ? "price unavailable" : "price loading…") : `$${usdText(r.usd)}`}</span></span>
             </div>
           ))}
         </section>

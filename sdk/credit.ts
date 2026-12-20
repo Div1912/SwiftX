@@ -34,6 +34,16 @@ export interface Risk {
   unpriced: string[]; // assets with no oracle price (HF unavailable when non-empty)
 }
 
+/** Oracle price (7 decimals) of each token; null when the oracle has none. */
+export async function oraclePrices(oracle: string, assets: string[]): Promise<(bigint | null)[]> {
+  return Promise.all(assets.map(async (a) => {
+    try {
+      const { value } = await read<PriceData | undefined>(oracle, "lastprice", stellarAsset(a));
+      return value && BigInt(value.price) > 0n ? BigInt(value.price) : null;
+    } catch { return null; }
+  }));
+}
+
 /** Position of `owner` on `pool` priced by the pool's own oracle. Never fakes a price: missing prices are listed. */
 export async function readRisk(pool: string, owner: string, position?: Position): Promise<Risk> {
   const p = position ?? (await getPosition(pool, owner));
