@@ -871,3 +871,64 @@ html.lp-on.dark .l-hs .pay, html.lp-on.dark .l-hs .avail { background: rgba(48, 
 html.lp-on.dark .l-hs .avail { background: none; }
 html.lp-on.dark .l-hw-bar u { background: #f5f5f7; box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.12), 0 0 18px rgba(255, 255, 255, 0.5); }
 html.lp-on.dark .l-hw-orb { opacity: 0.35; }
+
+/* ----- One wallet: the standout features as small live scenes ----- */
+.l-bento { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.l-bt { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 6px; padding: 22px 24px 24px; border-radius: 28px; background: var(--paper); border: 1px solid var(--line); box-shadow: 0 24px 60px -30px rgba(48, 36, 110, 0.25); transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.4s; }
+.l-bt:hover { transform: translateY(-4px); box-shadow: 0 34px 70px -30px rgba(48, 36, 110, 0.35); }
+.l-bt.bt-name { grid-column: span 2; }
+.l-bt h3 { margin-top: 14px; font-size: 24px; font-weight: 500; letter-spacing: -0.03em; }
+.l-bt p { color: var(--muted); font-size: 15.5px; max-width: 34ch; }
+.l-bt .vis { position: relative; height: 170px; border-radius: 20px; overflow: hidden; display: grid; place-items: center; background: radial-gradient(120% 120% at 20% 0%, rgba(106, 92, 224, 0.12), rgba(106, 92, 224, 0.02)); }
+/* pay a name: the address squeezes into a name, money lands on it */
+.bt-name .bt-addr { position: absolute; left: 50%; top: 50%; white-space: nowrap; font-size: 15px; color: var(--muted); transform: translate(-50%, -50%); animation: l-bnAddr 5s ease-in-out infinite; }
+.bt-name .pill { position: absolute; left: 50%; top: 50%; display: flex; align-items: center; gap: 10px; padding: 10px 20px 10px 10px; border-radius: 999px; background: #14121c; color: #fff; font-size: 24px; font-weight: 600; letter-spacing: -0.03em; transform: translate(-50%, -50%) scale(0); animation: l-bnPill 5s cubic-bezier(0.3, 1.6, 0.45, 1) infinite; }
+.bt-name .pill i { font-style: normal; color: #b3a9ff; }
+.bt-name .pill .av { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; font-size: 15px; background: linear-gradient(135deg, #9c90ff, #4b3fc0); }
+.bt-name .got { position: absolute; left: 50%; top: 22%; padding: 6px 12px; border-radius: 999px; background: #e1f6ec; color: #1f8a5c; font-size: 12px; opacity: 0; transform: translate(-50%, 10px); animation: l-bnGot 5s ease-out infinite; }
+@keyframes l-bnAddr { 0%, 12% { opacity: 1; letter-spacing: 0; filter: none; } 34%, 88% { opacity: 0; letter-spacing: -0.6em; filter: blur(6px); } 100% { opacity: 1; letter-spacing: 0; filter: none; } }
+@keyframes l-bnPill { 0%, 30% { transform: translate(-50%, -50%) scale(0); } 42%, 86% { transform: translate(-50%, -50%) scale(1); } 96%, 100% { transform: translate(-50%, -50%) scale(0); } }
+@keyframes l-bnGot { 0%, 52% { opacity: 0; transform: translate(-50%, 14px); } 60%, 82% { opacity: 1; transform: translate(-50%, 0); } 90%, 100% { opacity: 0; transform: translate(-50%, -10px); } }
+/* private cards: the balance blurs into dots, a proof ticks green */
+.bt-zk .vis { background: radial-gradient(120% 120% at 80% 0%, rgba(20, 18, 28, 0.9), #14121c); }
+.bt-zk .pc { width: 78%; padding: 16px 18px; border-radius: 18px; color: #fff; background: linear-gradient(135deg, #2b2450, #14121c); border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 16px 30px rgba(0, 0, 0, 0.4); transform: rotate(-4deg); animation: l-bzTilt 6s ease-in-out infinite; }
+.bt-zk .pc > span { font-size: 10px; letter-spacing: 0.12em; opacity: 0.6; }
+.bt-zk .pc b { position: relative; display: block; height: 34px; margin: 10px 0 12px; font-size: 26px; font-weight: 500; }
+.bt-zk .pc b span, .bt-zk .pc b i { position: absolute; left: 0; top: 0; font-style: normal; }
+.bt-zk .pc b span { animation: l-bzHide 4s ease-in-out infinite; } .bt-zk .pc b i { letter-spacing: 0.1em; opacity: 0; animation: l-bzShow 4s ease-in-out infinite; }
+.bt-zk .zk { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: #7dffbd; }
+.bt-zk .zk svg { width: 14px; height: 14px; fill: none; stroke: #7dffbd; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: l-bzTick 4s ease-in-out infinite; }
+@keyframes l-bzHide { 0%, 25% { opacity: 1; filter: none; } 40%, 85% { opacity: 0; filter: blur(8px); } 100% { opacity: 1; filter: none; } }
+@keyframes l-bzShow { 0%, 30% { opacity: 0; } 45%, 82% { opacity: 1; } 95%, 100% { opacity: 0; } }
+@keyframes l-bzTick { 0%, 45% { stroke-dashoffset: 1; } 60%, 100% { stroke-dashoffset: 0; } }
+@keyframes l-bzTilt { 50% { transform: rotate(3deg) translateY(-4px); } }
+/* cash out: a coin runs down the rail into rupees */
+.bt-inr .vis { grid-template-columns: auto 1fr auto; gap: 12px; padding: 0 26px; }
+.bt-inr .node { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; font-size: 24px; font-weight: 700; color: #fff; }
+.bt-inr .node.usdc { background: #2775ca; } .bt-inr .node.inr { background: #ff8a3d; animation: l-biPing 2.4s ease-out infinite; }
+.bt-inr .bt-rail { justify-self: stretch; position: relative; height: 4px; border-radius: 4px; background: repeating-linear-gradient(90deg, rgba(20, 18, 28, 0.18) 0 8px, transparent 8px 14px); }
+.bt-inr .bt-rail .coin { position: absolute; left: 0; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #2775ca; box-shadow: 0 0 0 4px rgba(39, 117, 202, 0.18); animation: l-biRun 2.4s cubic-bezier(0.5, 0, 0.3, 1) infinite; }
+.bt-inr .lab { position: absolute; left: 26px; right: 26px; bottom: 18px; display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+@keyframes l-biRun { 0% { left: 0; opacity: 0; } 10% { opacity: 1; } 85% { opacity: 1; } 100% { left: 100%; opacity: 0; } }
+@keyframes l-biPing { 0%, 80% { box-shadow: 0 0 0 0 rgba(255, 138, 61, 0.5); } 100% { box-shadow: 0 0 0 16px rgba(255, 138, 61, 0); } }
+/* bridge: a coin arcs across chains */
+.bt-bridge svg { width: 86%; height: auto; overflow: visible; }
+.bt-bridge .arc { fill: none; stroke: rgba(106, 92, 224, 0.45); stroke-width: 2.5; stroke-dasharray: 6 7; animation: l-bbDash 1.2s linear infinite; }
+.bt-bridge .bt-dot { fill: #2775ca; filter: drop-shadow(0 0 6px rgba(39, 117, 202, 0.8)); }
+.bt-bridge .ends { position: absolute; left: 18px; right: 18px; bottom: 16px; display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+@keyframes l-bbDash { to { stroke-dashoffset: -26; } }
+/* salaries: three bars fill by the second */
+.bt-stream .vis { display: flex; flex-direction: column; justify-content: center; gap: 16px; padding: 0 24px; place-items: stretch; }
+.bt-stream .sr { display: grid; grid-template-columns: 56px 1fr; align-items: center; gap: 14px; font-size: 14px; }
+.bt-stream .sr i { height: 10px; border-radius: 10px; background: rgba(20, 18, 28, 0.08); overflow: hidden; }
+.bt-stream .sr b { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #6a5ce0, #3fb874); transform-origin: left; animation: l-bsFill 4.5s linear infinite; animation-delay: var(--d); }
+@keyframes l-bsFill { from { transform: scaleX(0.04); } to { transform: scaleX(1); } }
+@media (max-width: 900px) { .l-bento { grid-template-columns: minmax(0, 1fr); } .l-bt.bt-name { grid-column: auto; } .bt-name .bt-addr { font-size: 11px; } }
+@media (prefers-reduced-motion: reduce) { .l-bt *, .l-bt *::before { animation: none !important; } .bt-name .bt-addr { opacity: 0; } .bt-name .pill { transform: translate(-50%, -50%) scale(1); } .bt-zk .pc b i, .bt-name .got { opacity: 1; } .bt-zk .pc b span { opacity: 0; } }
+html.lp-on.dark .l-bt { background: #131317; border-color: rgba(255, 255, 255, 0.08); box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.8); }
+html.lp-on.dark .l-bt .vis { background: radial-gradient(120% 120% at 20% 0%, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.01)); }
+html.lp-on.dark .bt-zk .vis { background: #0b0b0e; }
+html.lp-on.dark .bt-name .pill { background: #f5f5f7; color: #09090b; } html.lp-on.dark .bt-name .pill i { color: #6a5ce0; }
+html.lp-on.dark .bt-inr .bt-rail { background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.2) 0 8px, transparent 8px 14px); }
+html.lp-on.dark .bt-stream .sr i { background: rgba(255, 255, 255, 0.08); }
+html.lp-on.dark .bt-name .got { background: rgba(48, 209, 88, 0.14); color: #30d158; }

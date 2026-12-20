@@ -33,7 +33,7 @@ export function getRouteStops(path: string, snap: MascotAppSnapshot): SectionSto
         id: "hero",
         selector: "#l-hero",
         focusSelector: ".l-hero-copy .l-btn.l-dark",
-        message: "Meow! Welcome to SWITCH! I'm Keto — I'll walk around and show you how pool switching works in one transaction.",
+        message: "Meow! Welcome to SWITCH! I'm Keto. I'll walk with you and show how a loan moves in one transaction.",
         mood: "happy",
         preferSide: "right",
         pointAt: true,
@@ -41,14 +41,14 @@ export function getRouteStops(path: string, snap: MascotAppSnapshot): SectionSto
       {
         id: "engrave",
         selector: "#l-engrave",
-        message: "Here's the brief in plain English: repay nothing upfront, move debt & collateral together, and revert if any check fails.",
+        message: "No cash needed first. Debt and collateral move together, and any failed check undoes it all.",
         mood: "curious",
         preferSide: "left",
       },
       {
         id: "shared",
         selector: "#l-shared",
-        message: "This is the shared credit card feature — delegate a capped, revocable USDC line straight from your vault.",
+        message: "Shared credit: give someone a USDC limit from your loan. You can take it back any time.",
         mood: "happy",
         preferSide: "right",
       },
@@ -76,15 +76,8 @@ export function getRouteStops(path: string, snap: MascotAppSnapshot): SectionSto
       {
         id: "more",
         selector: "#l-more",
-        message: "Here are all the ways you can fund and spend with your vault — borrows, repays, payments, and shared lines.",
+        message: "One wallet does a lot: pay a name, private cards, cash out to INR, bridge USDC and stream salaries.",
         mood: "happy",
-        preferSide: "right",
-      },
-      {
-        id: "proof",
-        selector: "#l-proof",
-        message: "Every receipt here is a real Stellar Testnet transaction — both successes and safe reverts.",
-        mood: "proud",
         preferSide: "right",
       },
       {
@@ -118,7 +111,7 @@ export function getRouteStops(path: string, snap: MascotAppSnapshot): SectionSto
       {
         id: "proof-list",
         selector: "section.card",
-        message: "Every row here links to a real Stellar Expert ledger receipt — both migrations and safe reverts.",
+        message: "Every row here links to a real Stellar Expert receipt, for moves and for safe reverts.",
         mood: "proud",
         preferSide: "right",
       },
@@ -138,7 +131,7 @@ export function getRouteStops(path: string, snap: MascotAppSnapshot): SectionSto
         selector: ".banner",
         focusSelector: ".banner .btn",
         message: hasRisk
-          ? "Heads up! Pool risk looks cozy — let's check Switch pool or add safety room right here."
+          ? "Heads up! Pool risk is rising. Let's check Switch pool or add safety room right here."
           : "Welcome to your dashboard! This card always tracks your live wallet and next best step.",
         mood: hasRisk ? "warning" : "happy",
         preferSide: "right",
@@ -150,7 +143,7 @@ export function getRouteStops(path: string, snap: MascotAppSnapshot): SectionSto
         focusSelector: `.qrow a[href='${firstHref}']`,
         message:
           firstHref === "/app/borrow"
-            ? "No loan open yet — head to Borrow whenever you want to supply XLM and try your first position."
+            ? "No loan open yet. Head to Borrow whenever you want to supply XLM and try your first position."
             : "Jump to Switch pool or Compare anytime from these quick actions.",
         mood: "curious",
         preferSide: "right",
@@ -220,7 +213,7 @@ export function getRouteStops(path: string, snap: MascotAppSnapshot): SectionSto
       {
         id: "cards-main",
         selector: ".content .card",
-        message: "Delegated credit lines let trusted spenders use capped USDC against your vault — revoke anytime on chain.",
+        message: "Credit lines let people you trust spend capped USDC against your loan. Revoke any time on chain.",
         mood: "neutral",
         preferSide: "right",
       },
@@ -266,7 +259,7 @@ export function answerQuestion(
     if (path === "/") {
       return avoidRepeat(
         {
-          text: "Start right here — click Launch app to connect Varial (formerly Freighter) on Stellar Testnet!",
+          text: "Start right here! Click Launch app to make a wallet or connect Varial on Stellar Testnet.",
           mood: "happy",
           targetSelector: "#l-hero",
           focusSelector: ".l-hero-copy .l-btn.l-dark",
@@ -286,7 +279,7 @@ export function answerQuestion(
     }
     if (snap.radarAlert) {
       return {
-        text: "Pool A triggered a risk alert — let's check Switch pool next to move to a safer pool.",
+        text: "Pool A raised a risk alert. Let's check Switch pool next to move to a safer pool.",
         mood: "warning",
         targetSelector: ".qrow",
         focusSelector: ".qrow a[href='/app/switch']",
@@ -295,7 +288,7 @@ export function answerQuestion(
     }
     if (snap.hasPositionA === false && snap.hasPositionB === false) {
       return {
-        text: "You don't have an open loan yet — head to Borrow right here to deposit XLM and borrow test USDC.",
+        text: "You don't have an open loan yet. Head to Borrow right here to deposit XLM and borrow test USDC.",
         mood: "happy",
         targetSelector: ".qrow",
         focusSelector: ".qrow a[href='/app/borrow']",
@@ -314,7 +307,7 @@ export function answerQuestion(
   if (/feature|explain|this page|what is this|where am i/.test(q)) {
     if (path === "/") {
       return {
-        text: "Let me walk over to the atomic migration diagram — SWITCH lets you swap Blend pools in a single transaction.",
+        text: "Let me walk over to the move diagram. SWITCH moves your Blend loan in a single transaction.",
         mood: "curious",
         targetSelector: "#l-mig",
       };
@@ -327,7 +320,7 @@ export function answerQuestion(
 
   if (/how|work|switch|atomic|migrat/.test(q)) {
     return {
-      text: "SWITCH borrows a flash amount on Pool B, repays Pool A, moves your XLM collateral, and verifies your min health factor — all inside one Stellar transaction. If any check fails, everything reverts.",
+      text: "SWITCH borrows a flash amount on Pool B, repays Pool A, moves your XLM collateral, and checks your minimum health, all inside one Stellar transaction. If any check fails, everything reverts.",
       mood: "proud",
       targetSelector: path === "/" ? "#l-mig" : undefined,
     };
@@ -365,7 +358,7 @@ export function answerQuestion(
 
   if (/fee|gas|cost|testnet|real money/.test(q)) {
     return {
-      text: "Everything runs on Stellar Testnet — zero real funds! Network fees are tiny, and migrations can even be fee-sponsored.",
+      text: "Everything runs on Stellar Testnet, so no real money! Fees are tiny, and some moves are fee-sponsored.",
       mood: "happy",
     };
   }
@@ -379,14 +372,14 @@ export function answerQuestion(
 
   if (/help|stuck|error|fail|revert/.test(q)) {
     return {
-      text: "Don't worry — reverted transactions leave your balances untouched. Tell me what you're doing and I'll walk over and show you!",
+      text: "Don't worry, a reverted transaction leaves your balances untouched. Tell me what you're doing and I'll show you!",
       mood: "warning",
     };
   }
 
   if (/hi|hello|hey|meow|who are you|name|keto/.test(q)) {
     return {
-      text: "Meow! I'm Keto — your little SWITCH companion. I'll stroll around the page with you and show you where everything lives!",
+      text: "Meow! I'm Keto, your little SWITCH companion. I'll stroll around with you and show you where everything lives!",
       mood: "playful",
     };
   }
