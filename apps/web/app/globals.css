@@ -866,3 +866,25 @@ html.dark .pcard-amt span { color: #a8a5bd; }
 .quote { margin: 6px 0 12px; }
 @media (max-width: 560px) { .swap-pair { grid-template-columns: minmax(0, 1fr); } .swap-flip { height: 40px; justify-self: center; } }
 .buy-status { display: grid; gap: 12px; margin-top: 18px; }
+
+/* ----- Your wallet: action tiles ----- */
+.wact { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
+.wact-tile, .wact-repay { display: flex; text-decoration: none; color: inherit; border: 1px solid var(--color-line); background: rgb(255 255 255 / 0.62); transition: border-color 0.2s, background 0.2s, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s; }
+.wact-tile { flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 14px 14px 12px; border-radius: 18px; }
+.wact-tile b { margin-top: 10px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.wact-tile small, .wact-repay small { display: block; font-size: 12.5px; color: var(--color-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.wact-ico { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 12px; font-size: 19px; color: var(--color-iris-d); background: rgb(106 92 224 / 0.1); }
+.wact-repay { align-items: center; gap: 12px; margin-top: 10px; padding: 12px 14px; border-radius: 18px; }
+.wact-repay > span:nth-child(2) { flex: 1; min-width: 0; } .wact-repay b { display: block; font-size: 14.5px; font-weight: 600; }
+.wact-go { display: grid; place-items: center; color: var(--color-faint); font-size: 18px; transition: transform 0.25s, color 0.2s; }
+.wact-tile:hover, .wact-repay:hover { border-color: rgb(106 92 224 / 0.45); background: #fff; transform: translateY(-2px); box-shadow: 0 12px 28px -14px rgb(68 54 150 / 0.28); }
+.wact-repay:hover .wact-go { transform: translateX(3px); color: var(--color-iris-d); }
+.wact-tile:focus-visible, .wact-repay:focus-visible { outline: 2px solid var(--color-iris); outline-offset: 2px; }
+@media (max-width: 420px) { .wact { gap: 8px; } .wact-tile { padding: 12px 10px 10px; } .wact-tile small { display: none; } }
+html.dark .wact-tile, html.dark .wact-repay { background: #18181d; border-color: rgb(255 255 255 / 0.08); }
+html.dark .wact-tile:hover, html.dark .wact-repay:hover { background: #202027; border-color: rgb(255 255 255 / 0.18); box-shadow: 0 12px 28px -14px rgb(0 0 0 / 0.7); }
+html.dark .wact-ico { color: #f5f5f7; background: rgb(255 255 255 / 0.08); }
+html.dark .wact-tile small, html.dark .wact-repay small { color: #a1a1aa; }
+html.dark .wact-repay:hover .wact-go { color: #f5f5f7; }
+@media (prefers-reduced-motion: reduce) { .wact-tile, .wact-repay, .wact-go { transition: none; } .wact-tile:hover, .wact-repay:hover { transform: none; } }
+.wact-ico .ic { width: 19px; height: 19px; } .wact-go .ic { width: 18px; height: 18px; }

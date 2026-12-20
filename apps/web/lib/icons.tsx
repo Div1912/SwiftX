@@ -13,6 +13,10 @@ const P: Record<string, string> = {
   privatecard: "M12 19H5.5A2.5 2.5 0 0 1 3 16.5v-9A2.5 2.5 0 0 1 5.5 5h11A2.5 2.5 0 0 1 19 7.5V10M3 10h16M15 17h6v4h-6v-4Zm1.5 0v-1.5a1.5 1.5 0 0 1 3 0V17",
   arrow: "M7 17 17 7M9 7h8v8",
   check: "m5 12.5 4.5 4.5L19 7.5",
+  buy: "M12 7v10M7 12h10M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z",
+  swap: "M7 7h11m0 0-3-3m3 3-3 3M17 17H6m0 0 3 3m-3-3 3-3",
+  bridge: "M3 17h18M5 17v-4a7 7 0 0 1 14 0v4M9 17v-3M15 17v-3M3 9h2M19 9h2",
+  chevron: "m9 6 6 6-6 6",
 };
 export function Icon({ name }: { name: keyof typeof P | string }) {
   return (
