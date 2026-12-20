@@ -69,3 +69,75 @@ create table if not exists public.user_data (
 alter table public.user_data enable row level security;
 revoke all on public.user_data from anon, authenticated;
 grant all on public.user_data to service_role;
+
+-- V5: business treasury, fiat cash-out orders and streaming salary lines. Same rule as above: only the server routes
+-- read or write (service role); RLS on, no anon access. Beneficiary and invoice details are stored as ciphertext only.
+create table if not exists public.v5_vendors (
+  id                uuid primary key default gen_random_uuid(),
+  vault_id          text not null check (vault_id ~ '^C[A-Z2-7]{55}$'),
+  sponsor           text not null,
+  vendor_name       text not null check (char_length(vendor_name) <= 80),
+  rail_type         text not null check (rail_type in ('STELLAR', 'GAIAN_QR', 'INR_UPI', 'INR_BANK')),
+  destination_hash  text not null check (destination_hash ~ '^[0-9a-f]{64}$'),  -- SHA-256 of the normalised destination
+  destination_mask  text not null check (char_length(destination_mask) <= 80),  -- e.g. ra***@okaxis
+  encrypted_details text not null check (char_length(encrypted_details) <= 4096),
+  max_per_tx_usdc   numeric(18,7) not null check (max_per_tx_usdc > 0),
+  category          text not null default 'Vendor' check (char_length(category) <= 40),
+  active            boolean not null default true,
+  created_at        timestamptz not null default now()
+);
+
+create table if not exists public.v5_invoices (
+  id                uuid primary key default gen_random_uuid(),
+  vault_id          text not null check (vault_id ~ '^C[A-Z2-7]{55}$'),
+  vendor_id         uuid references public.v5_vendors (id),
+  invoice_no        text not null check (char_length(invoice_no) <= 64),
+  amount_usdc       numeric(18,7) not null check (amount_usdc > 0),
+  rail_type         text not null check (rail_type in ('STELLAR', 'GAIAN_QR', 'INR_UPI', 'INR_BANK')),
+  status            text not null check (status in ('PENDING', 'PAID', 'REJECTED')),
+  memo_hash         text check (memo_hash ~ '^[0-9a-f]{64}$'),
+  encrypted_invoice text not null check (char_length(encrypted_invoice) <= 8192),
+  tx_hash           text unique check (tx_hash ~ '^[0-9a-f]{64}$'),
+  created_at        timestamptz not null default now()
+);
+
+create table if not exists public.v5_cashout_orders (
+  id                    uuid primary key default gen_random_uuid(),
+  quote_id              text unique not null,
+  rail_type             text not null check (rail_type in ('GAIAN_QR', 'INR_UPI', 'INR_BANK')),
+  fiat_currency         text not null check (char_length(fiat_currency) <= 8),
+  fiat_amount           numeric(18,2) not null check (fiat_amount > 0),
+  fx_rate               numeric(18,6) not null check (fx_rate > 0),
+  usdc_amount           numeric(18,7) not null check (usdc_amount > 0),
+  settlement_address    text not null check (settlement_address ~ '^[GC][A-Z2-7]{55}$'),
+  destination_mask      text not null check (char_length(destination_mask) <= 80),
+  encrypted_beneficiary text check (char_length(encrypted_beneficiary) <= 4096),
+  source_rail           text check (source_rail in ('V2_CREDIT', 'V3_CARD', 'V4_ZK', 'V5_STREAM')),
+  payer_address         text check (payer_address ~ '^[GC][A-Z2-7]{55}$'),       -- receipt history per user
+  vault_id              text check (vault_id ~ '^C[A-Z2-7]{55}$'),               -- CFO statement per vault
+  tx_hash               text unique check (tx_hash ~ '^[0-9a-f]{64}$'),          -- one settlement claim per tx
+  status                text not null check (status in ('QUOTED', 'SETTLED_LIVE', 'SETTLED_TESTNET_SANDBOX', 'EXPIRED')),
+  payout_ref            text,                                                    -- Gaian order id or SIM-UTR-...
+  expires_at            timestamptz not null,
+  created_at            timestamptz not null default now()
+);
+
+create table if not exists public.v5_streaming_lines (
+  vault_id text not null check (vault_id ~ '^C[A-Z2-7]{55}$'),
+  sponsor  text not null,
+  employee text not null check (employee ~ '^[GC][A-Z2-7]{55}$'),
+  label    text check (char_length(label) <= 80),
+  primary key (vault_id, employee)
+);
+
+create index if not exists v5_vendors_vault_idx on public.v5_vendors (vault_id);
+create index if not exists v5_invoices_vault_idx on public.v5_invoices (vault_id, created_at desc);
+create index if not exists v5_cashout_payer_idx on public.v5_cashout_orders (payer_address, created_at desc);
+create index if not exists v5_cashout_vault_idx on public.v5_cashout_orders (vault_id, created_at desc);
+create index if not exists v5_streaming_employee_idx on public.v5_streaming_lines (employee);
+alter table public.v5_vendors enable row level security;
+alter table public.v5_invoices enable row level security;
+alter table public.v5_cashout_orders enable row level security;
+alter table public.v5_streaming_lines enable row level security;
+revoke all on public.v5_vendors, public.v5_invoices, public.v5_cashout_orders, public.v5_streaming_lines from anon, authenticated;
+grant all on public.v5_vendors, public.v5_invoices, public.v5_cashout_orders, public.v5_streaming_lines to service_role;
