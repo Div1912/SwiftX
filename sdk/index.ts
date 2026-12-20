@@ -10,6 +10,7 @@ export * from "./policy";
 export * from "./history";
 export * from "./credit";
 export * from "./delegate";
+export * from "./streaming";
 export * from "./zk-errors";
 export * from "./private";
 export * from "./memo";

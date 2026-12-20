@@ -105,5 +105,27 @@
     "wasmHash": "d805fa13f7b6e3272b677dcdafbbc6a7c9e41dc58f3d419c522179dea81c48e1",
     "deployTx": "57212e162cbd4e0e2559780c1a2b1a4ebb8c27d68f0523f248bd215d59e58dab",
     "claimTx": "18f02e60315d8dd573a380a8f4a027b7637beb9bc3bdaf9fb03d3994e27bd260"
+  },
+  "streaming": {
+    "wasmHash": "110d69526048892ebdb863c0c4fa80d8893a5f8e74ee88ecb02b8d996dd7f91b",
+    "pool": "B",
+    "vault": "CAKXTF3PEVCCHAGBKRYBH2BPGL7GYTMWN5IS2CAIC3BUAMBLWALXGZ6X",
+    "sponsor": "GCAEXJBITAXYISSY7KCMRE7JKJLZH6WTQH3TQRXS5MQVWWYIYYJRTKWY",
+    "demoEmployee": "GD7N3HLESJ2CHVTBJHGNL6B2RZYCBII26QEA3DRFN5QTRFF4JF5A3SYJ",
+    "demoMerchant": "GDMEEQ45D5CDC3YRJNGDBKATTSPW2O54HDOZF6YVV44YAQNYNWEG64VA",
+    "maxOracleAge": 1800,
+    "maxDeviationBps": 100,
+    "vaultMinStressHf": "13000000",
+    "shockBps": "2000",
+    "uploadTx": "331975dc535fc0f3f20459dce3e3732a73c436561e66c347873f7340e257bf5f",
+    "deployTx": "fac77b3555e9b859e97e537e8bb0c73acd89a94b91a76d2d279c6486ac9c3821",
+    "proofs": {
+      "deposit": "e5745699521b1b4bd3ee3fb0a5c6523ff8b9dfa320ce0ee37fceab1fa567a668",
+      "createStream": "1292915f3a3abb3297bd2b97fc1aa76877cfa567c2ce9c73e7444f07ac9d5cf2",
+      "draw": "9ff98368de6b5e2ae35ed05f07f35eb96dc5989b6130b8b6dfc8e27398e90ef7",
+      "overVestedRevert": "e4807dc03d273637add8511d7aa50351c6500afc48ce44f06b5faac209ac4b73",
+      "softTerminate": "1ec31588a3a2712eb62f8ad76932b0f9c62d21389ad140747003fc6c2d1684d9",
+      "repay": "8dc7d40dd9d5659c255cd35aa070ebf179dfef2070baa0b0c0aa7ef5c54a64be"
+    }
   }
 }
