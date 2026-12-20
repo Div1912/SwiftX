@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { executeClassic, type Status } from "../../../../../sdk/tx";
 import { fmt, parseUnits } from "../../../../../sdk/positions";
+import { oraclePrices } from "../../../../../sdk/credit";
+import deploy from "../../../../cli/testnet.json";
 import { SWAP_ASSETS, readHoldings, swapOps, type Holdings, type SwapCode, type SwapMode, type SwapQuote } from "../../../../../sdk/swap";
 import { varialSigner } from "../../../lib/wallet";
 import type { TxState } from "../../../lib/ui";
@@ -63,7 +65,25 @@ export function useSwapTx(address: string) {
   return { ...s, running, run, reset: () => setS(IDLE) };
 }
 
+/** USD price (7 decimals) of each swap asset the oracle knows: XLM and USDC (both test USDCs are $1 assets). */
+function usePrices() {
+  const [p, setP] = useState<Partial<Record<SwapCode, bigint>>>({});
+  useEffect(() => {
+    let live = true;
+    oraclePrices(deploy.oracle.adapter, [deploy.assets.XLM, deploy.assets.USDC]).then(([xlm, usdc]) => live && setP({ ...(xlm ? { XLM: xlm } : {}), USDC: usdc ?? 1_0000000n, CUSDC: usdc ?? 1_0000000n }));
+    return () => { live = false; };
+  }, []);
+  return p;
+}
+/** Percent by which the quoted trade is better (+) or worse (-) for the user than the oracle price. */
+function offOracle(v: SwapQuote, px: Partial<Record<SwapCode, bigint>>): number | null {
+  const a = px[v.from], b = px[v.to];
+  if (!a || !b || v.sendAmount === 0n) return null;
+  return Number((v.destAmount * b * 1000n) / (v.sendAmount * a) - 1000n) / 10;
+}
+
 export function QuoteBox({ q, needsTrust }: { q: LiveQuote; needsTrust: boolean }) {
+  const px = usePrices();
   if (q.loading) return <p className="muted" style={{ fontSize: 13 }}>Getting a live quote…</p>;
   if (q.error) return <div className="alert alert-warn">{q.error}</div>;
   const v = q.quote;
@@ -76,6 +96,7 @@ export function QuoteBox({ q, needsTrust }: { q: LiveQuote; needsTrust: boolean 
       <div className="kvrow"><span>Rate</span><b className="num">1 {label(v.from)} = {fmt(rate, 7).slice(0, -2)} {label(v.to)}</b></div>
       <div className="kvrow strong"><span>{v.mode === "send" ? "You receive about" : "You pay about"}</span><b className="num">{v.mode === "send" ? `${trim(v.destAmount)} ${label(v.to)}` : `${trim(v.sendAmount)} ${label(v.from)}`}</b></div>
       <div className="kvrow"><span>{v.mode === "send" ? "Minimum received" : "Maximum paid"}</span><b className="num">{trim(v.limit)} {label(v.mode === "send" ? v.to : v.from)}</b></div>
+      {(() => { const off = offOracle(v, px); return off !== null && Math.abs(off) > 20 ? <p className="muted" style={{ fontSize: 12.5 }}>Live Testnet SDEX orderbook rate, {Math.abs(off).toFixed(0)}% {off > 0 ? "better" : "worse"} for you than the oracle price.</p> : null; })()}
       {v.priceImpactBps !== null && <div className="kvrow"><span>Price impact</span><b className="num">{(v.priceImpactBps / 100).toFixed(2)}%</b></div>}
       {v.priceImpactBps !== null && v.priceImpactBps > 500 && <div className="alert alert-warn">This trade moves the price a lot. A smaller amount gets a better rate.</div>}
       {needsTrust && <p className="muted" style={{ fontSize: 13 }}>Your wallet cannot hold {label(v.to)} yet, so a trustline is added in the same signature.</p>}

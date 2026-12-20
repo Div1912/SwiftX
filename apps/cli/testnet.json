@@ -151,5 +151,12 @@
       "repayCircleSwap": "d199960de543574a6de81d0b4e56d440d34b18ba148f4005c0813cc8f5764782",
       "repayCircleRepay": "f1b4b9efe399e2be22c974d8934d4d231d9f3314dcb2c012cbc279838b41797e"
     }
+  },
+  "sep24": {
+    "anchor": "testanchor.stellar.org",
+    "proofs": {
+      "xlmDeposit": "708f007200544f2d903c49d991c9b529b3f5a448471062e0042b013f9d6e890c",
+      "srtDeposit": "1ed7db50f981e0ff66b8a277a6aa843e5deacc9ed1afc42f50a85eafcb7534de"
+    }
   }
 }

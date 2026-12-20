@@ -1,62 +1,41 @@
 "use client";
-// Fund & Swap hub. The Swap tab: swap one asset for another, or repay a debt with an asset you already have.
+// Fund & Swap hub. Swap: change one asset for another, or repay a debt with an asset you already have.
+// Buy: through a Stellar anchor (SEP-24). The tab, and what it starts with, can be set by the link that brought you here.
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { swapHistory, type SwapRecord } from "../../../../../sdk/swap";
+import { useState } from "react";
 import { useApp } from "../../../lib/app-context";
 import { clearSession } from "../../../lib/passkey";
-import { PageHead } from "../../../lib/ui";
-import RepayForm from "./RepayForm";
-import SwapForm from "./SwapForm";
+import { PageHead, Pills } from "../../../lib/ui";
+import BuyForm from "./BuyForm";
+import SwapTab from "./SwapTab";
+
+const TABS = [{ id: "swap", label: "Swap" }, { id: "buy", label: "Buy" }] as const;
+type Tab = (typeof TABS)[number]["id"];
+const NEEDS_VARIAL: Record<Tab, { title: string; text: string }> = {
+  swap: { title: "Swapping needs a Varial wallet", text: "Stellar's exchange only accepts classic G… wallets, and you are signed in with a passkey wallet." },
+  buy: { title: "Buying needs a Varial wallet", text: "The anchor signs you in with a classic G… wallet (SEP-10), and you are signed in with a passkey wallet." },
+};
 
 export default function Fund() {
   const { address } = useApp();
-  const passkey = address.startsWith("C");
   // This page renders only in the browser (the app shell waits for the wallet first), so the URL is readable here.
-  const [mode, setMode] = useState<"swap" | "repay">(() => (new URLSearchParams(window.location.search).get("mode") === "repay" ? "repay" : "swap"));
-  const [history, setHistory] = useState<SwapRecord[] | null>(null);
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    if (passkey) return;
-    let live = true;
-    const read = () => swapHistory(address).then((h) => live && setHistory(h)).catch(() => live && setHistory([]));
-    read();
-    const later = tick ? setTimeout(read, 5000) : undefined; // Horizon lists a new swap a few seconds after it lands
-    return () => { live = false; clearTimeout(later); };
-  }, [address, passkey, tick]);
+  const [tab, setTab] = useState<Tab>(() => TABS.find((t) => t.id === new URLSearchParams(window.location.search).get("tab"))?.id ?? "swap");
+  const passkey = address.startsWith("C");
 
   return (
     <>
-      <PageHead title="Fund & Swap" sub="Change XLM and USDC on Stellar's exchange, or repay a loan with the asset you already have." />
-      <div className="seg" style={{ justifySelf: "start" }}>
-        <button type="button" className={mode === "swap" ? "on" : ""} onClick={() => setMode("swap")}>Swap</button>
-        <button type="button" className={mode === "repay" ? "on" : ""} onClick={() => setMode("repay")}>Repay with XLM or Circle USDC</button>
-      </div>
+      <PageHead title="Fund & Swap" sub="Buy assets, change XLM and USDC on Stellar's exchange, or repay a loan with the asset you already have." />
+      <Pills tabs={TABS.map((t) => t.label)} tab={TABS.findIndex((t) => t.id === tab)} onTab={(i) => setTab(TABS[i].id)} />
       {passkey ? (
         <div className="gate">
-          <h2>Swapping needs a Varial wallet</h2>
-          <p>Stellar&apos;s exchange only accepts classic G… wallets, and you are signed in with a passkey wallet. Connect Varial (formerly Freighter) to swap. Your passkey wallet stays as it is, and you can still repay with USDC on the Repay page.</p>
+          <h2>{NEEDS_VARIAL[tab].title}</h2>
+          <p>{NEEDS_VARIAL[tab].text} Connect Varial (formerly Freighter) to continue. Your passkey wallet stays as it is.</p>
           <div className="actions">
             <Link href="/login?choose=1" onClick={clearSession} className="btn btn-primary">Connect Varial</Link>
             <Link href="/app/repay" className="btn btn-ghost">Go to Repay</Link>
           </div>
         </div>
-      ) : (
-        <div className="app-grid">
-          {mode === "swap" ? <SwapForm onDone={() => setTick((t) => t + 1)} /> : <RepayForm onDone={() => setTick((t) => t + 1)} />}
-          <aside className="stack">
-            <section className="card">
-              <div className="card-head"><h2>Your recent swaps</h2></div>
-              {history === null ? <div className="empty">Reading the network…</div> : history.length === 0 ? <div className="empty">No swaps from this wallet yet.</div> : history.map((h) => (
-                <div key={h.hash} className="kvrow">
-                  <span><b className="num">{Number(h.fromAmount).toLocaleString("en-US", { maximumFractionDigits: 4 })} {h.from} → {Number(h.toAmount).toLocaleString("en-US", { maximumFractionDigits: 4 })} {h.to}</b><span className="muted" style={{ display: "block", fontSize: 12.5 }}>{new Date(h.at).toLocaleString()}</span></span>
-                  <a href={`https://stellar.expert/explorer/testnet/tx/${h.hash}`} target="_blank" rel="noreferrer">View ↗</a>
-                </div>
-              ))}
-            </section>
-          </aside>
-        </div>
-      )}
+      ) : tab === "swap" ? <SwapTab /> : <div className="app-grid"><BuyForm /></div>}
     </>
   );
 }

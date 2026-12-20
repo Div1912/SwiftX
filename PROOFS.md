@@ -156,3 +156,10 @@ Reproduce: `npx tsx scripts/streaming-proof.ts`, `npx tsx scripts/cashout-proof.
 | Repay with XLM, step 2: Blend Pool A loan repaid | [`1ee8b69d…27e0`](https://stellar.expert/explorer/testnet/tx/1ee8b69da4553a436e875be05ed4b3f8d1b533216bb62d2a72e684c42cef27e0) |
 | Repay with Circle USDC, step 1: swapped into exactly 3 USDC | [`d199960d…4782`](https://stellar.expert/explorer/testnet/tx/d199960de543574a6de81d0b4e56d440d34b18ba148f4005c0813cc8f5764782) |
 | Repay with Circle USDC, step 2: Blend Pool A loan repaid | [`f1b4b9ef…797e`](https://stellar.expert/explorer/testnet/tx/f1b4b9efe399e2be22c974d8934d4d231d9f3314dcb2c012cbc279838b41797e) |
+
+## Buying through a Stellar anchor (SEP-10 and SEP-24, testanchor.stellar.org)
+
+| What | Transaction |
+|---|---|
+| Wallet signed in to the anchor, deposited on its page, 1.8 XLM arrived | [`708f0072…890c`](https://stellar.expert/explorer/testnet/tx/708f007200544f2d903c49d991c9b529b3f5a448471062e0042b013f9d6e890c) |
+| Same for the anchor's SRT token, after adding the trustline in the app | [`1ed7db50…34de`](https://stellar.expert/explorer/testnet/tx/1ed7db50f981e0ff66b8a277a6aa843e5deacc9ed1afc42f50a85eafcb7534de) |

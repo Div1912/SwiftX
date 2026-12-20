@@ -7,14 +7,14 @@ import { effectiveBorrowable, poolCapText } from "../../../../../sdk/blend";
 import { poolRates } from "../../../../../sdk/discover";
 import { fmt, parseUnits } from "../../../../../sdk/positions";
 import { pctText } from "../../../../../sdk/rates";
-import { POOLS, POOL_A, USDC, XLM, poolLabel, useApp } from "../../../lib/app-context";
+import { POOLS, POOL_A, POOL_B, USDC, XLM, poolLabel, useApp } from "../../../lib/app-context";
 import { AmountField, Details, HfBadge, PageHead, Row, TxPanel, amt, hfText, useTx } from "../../../lib/ui";
 
 const FEE_RESERVE = 30_000_000n; // keep 3 XLM in the wallet for fees and account reserve
 
 export default function Borrow() {
   const { address, snap, risk, balances, load } = useApp();
-  const [pool, setPool] = useState<string>(POOL_A);
+  const [pool, setPool] = useState<string>(() => (new URLSearchParams(window.location.search).get("pool") === "B" ? POOL_B : POOL_A));
   const [collText, setCollText] = useState("");
   const [borrowText, setBorrowText] = useState("");
   const [market, setMarket] = useState<Market | null>(null);

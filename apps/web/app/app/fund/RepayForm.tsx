@@ -51,7 +51,7 @@ export default function RepayForm({ onDone }: { onDone: () => void }) {
   const { address, snap, risk, load } = useApp();
   const [vaults, setVaults] = useState<Debt[] | null>(null);
   const [picked, setPicked] = useState("");
-  const [from, setFrom] = useState<SwapCode>("XLM");
+  const [from, setFrom] = useState<SwapCode>(() => (new URLSearchParams(window.location.search).get("from") === "CUSDC" ? "CUSDC" : "XLM"));
   const [typed, setTyped] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   // Set once the swap has landed: the repayment that is still to be signed, or has been made.

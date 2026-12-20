@@ -865,3 +865,4 @@ html.dark .pcard-amt span { color: #a8a5bd; }
 .swap-flip { height: 56px; min-width: 48px; cursor: pointer; font-size: 18px; }
 .quote { margin: 6px 0 12px; }
 @media (max-width: 560px) { .swap-pair { grid-template-columns: minmax(0, 1fr); } .swap-flip { height: 40px; justify-self: center; } }
+.buy-status { display: grid; gap: 12px; margin-top: 18px; }
