@@ -679,7 +679,7 @@ X25519 and AES-256-GCM (`sdk/memo.ts`). The SHA-256 of that ciphertext is the `m
 chain fixes which memo belongs to which payment. The server only ever holds ciphertext.
 
 - **View key:** derived from the sponsor's signature over a fixed message. It stays in the sponsor's browser.
-- **Three-leg statement** (`sdk/statements.ts`, `/app/private` → Statement): the private spend, the Blend borrow behind
+- **Three-leg statement** (`sdk/statements.ts`, `/app/private` → Statements): the private spend, the Blend borrow behind
   it (debt, APY, stressed health factor, interest since), and the repayments. Hashes, amounts and memo hashes are
   re-read from Testnet; APY, health factor and `d_rate` are what the relayer recorded at spend time, because RPC forgets
   them after about 7 days.

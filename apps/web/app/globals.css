@@ -824,3 +824,32 @@ html.dark .qr-modal-card { background: #141418 !important; border: 1px solid rgb
 .ids-check.bad { color: #c2413b; }
 html.dark .ids-row { background: rgb(255 255 255 / 0.04); border-color: rgb(255 255 255 / 0.1); }
 html.dark .ids-row.top, html.dark .ids-row:hover:not(:disabled) { border-color: #8f82ff; }
+
+/* Private cards */
+.private-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; padding-bottom: 170px; } /* bottom room for the mascot */
+span.chip { display: inline-flex; align-items: center; cursor: default; } span.chip:hover { transform: none; }
+.private-page .page-head .badge { white-space: nowrap; }
+@media (max-width: 700px) { .statement table.cmp { min-width: 620px; } }
+.pcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 16px; }
+.pcard { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.pcard.on { outline: 2px solid rgb(106 92 224 / 0.55); outline-offset: -2px; }
+.pcard-top, .pcard-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.pcard-top h3 { margin: 0 0 2px; font-size: 19px; font-weight: 600; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.pcard-top .muted, .pcard-foot .muted { font-size: 13px; }
+.pcard-amt { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; } .pcard-amt b { font-size: 34px; font-weight: 500; letter-spacing: -0.03em; } .pcard-amt span { color: #6e6b7e; font-size: 13.5px; }
+.meter { height: 8px; border-radius: 99px; background: rgb(106 92 224 / 0.14); overflow: hidden; } .meter i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #6a5ce0, #9c90ff); transition: width 0.5s; }
+.pcard-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn-danger { color: #c0392b; background: rgb(192 57 43 / 0.09); border: 1px solid rgb(192 57 43 / 0.25); }
+.cardpill { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; padding: 12px 18px; border-radius: 999px; background: linear-gradient(135deg, rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.3)); border: 1px solid rgb(255 255 255 / 0.85); box-shadow: inset 0 1px 1.5px #fff, 0 14px 32px -14px rgb(48 34 128 / 0.18); }
+.cardpill-name { display: grid; gap: 1px; margin-right: auto; min-width: 0; } .cardpill-name select { font: inherit; font-weight: 600; background: transparent; border: 0; color: inherit; padding: 0; cursor: pointer; } .cardpill-name .muted { font-size: 13px; }
+.paste { display: block; width: 100%; margin-bottom: 8px; padding: 10px 12px; border: 1px solid var(--color-line); border-radius: 14px; background: transparent; color: inherit; }
+.code { margin: 0; max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.feed-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.days { width: 58px; font: inherit; background: transparent; border: 1px solid var(--color-line); border-radius: 10px; padding: 3px 8px; color: inherit; }
+.statement .card { overflow-x: auto; }
+.modal-back { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: rgb(22 18 48 / 0.45); backdrop-filter: blur(6px); }
+.modal { width: min(100%, 460px); max-height: calc(100vh - 32px); overflow: auto; display: grid; gap: 14px; background: #f7f5ff; }
+html.dark .cardpill { background: rgb(255 255 255 / 0.06); border-color: rgb(255 255 255 / 0.12); box-shadow: none; }
+html.dark .modal { background: #191630; }
+html.dark .pcard-amt span { color: #a8a5bd; }
+@media (max-width: 600px) { .cardpill { border-radius: 24px; } .private-page { padding-bottom: 200px; } }

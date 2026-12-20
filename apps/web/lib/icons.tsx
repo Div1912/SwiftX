@@ -10,6 +10,7 @@ const P: Record<string, string> = {
   proof: "m5 12.5 4.5 4.5L19 7.5",
   logout: "M14 5h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-4M10 8l-4 4 4 4M6 12h9",
   business: "M4 20V6l8-2v16M12 9h8v11M3 20h18M7 9h2M7 13h2M15 13h2M15 16h2",
+  privatecard: "M12 19H5.5A2.5 2.5 0 0 1 3 16.5v-9A2.5 2.5 0 0 1 5.5 5h11A2.5 2.5 0 0 1 19 7.5V10M3 10h16M15 17h6v4h-6v-4Zm1.5 0v-1.5a1.5 1.5 0 0 1 3 0V17",
   arrow: "M7 17 17 7M9 7h8v8",
   check: "m5 12.5 4.5 4.5L19 7.5",
 };

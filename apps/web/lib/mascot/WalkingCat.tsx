@@ -269,9 +269,11 @@ export function WalkingCat() {
 
   // Route changes: start fresh from home/current corner and walk to the route's first key section!
   useEffect(() => {
-    const stops = getRouteStops(pathname, snapshot);
+    const quiet = pathname === "/app/private"; // a working screen: the cat stays in its corner and says nothing
+    const stops = quiet ? [] : getRouteStops(pathname, snapshot);
     stopsRef.current = stops;
     guidanceRef.current?.clearVisited();
+    if (quiet) guidanceRef.current?.commandGoHome(window.innerWidth, window.innerHeight, window.innerWidth < 640);
 
     let startTimer: number | null = null;
     if (stops.length > 0 && !paused) {
@@ -386,7 +388,10 @@ export function WalkingCat() {
       const layer = layerRef.current;
       if (!layer) return;
       const mine = [".cm-cat-wrap", ".cm-speech"].map((s) => layer.querySelector(s)?.getBoundingClientRect()).filter((r): r is DOMRect => !!r);
-      const covering = Array.from(document.querySelectorAll(".content .field, .content .chips, .content .seg, .content .btn-accent, .content .card-head")).some((el) => {
+      const quiet = window.location.pathname === "/app/private";
+      layer.classList.toggle("cm-quiet", quiet);
+      const blockers = ".content .field, .content .chips, .content .seg, .content .btn-accent, .content .card-head" + (quiet ? ", .content .card, .content .btn, .content .gate, .content .cardpill, .content .stats, .content .pills, .content .details, .content .alert, .tabbar" : "");
+      const covering = Array.from(document.querySelectorAll(blockers)).some((el) => {
         const f = el.getBoundingClientRect();
         return mine.some((r) => r.left < f.right && r.right > f.left && r.top < f.bottom && r.bottom > f.top);
       });

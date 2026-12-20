@@ -285,3 +285,7 @@ html.dark .cm-fb-cap {
 .cm-duck .cm-cat-wrap { opacity: 0.1; }
 .cm-duck .cm-hit { pointer-events: none; }
 .cm-duck .cm-bubble-wrap:not(:has(input)) { visibility: hidden; }
+.cm-quiet.cm-duck .cm-cat-wrap { opacity: 0; }
+.cm-quiet .cm-bubble-wrap:not(:has(input)) { display: none; }
+.cm-quiet .cm-cat-wrap { left: auto; top: auto; right: 6px; bottom: 6px; transform: none !important; }
+@media (max-width: 860px) { .cm-quiet .cm-cat-wrap { bottom: 92px; } }
