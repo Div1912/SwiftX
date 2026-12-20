@@ -14,7 +14,7 @@ const MAX_FEE = 30_000_000n; // 3 XLM
 const MAX_BODY = 24_000;
 const WINDOW_MS = 10 * 60 * 1000, PER_IP = 30, DEPLOYS_PER_IP = 5;
 
-export interface PasskeyRelayDeps { key: () => Keypair | null; server: rpc.Server; apps: string[]; vaultWasm: string; /** another pinned vault type that may be called, never created */ alsoWasm?: string; vaultConfig: (sponsor: string) => Promise<string>; /** private card vaults: may be created (with exactly these arguments) and called */ privateVault?: { wasm: string; args: (sponsor: string) => Promise<string> } }
+export interface PasskeyRelayDeps { key: () => Keypair | null; server: rpc.Server; apps: string[]; vaultWasm: string; /** another pinned vault type that may be called, never created */ alsoWasm?: string; vaultConfig: (sponsor: string) => Promise<string>; /** private card vaults: may be created (with exactly these arguments) and called */ privateVault?: { wasm: string; args: (sponsor: string) => Promise<string> }; /** a Set-Cookie header to send when a passkey wallet's own signed call succeeded (signs it in to the app's API) */ signedBy?: (req: Request, wallet: string) => string | null }
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 const hex = (b: { toBytes?: () => Uint8Array } | Uint8Array) => Buffer.from("toBytes" in b && b.toBytes ? b.toBytes() : (b as Uint8Array)).toString("hex"); // SDK 17 wraps XDR opaques
@@ -121,6 +121,10 @@ export function createPasskeyRelay(deps: PasskeyRelayDeps) {
     } catch { return fail(403, "could not verify the contracts in this call"); }
     const deploy = func.type === "hostFunctionTypeCreateContractV2" && !verdict.wallet; // a new passkey wallet
     const byRelayer = !!(verdict.config || verdict.privateArgs); // a vault the relayer creates: simulation supplies its authorization
+    // The wallet signed this call itself (not a deployment, not something the relayer authorizes): once the network
+    // accepts it, that proves this browser holds the wallet's passkey.
+    const cred = auth[0]?.credentials.address ?? auth[0]?.credentials.addressV2;
+    const selfSigned = !deploy && !byRelayer && !!verdict.wallet && !!cred && who(cred.address) === verdict.wallet;
     if (deploy && recent("deploy:" + ip).length >= DEPLOYS_PER_IP) return fail(429, "Too many new wallets from this address, try again later.");
 
     const turn = queue.then(async () => {
@@ -137,7 +141,10 @@ export function createPasskeyRelay(deps: PasskeyRelayDeps) {
       for (let i = 0; i < 30; i++) {
         await new Promise((r) => setTimeout(r, 1500));
         const got = await s.getTransaction(sent.hash);
-        if (got.status === "SUCCESS") return Response.json({ hash: sent.hash });
+        if (got.status === "SUCCESS") {
+          const cookie = selfSigned ? deps.signedBy?.(req, verdict.wallet!) : null;
+          return Response.json({ hash: sent.hash }, cookie ? { headers: { "Set-Cookie": cookie } } : undefined);
+        }
         if (got.status === "FAILED") return Response.json({ error: "The transaction failed on the network.", hash: sent.hash }, { status: 502 });
       }
       return Response.json({ error: "Still pending. Check again in a minute.", hash: sent.hash }, { status: 504 });

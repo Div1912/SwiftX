@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { test } from "node:test";
 import { checkProfile } from "../apps/web/lib/profile-shape";
-import { assertionOk, passkeyChallenge, passkeySignedBy, sessionCookie, walletSignedIn, type PasskeyProof } from "../apps/web/lib/wallet-auth";
+import { assertionOk, passkeyChallenge, passkeySignedBy, relaySessionCookie, sessionCookie, walletSignedIn, type PasskeyProof } from "../apps/web/lib/wallet-auth";
 import { GET, PUT } from "../apps/web/app/api/profile/route";
 
 const WALLET = "CBZVZOFB5UQ6V4SOAQYSKR27WYKA25JDBLJVY43CVYY47MDGALLDRAPU"; // any C-address: the signer lookup is stubbed
@@ -67,6 +67,28 @@ test("the session cookie round-trips for a passkey wallet and only for that wall
   assert.equal(await walletSignedIn(req, WALLET, lookup), true);
   assert.equal(await walletSignedIn(new Request(`https://${HOST}/api/profile`, { headers: { host: HOST } }), WALLET, lookup), false, "no cookie");
   assert.equal(await walletSignedIn(new Request(`https://other.example/api/profile`, { headers: { cookie, host: "other.example" } }), WALLET, lookup), false, "other host");
+});
+
+test("a relay session (set after the wallet's own transaction succeeds) signs in only that wallet, only with the server key", async () => {
+  const env = { ...process.env };
+  const noLookup = async () => { throw new Error("a relay session must not need the chain"); };
+  try {
+    delete process.env.SWITCH_RELAYER_SECRET;
+    assert.equal(relaySessionCookie(new Request(`https://${HOST}/api/passkey`), WALLET), null, "no relayer, no session");
+    process.env.SWITCH_RELAYER_SECRET = "SDUMMYTESTSECRETNOTREAL";
+    assert.equal(relaySessionCookie(new Request(`https://${HOST}/api/passkey`), "GB3JWKPVZZAKCB2YUB5ET4TIONP32WGPEUXZZGBPILFBGSPM676K2UQ6"), null, "passkey wallets only");
+    const cookie = relaySessionCookie(new Request(`https://${HOST}/api/passkey`), WALLET)!.split(";")[0];
+    const req = (c: string, w = WALLET) => new Request(`https://${HOST}/api/profile?wallet=${w}`, { headers: { cookie: c, host: HOST } });
+    assert.equal(await walletSignedIn(req(cookie), WALLET, noLookup), true);
+    const other = "CABLICNPMG2NVW5THEIZX7UJA7XGOV77BEBQC3PHDUKI3O2CA2W2HRES";
+    assert.equal(await walletSignedIn(req(cookie.replace(WALLET, other), other), other, noLookup), false, "copied to another wallet");
+    const [name, value] = cookie.split("=");
+    const [until, , mac] = decodeURIComponent(value).split(".");
+    assert.equal(await walletSignedIn(req(`${name}=${encodeURIComponent(`${Number(until) + 1}.s.${mac}`)}`), WALLET, noLookup), false, "longer expiry");
+    assert.equal(await walletSignedIn(req(`${name}=${encodeURIComponent(`${until}.s.${mac.slice(0, -2)}AA`)}`), WALLET, noLookup), false, "forged mac");
+    process.env.SWITCH_RELAYER_SECRET = "SOTHERSECRETNOTREAL";
+    assert.equal(await walletSignedIn(req(cookie), WALLET, noLookup), false, "another server key");
+  } finally { process.env = env; }
 });
 
 test("/api/profile: off without a database, refuses bad wallets and unsigned requests", async () => {

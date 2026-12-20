@@ -4,7 +4,10 @@
 // - A passkey smart wallet (C-address) cannot sign a message, so its passkey signs the same message as a WebAuthn
 //   challenge instead. The server checks that signature against the passkey's public key, which it reads from the
 //   wallet contract's own storage on chain (only genuine passkey wallets, by their pinned WASM, are trusted).
-import { createHash, createPublicKey, verify } from "node:crypto";
+// - A passkey wallet that just had a transaction it signed itself accepted by the network (through /api/passkey) is
+//   signed in by that, so onboarding needs no extra passkey prompt. That cookie is a MAC over wallet and expiry, with a
+//   key derived from the relayer secret, because the signed transaction itself becomes public on chain.
+import { createHash, createHmac, createPublicKey, timingSafeEqual, verify } from "node:crypto";
 import { Address, Keypair, hash, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { server } from "../../../sdk/positions";
 import { vaultIsPinned } from "../../../sdk/delegate";
@@ -104,6 +107,33 @@ export async function passkeySignedBy(wallet: string, until: number, p: PasskeyP
   return !!pub && assertionOk(p, pub, passkeyChallenge(wallet, until), host);
 }
 
+// ---------- passkey wallets: signed in by a transaction the network accepted ----------
+
+/** The MAC key for relay sessions, or null when the server has no relayer (then there are no passkey wallets either). */
+function relayKey(): Buffer | null {
+  const s = process.env.SWITCH_RELAYER_SECRET;
+  return s ? sha256(`SWITCH api session v1\n${s}`) : null;
+}
+const relayMac = (key: Buffer, wallet: string, until: number) => createHmac("sha256", key).update(`${wallet}\n${until}`).digest("base64url");
+const RELAY_DAYS = 30;
+
+/**
+ * The Set-Cookie header for a passkey wallet whose own signed transaction the network has just accepted, or null.
+ * Only call this after a successful submission that carried an authorization signed by `wallet` itself.
+ */
+export function relaySessionCookie(req: Request, wallet: string): string | null {
+  const key = relayKey();
+  if (!key || !CONTRACT.test(wallet)) return null;
+  const until = Math.floor(Date.now() / 1000) + RELAY_DAYS * 86400;
+  return sessionCookie(req, wallet, until, `s.${relayMac(key, wallet, until)}`);
+}
+function relaySessionOk(wallet: string, until: number, mac: string) {
+  const key = relayKey();
+  if (!key || !freshUntil(until)) return false;
+  const want = Buffer.from(relayMac(key, wallet, until)), got = Buffer.from(mac);
+  return want.length === got.length && timingSafeEqual(want, got);
+}
+
 // ---------- the cookie, for both kinds of wallet ----------
 
 function cookieOf(req: Request, wallet: string): [string, string | undefined] {
@@ -129,6 +159,7 @@ export async function walletSignedIn(req: Request, wallet: string, lookup: Signe
   if (WALLET.test(wallet)) return signedIn(req, wallet);
   if (!CONTRACT.test(wallet)) return false;
   const [until, packed] = cookieOf(req, wallet);
+  if (packed?.startsWith("s.")) return relaySessionOk(wallet, Number(until), packed.slice(2));
   const p = packed ? unpackProof(packed) : null;
   return !!p && passkeySignedBy(wallet, Number(until), p, hostOf(req), lookup);
 }
