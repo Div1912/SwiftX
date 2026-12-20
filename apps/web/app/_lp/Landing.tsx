@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import Link from "next/link";
 import { Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import gsap from "gsap";
@@ -67,6 +67,12 @@ function Candy({ k }: { k: number }) {
     </svg>
   );
 }
+const HW_STEPS: [string, string, string][] = [
+  ["Sign in", "Your face is the login.", "A passkey on your device. No seed phrase."],
+  ["Get your ID", "Get paid to a name.", "rahul@switch instead of a 56 letter address."],
+  ["Review", "See every amount first.", "Pools, amounts and limits, before you sign."],
+  ["Sign once", "One tap. Done.", "One transaction and a receipt you can open."],
+];
 const STEP_WORDS = ["Borrow", "Repay", "Move", "Verify"];
 const STEP_COPY = [
   "Pool B lends the USDC you owe, as a flash loan.",
@@ -240,22 +246,37 @@ export default function Landing() {
         cleanups.push(() => document.documentElement.classList.remove("l-in-sx"));
       }
 
-      // ----- how it works: one device, three screens, driven by scroll -----
+      // ----- how it works: one device, four screens, driven by scroll. Screens and words turn in 3D as you pass. -----
       {
         const scr = q(".l-hs"), tx = q(".l-hw-t > div"), dots = q(".l-hw-bar span"), rows2 = q(".l-hs.s2 .rw2"), lg = q<HTMLElement>(".l-hw .l-lyr"), dev = one<HTMLElement>("#l-hwd");
+        const orb = one<HTMLElement>("#l-hwOrb"), name = one("#l-hwName"), amt = one("#l-hwAmt");
         const w2 = (x: number, a: number, b: number) => Math.min(1, Math.max(0, (x - a) / (b - a)));
+        let last = "";
         const render = (p: number) => {
-          const s = p < 0.33 ? 0 : p < 0.66 ? 1 : 2, qq = (p - s / 3) * 3;
-          scr.forEach((x, i) => x.classList.toggle("on", i === s)); tx.forEach((x, i) => x.classList.toggle("on", i === s)); dots.forEach((x, i) => x.classList.toggle("on", i === s));
-          one<HTMLElement>("#l-hwBar").style.transform = `scaleX(${p})`;
-          one("#l-hwBtn").classList.toggle("press", s === 0 && qq > 0.35); one("#l-hwRing").classList.toggle("ok", s === 0 && qq > 0.55); one("#l-hwOk").classList.toggle("in", s === 0 && qq > 0.6);
-          rows2.forEach((r, i) => r.classList.toggle("in", s === 1 && qq > 0.08 + i * 0.13));
-          const sg = s === 2 ? w2(qq, 0.05, 0.5) : 0, done = s === 2 && qq > 0.55;
-          one<SVGCircleElement>("#l-hwSr").style.strokeDashoffset = String(1 - sg); one("#l-hwSgn").classList.toggle("done", done); one("#l-hwSl").textContent = done ? "Signed" : sg > 0 ? "Waiting for signature…" : "Sign with Varial"; one("#l-hwRc").classList.toggle("in", done);
-          const a1 = w2(p, 0.27, 0.4), a2 = w2(p, 0.6, 0.73); lg[0].style.opacity = String(1 - a1); lg[1].style.opacity = String(a1 - a2); lg[2].style.opacity = String(a2);
-          dev.style.transform = `perspective(1400px) rotateX(${(1 - w2(p, 0, 0.1)) * 8}deg) rotateY(${-4 + p * 8}deg) translateY(-50%)`;
+          const s = Math.min(3, Math.floor(p * 4)), qq = p * 4 - s;
+          scr.forEach((x, i) => { x.classList.toggle("on", i === s); x.classList.toggle("past", i < s); });
+          tx.forEach((x, i) => { x.classList.toggle("on", i === s); x.classList.toggle("past", i < s); }); dots.forEach((x, i) => x.classList.toggle("on", i <= s));
+          one<HTMLElement>("#l-hwBar").style.transform = `scaleX(${p})`; one<HTMLElement>("#l-hwDot").style.left = `${p * 100}%`;
+          // 1. passkey: the finger is scanned, then the wallet is ready
+          one("#l-hwBtn").classList.toggle("press", s === 0 && qq > 0.3); one("#l-hwRing").classList.toggle("ok", s > 0 || qq > 0.5); one("#l-hwOk").classList.toggle("in", s > 0 || qq > 0.58);
+          // 2. the ID types itself, turns green, pops into a card, and money arrives at the name
+          const typed = "rahul".slice(0, Math.round(w2(s === 1 ? qq : s > 1 ? 1 : 0, 0.04, 0.42) * 5));
+          if (typed !== last) { name.textContent = typed; last = typed; }
+          const ok = s > 1 || (s === 1 && qq > 0.46);
+          one("#l-hwAvail").classList.toggle("in", ok); one("#l-hwPill").classList.toggle("pop", s > 1 || (s === 1 && qq > 0.56)); one("#l-hwPay").classList.toggle("in", s > 1 || (s === 1 && qq > 0.74));
+          // 3. every row of the move lands with a tick
+          rows2.forEach((r, i) => r.classList.toggle("in", s > 2 || (s === 2 && qq > 0.08 + i * 0.16)));
+          // 4. the signature ring fills, bursts, and the receipt counts up
+          const sg = s === 3 ? w2(qq, 0.04, 0.4) : 0, done = s === 3 && qq > 0.42;
+          one<SVGCircleElement>("#l-hwSr").style.strokeDashoffset = String(1 - sg); one("#l-hwSgn").classList.toggle("done", done);
+          one("#l-hwSl").textContent = done ? "Signed" : sg > 0 ? "Signing…" : "Sign once"; one("#l-hwRc").classList.toggle("in", done);
+          amt.textContent = (100.1 * (s === 3 ? w2(qq, 0.45, 0.8) : 0)).toFixed(2);
+          const a1 = w2(p, 0.22, 0.32), a2 = w2(p, 0.68, 0.78); lg[0].style.opacity = String(1 - a1); lg[1].style.opacity = String(a1 - a2); lg[2].style.opacity = String(a2);
+          dev.style.transform = `perspective(1400px) rotateX(${(1 - w2(p, 0, 0.08)) * 10}deg) rotateY(${-7 + p * 14}deg) translateY(calc(-50% + ${Math.sin(p * Math.PI * 4) * 6}px))`;
+          orb.style.transform = `translate(${-20 + p * 40}vw, ${Math.sin(p * Math.PI * 2) * 8}vh) scale(${0.9 + Math.sin(p * Math.PI * 4) * 0.12})`;
+          orb.dataset.s = String(s);
         };
-        if (reduced) { one<HTMLElement>(".l-hw").style.height = "auto"; one<HTMLElement>(".l-hw-card").style.position = "relative"; render(0.9); }
+        if (reduced) { one<HTMLElement>(".l-hw").style.height = "auto"; one<HTMLElement>(".l-hw-card").style.position = "relative"; render(0.95); }
         else { render(0); ScrollTrigger.create({ trigger: ".l-hw", start: "top top", end: "bottom bottom", onUpdate: (st) => render(st.progress) }); }
       }
 
@@ -522,34 +543,48 @@ export default function Landing() {
       <section className="l-hw" id="l-how">
         <div className="l-hw-card l-grain">
           <div className="l-lyr e1" /><div className="l-lyr s0" /><div className="l-lyr s1" />
+          <div className="l-hw-orb" id="l-hwOrb" aria-hidden="true" />
           <div className="l-hw-copy">
             <div className="l-eyebrow l-mono">How it works</div>
             <div className="l-hw-t">
-              <div className="on"><div className="k l-mono">01 · Connect</div><h3>Your wallet<br />is the login.</h3><p>Varial (formerly Freighter) on Testnet. No account, no password.</p></div>
-              <div><div className="k l-mono">02 · Review</div><h3>See exactly<br />what moves.</h3><p>Every amount, pool and limit, before you sign.</p></div>
-              <div><div className="k l-mono">03 · Sign once</div><h3>Then you are<br />on the new pool.</h3><p>One transaction, one receipt, one Explorer link.</p></div>
+              {HW_STEPS.map(([k, h, p], i) => (
+                <div key={k} className={i === 0 ? "on" : ""}>
+                  <div className="k l-mono">0{i + 1} · {k}</div>
+                  <h3>{h.split(" ").map((w, j) => <Fragment key={j}><span className="hw-w" style={{ "--i": j } as React.CSSProperties}>{w}</span>{" "}</Fragment>)}</h3>
+                  <p>{p}</p>
+                </div>
+              ))}
             </div>
-            <div className="l-hw-bar l-mono"><i><b id="l-hwBar" /></i><span className="on">01</span><span>02</span><span>03</span></div>
+            <div className="l-hw-bar l-mono"><i><b id="l-hwBar" /><u id="l-hwDot" /></i>{HW_STEPS.map(([k], i) => <span key={k} className={i === 0 ? "on" : ""}>0{i + 1}</span>)}</div>
           </div>
           <div className="l-hwd" id="l-hwd">
             <div className="wb"><i /><i /><i /><span className="l-mono">switch · Testnet</span></div>
             <div className="ws">
               <div className="l-hs s1 on">
-                <div className="ring" id="l-hwRing"><Finger /></div>
-                <h4>Connect your wallet</h4>
-                <div className="btn" id="l-hwBtn">Connect Varial</div>
-                <div className="chipok l-mono" id="l-hwOk">✓ Wallet connected · Testnet</div>
+                <div className="ring" id="l-hwRing"><Finger /><i className="scan" /><i className="wave" /><i className="wave w2" /></div>
+                <h4>Sign in with a passkey</h4>
+                <div className="btn" id="l-hwBtn">Use Face ID</div>
+                <div className="chipok l-mono" id="l-hwOk">✓ Wallet ready · no seed phrase</div>
+              </div>
+              <div className="l-hs s4">
+                <div className="l-mono tp2">Your SWITCH ID</div>
+                <div className="idf"><span id="l-hwName" /><i className="caret" /><b>@switch</b></div>
+                <div className="avail l-mono" id="l-hwAvail">✓ available</div>
+                <div className="idpill" id="l-hwPill"><span className="av">R</span><span><b>rahul@switch</b><small>Rahul Sharma</small></span>
+                  {[0, 1, 2, 3, 4, 5, 6, 7].map((j) => <i key={j} className="spark" style={{ "--a": `${j * 45}deg` } as React.CSSProperties} />)}</div>
+                <div className="pay l-mono" id="l-hwPay"><span>+20.00 USDC</span> from priya@switch</div>
               </div>
               <div className="l-hs s2">
                 <div className="l-mono tp2">Review · needs your signature</div>
                 <h4>Pool A → Pool B</h4>
-                {[["Repay on A", "100.10 USDC"], ["Withdraw from A", "3000 XLM"], ["Deposit on B", "3000 XLM"], ["Minimum health", "≥ 1.10"], ["Expires", "about 10 min"]].map(([a, b]) => <div className="rw2" key={a}><span>{a}</span><b className="l-mono">{b}</b></div>)}
+                {[["Repay on A", "100.10 USDC"], ["Move collateral", "3000 XLM"], ["Minimum health", "≥ 1.10"], ["Expires", "10 min"]].map(([a, b]) => <div className="rw2" key={a}><span><svg viewBox="0 0 16 16" className="tk" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7" pathLength="1" /></svg>{a}</span><b className="l-mono">{b}</b></div>)}
               </div>
               <div className="l-hs s3">
                 <div className="l-mono tp2">Receipt</div>
-                <div className="sgn" id="l-hwSgn"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" className="r0" /><circle cx="20" cy="20" r="16" className="r1" id="l-hwSr" pathLength="1" /></svg><span id="l-hwSl">Sign with Varial</span></div>
-                <div className="rc" id="l-hwRc"><div className="big">100.10<small> USDC</small></div><div className="sub">Debt now on Pool B · health 2.00</div>
-                  <div className="rw2"><span>Source debt</span><b className="l-mono">0</b></div><div className="rw2"><span>Router balance</span><b className="l-mono">0</b></div>
+                <div className="sgn" id="l-hwSgn"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" className="r0" /><circle cx="20" cy="20" r="16" className="r1" id="l-hwSr" pathLength="1" /></svg><span id="l-hwSl">Sign once</span>
+                  {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((j) => <i key={j} className="spark" style={{ "--a": `${j * 36}deg` } as React.CSSProperties} />)}</div>
+                <div className="rc" id="l-hwRc"><div className="big"><span id="l-hwAmt">0.00</span><small> USDC</small></div><div className="sub">Your loan is on Pool B now · health 2.00</div>
+                  <div className="rw2"><span>Left on Pool A</span><b className="l-mono">0</b></div><div className="rw2"><span>Held by SWITCH</span><b className="l-mono">0</b></div>
                   <div className="ex l-mono">View on Explorer ↗</div></div>
               </div>
             </div>
