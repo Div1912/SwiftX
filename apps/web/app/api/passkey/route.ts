@@ -16,7 +16,7 @@ function key(): Keypair | null {
 }
 // The app's own contracts. Credit line vaults are per wallet, so they are recognised by their pinned WASM instead.
 const apps = [
-  deploy.assets.USDC, deploy.assets.XLM, deploy.names.contract, deploy.pools.A, deploy.pools.B, deploy.private.vault,
+  deploy.assets.USDC, deploy.assets.XLM, deploy.names.contract, deploy.pools.A, deploy.pools.B, deploy.private.vault, deploy.streaming.vault,
   deploy.router, ...deploy.routes.map((r) => r.router), ...Object.values(deploy.credit.routers),
 ];
 // A new vault copies the limits of the published Pool B demo vault; only the owner differs.

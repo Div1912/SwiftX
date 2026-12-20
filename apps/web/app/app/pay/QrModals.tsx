@@ -31,7 +31,7 @@ export function ScanModal({ onResult, onClose }: { onResult: (r: ScanResult) => 
 
   const accept = (text: string): boolean => {
     const r = parseScan(text);
-    if (!r) { setMsg("That QR is not a Stellar payment code. Scan a wallet address, a Stellar pay link or a SWITCH pay link."); return false; }
+    if (!r) { setMsg("That QR is not a payment code SWITCH knows. Scan a Stellar address or pay link, or a bank QR such as VietQR or PIX."); return false; }
     if (done.current) return true;
     done.current = true;
     onResult(r);

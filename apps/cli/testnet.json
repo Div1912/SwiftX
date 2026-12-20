@@ -127,5 +127,13 @@
       "softTerminate": "1ec31588a3a2712eb62f8ad76932b0f9c62d21389ad140747003fc6c2d1684d9",
       "repay": "8dc7d40dd9d5659c255cd35aa070ebf179dfef2070baa0b0c0aa7ef5c54a64be"
     }
+  },
+  "cashout": {
+    "anchor": "GB5AQ2RFPVX6YZZ4FIBA6GCSF42B5QAX7CY6XCTGGKXSZVKMKUJUJ2N3",
+    "viewPublicKey": "0fddac60d43f4eb2365154bad3a29c01668e0917e919eda12a4319f0fd817027",
+    "proofs": {
+      "gaianBorrow": "a20a331744f835377c75ab37f34c3287e8d7e81a21d47f8247da128edccb8beb",
+      "inrStreamDraw": "34af7271d928a5921ad04680a85ec618e170d6c4b5aa21e4692874fcc1a91163"
+    }
   }
 }

@@ -11,14 +11,12 @@ import { decodeHeader, type PaymentRequired } from "../../../../../sdk/x402";
 import { useApp } from "../../../lib/app-context";
 import { varialSigner } from "../../../lib/wallet";
 import { money } from "../../../lib/StatementTable";
-import { getSaved, openCard, putSaved, sealCard } from "../../../lib/saved";
+import { getSaved, openCard, putSaved } from "../../../lib/saved";
+import { CARD_KEY as KEY, localCard as stored, persistCard } from "../../../lib/zk-card";
 
-const KEY = "switch:v4:card";
 const URL_PATH = "/api/x402/stellar-alpha";
 const v4 = deploy.private;
 const tx = (h: string) => `https://stellar.expert/explorer/testnet/tx/${h}`;
-// A plain copy stays in the browser only until the encrypted one is in the database.
-const stored = (): CardFile | null => { try { return JSON.parse(localStorage.getItem(KEY) ?? "null"); } catch { return null; } };
 
 export function AgentDemo() {
   const { address, load } = useApp();
@@ -40,10 +38,8 @@ export function AgentDemo() {
   }, [address]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function persist(c: CardFile) {
-    localStorage.setItem(KEY, JSON.stringify(c)); setCard(c);
-    if (address.startsWith("C")) return; // a passkey wallet cannot encrypt it, so it stays here
-    try { if (await putSaved(address, "card", await sealCard(address, JSON.stringify(c)))) localStorage.removeItem(KEY); }
-    catch { say("The card is kept in this browser until you let the wallet encrypt it."); }
+    setCard(c);
+    try { await persistCard(address, c); } catch { say("The card is kept in this browser until you let the wallet encrypt it."); }
   }
   async function openSaved() {
     try { setCard(JSON.parse(await openCard(address, sealed)) as CardFile); }

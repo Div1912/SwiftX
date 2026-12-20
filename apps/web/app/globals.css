@@ -101,6 +101,7 @@
   .seg button, .pills button { @apply h-10 cursor-pointer rounded-full border-0 bg-transparent px-5 text-sm font-semibold whitespace-nowrap text-ink/70 transition; }
   .seg button.on, .pills button[aria-selected="true"] { @apply bg-ink text-white; }
   .seg button:hover:not(.on), .pills button:hover:not([aria-selected="true"]) { @apply text-ink; }
+  @media (max-width: 480px) { .pills button { @apply px-3; } }
 
   /* ----- alerts ----- */
   .alert { @apply mt-4 rounded-2xl px-4 py-3 text-sm; }

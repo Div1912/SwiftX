@@ -3,6 +3,7 @@
 import { StrKey } from "@stellar/stellar-sdk";
 import { parsePayLink } from "../../../sdk/delegate";
 import { parseUnits } from "../../../sdk/positions";
+import { parseEmv } from "./emvco";
 
 // ---------- Reed-Solomon over GF(256) ----------
 const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
@@ -144,7 +145,7 @@ export function qrSvg(text: string, px = 220): string {
 }
 
 // ---------- what a scanned QR can contain ----------
-export interface ScanResult { to: string; amount?: string; label?: string; vault?: string; note?: string }
+export interface ScanResult { to: string; amount?: string; label?: string; vault?: string; note?: string; emv?: string /* a local bank QR, paid through its own tab */ }
 const validAddr = (a: string) => StrKey.isValidEd25519PublicKey(a) || StrKey.isValidContract(a);
 const cleanLabel = (s: string | null | undefined) => (s ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 40) || undefined;
 const okAmount = (a: string | null | undefined) => (a && (parseUnits(a, 7) ?? 0n) > 0n ? a : undefined);
@@ -153,6 +154,7 @@ const okAmount = (a: string | null | undefined) => (a && (parseUnits(a, 7) ?? 0n
 export function parseScan(raw: string): ScanResult | null {
   const text = raw.trim();
   if (validAddr(text)) return { to: text };
+  if (text.startsWith("000201")) return typeof parseEmv(text) === "string" ? null : { to: "", emv: text };
   // Stellar URI (SEP-7)
   const sep7 = /^(?:web\+stellar|stellar):pay\?(.+)$/i.exec(text);
   if (sep7) {
