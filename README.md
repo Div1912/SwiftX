@@ -786,7 +786,8 @@ npx tsx scripts/v4-agent-x402-proof.ts p6                  # the agent loop on T
 |---|---|
 | Blend V2 borrow, repay, USDC transfer, on-chain health and oracle checks | **Live on Testnet** |
 | Reading a bank QR (checksum, merchant, masked account) | **Live in this app** |
-| Gaian v2 parse and quote | Used only when `GAIAN_API_KEY` and `GAIAN_API_SECRET` are set. **No key was available, so no live Gaian call has been made or is claimed** |
+| Gaian v2 QR parse and indicative rate | **Live against the Gaian sandbox** when `GAIAN_API_KEY` and `GAIAN_API_SECRET` are set (checked on 2026-12-20 with the VietQR and PIX samples); otherwise read in the app at the market rate |
+| Gaian locked quote and order | **Not used**: they need a KYC-approved Gaian user |
 | Money reaching a bank (bank QR and INR) | **Simulated**: status `SETTLED_TESTNET_SANDBOX`, `SIM-UTR-…` / `SIM-GAIAN-…` reference. A licensed off-ramp partner is needed on Mainnet |
 | Exchange rate | Live market rate from [Exchange Rate API](https://www.exchangerate-api.com) ("Rates by Exchange Rate API") |
 
@@ -965,7 +966,7 @@ The first run also installs and bundles the passkey package in `apps/web/passkey
 | `SWITCH_RELAYER_SECRET` (any funded Testnet account) | **Passkey wallets** and private (ZK) spends: this account pays their fees | Passkey sign-in says it is not set up. Use Varial |
 | `SPONSOR_SECRET_KEY` (a funded Testnet account) | Fee sponsorship for loan moves signed with Varial | The "Gas sponsored" option is disabled and you pay the fee yourself |
 | `USDC_FAUCET_SECRET_KEY` (the issuer of the pools' test USDC, held by this deployment) | The "Get test USDC" button | The button does not appear |
-| `GAIAN_API_KEY`, `GAIAN_API_SECRET`, optional `GAIAN_API_BASE_URL` | Live Gaian v2 parse and quote for bank QRs | Sandbox: the QR is read locally and the rate is the market rate |
+| `GAIAN_API_KEY`, `GAIAN_API_SECRET`, optional `GAIAN_API_BASE_URL` | Gaian sandbox QR parse and indicative rate | Sandbox: the QR is read locally and the rate is the market rate |
 | `SWITCH_INR_ANCHOR_ADDRESS` (optional) | Your own Testnet settlement wallet for payouts | The published Testnet wallet in `testnet.json` |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (schema in `supabase/schema.sql`; V5 needs the `v5_*` tables) | History and saved settings that follow a wallet across devices, and durable V4 records | They stay in the browser, and V4 records go to a local file |
 | `COINGECKO_API_KEY` (free demo key) | Token logos on the wallet card | Plain fallback icons |

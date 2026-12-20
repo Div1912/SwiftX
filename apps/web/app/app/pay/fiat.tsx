@@ -11,7 +11,7 @@ import { useApp } from "../../../lib/app-context";
 import { AmountField, Row, TxPanel, amt } from "../../../lib/ui";
 import { useSources, type Paid } from "./sources";
 
-export interface Quote { quoteId: string; usdcAmount: string; fxRate: string; anchorAddress: string; expiresAt: string; destinationMask: string }
+export interface Quote { quoteId: string; usdcAmount: string; fxRate: string; anchorAddress: string; expiresAt: string; destinationMask: string; rateSource?: string }
 export interface Receipt {
   quote_id: string; rail_type: string; fiat_currency: string; fiat_amount: string; fx_rate: string; usdc_amount: string; destination_mask: string;
   source_rail: string | null; tx_hash: string | null; status: string; payout_ref: string | null; created_at: string;
@@ -112,7 +112,7 @@ export function Checkout({ quote, endpoint, beneficiary, merchant, category, not
             </div>
           </div>
         )}
-        <p className="muted" style={{ fontSize: 12.5 }}>{notice} <a href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer">Rates by Exchange Rate API</a>.</p>
+        <p className="muted" style={{ fontSize: 12.5 }}>{notice} {quote?.rateSource === "gaian" ? "Indicative rate from the Gaian sandbox." : <><a href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer">Rates by Exchange Rate API</a>.</>}</p>
       </section>
       <aside className="stack">
         {quote && !settled && src.summary}

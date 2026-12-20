@@ -103,9 +103,9 @@ const LIVE: [string, string, string][] = [
   ["Reflector price checks and the 20% stressed health floor", "Live", "enforced by the vault contracts"],
   ["Zero-knowledge spend verification (V4)", "Live", "BLS12-381 Groth16 on Soroban; unaudited setup"],
   ["Passkey smart wallet (Passkey Kit)", "Live, experimental", "unaudited"],
-  ["Local bank QR: reading the code", "Live in this app", "Gaian v2 parse and quote are used only when an API key is set; none was, so no live Gaian call is claimed"],
+  ["Local bank QR: reading the code and the rate", "Live", "Gaian sandbox parse and indicative rate when API keys are set, otherwise read in this app; Gaian's locked quote and orders are not used"],
   ["Local bank QR and INR payout: money reaching a bank", "Simulated", "status SETTLED_TESTNET_SANDBOX, SIM- reference, no fiat moves"],
-  ["Exchange rate", "Live market rate", "open.er-api.com, not a licensed FX quote"],
+  ["Exchange rate", "Live market rate", "Gaian indicative rate for bank QRs when keyed, else open.er-api.com; not a licensed FX quote"],
   ["Vendor and invoice details", "Encrypted in your browser", "the server stores ciphertext, a mask and a hash"],
 ];
 const TOOLS: [string, string][] = [
