@@ -1,5 +1,5 @@
 "use client";
-// Screen 3: approved vendors and invoice-to-pay. Details are encrypted in this browser with the sponsor's view key; the
+// Payables tab: approved vendors and invoice-to-pay. Details are encrypted in this browser with the sponsor's view key; the
 // server keeps ciphertext, a mask and a hash. The Policy Critic checks every invoice before money can move.
 import { useCallback, useEffect, useState } from "react";
 import { StrKey } from "@stellar/stellar-sdk";
@@ -12,6 +12,7 @@ import { GAIAN_NOTICE, INR_NOTICE, beneficiaryMask, beneficiaryProblem, type Ben
 import { short } from "../../../lib/wallet";
 import { AmountField, Row, TxPanel, amt } from "../../../lib/ui";
 import { Checkout, type Quote } from "../pay/fiat";
+import { Icon } from "../../../lib/icons";
 import { useSources } from "../pay/sources";
 import { bizApi, unlockView, why, type Business } from "./model";
 
@@ -30,9 +31,10 @@ async function seal(view: ViewKey, vault: string, value: object): Promise<string
 }
 export const unseal = <T,>(view: ViewKey, text: string) => openMemo(utf8(text), view).then((v) => v as unknown as T);
 
-export function Vendors({ address, biz }: { address: string; biz: Business }) {
+export function Payables({ address, biz, view, onView, onChange }: { address: string; biz: Business; view: ViewKey | null; onView: (v: ViewKey) => void; onChange: () => void }) {
   const vault = biz.recordsVault;
-  const [view, setView] = useState<ViewKey | null>(null);
+  const [panel, setPanel] = useState<"invoice" | "vendor" | null>(null);
+  const [list, setList] = useState(0);
   const [vendors, setVendors] = useState<Vendor[] | null>(null);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [metas, setMetas] = useState<Record<string, InvoiceMeta>>({});
@@ -51,6 +53,7 @@ export function Vendors({ address, biz }: { address: string; biz: Business }) {
       setVendors(v.items); setInvoices(i.items);
     } catch (e) { setErr(why(e)); setVendors([]); }
   }, [address, vault]);
+  useEffect(() => { if (view) void load(); }, [view, load]);
   useEffect(() => {
     if (!view) return;
     let live = true;
@@ -59,35 +62,56 @@ export function Vendors({ address, biz }: { address: string; biz: Business }) {
     return () => { live = false; };
   }, [view, invoices]);
 
-  if (!vault) return <section className="card"><div className="empty">Vendors and invoices belong to the owner of a business vault. Create your salary vault on the Team tab (or a card vault on Credit lines) to use them.</div></section>;
+  if (!vault) return (
+    <div className="gate">
+      <span className="lock-ico"><Icon name="business" /></span>
+      <h2>Payables need your own vault</h2>
+      <p>Vendors and invoices belong to the owner of a business vault. Create your salary vault on the Salaries tab, or a card vault on Credit lines.</p>
+    </div>
+  );
   if (!view) return (
-    <section className="card">
-      <div className="card-head"><h2>Open your vendor book</h2></div>
-      <p className="muted">Vendor details and invoices are encrypted with a key made from your wallet's signature. The key stays in this tab; the server only ever holds ciphertext.</p>
-      <button className="btn btn-primary" onClick={async () => { try { setErr(null); setView(await unlockView(address, vault)); await load(); } catch (e) { setErr(why(e)); } }}>Sign to open</button>
+    <div className="gate">
+      <span className="lock-ico"><Icon name="proof" /></span>
+      <h2>Open your vendor book</h2>
+      <p>Vendor details and invoices are encrypted with a key made from your wallet's signature. The key stays in this tab; the server only holds ciphertext.</p>
+      <button className="btn btn-primary" onClick={async () => { try { setErr(null); onView(await unlockView(address, vault)); } catch (e) { setErr(why(e)); } }}>Sign to open</button>
       {err && <div className="alert alert-bad">{err}</div>}
-    </section>
+    </div>
   );
   const vendorOf = (i: Invoice) => vendors?.find((v) => v.id === i.vendor_id);
+  if (paying && vendorOf(paying)) return (
+    <div className="stack">
+      <div><button className="btn btn-ghost btn-sm" onClick={() => setPaying(null)}>← Back to invoices</button></div>
+      <PayInvoice key={paying.id} address={address} vault={vault} view={view} invoice={paying} vendor={vendorOf(paying)!} meta={metas[paying.id]} onDone={() => { setPaying(null); void load(); onChange(); }} />
+    </div>
+  );
+  const waiting = invoices.filter((i) => i.status === "PENDING").length, paid = invoices.filter((i) => i.status === "PAID").length;
   return (
     <div className="stack">
+      <div className="lines-head">
+        <div><h2>Payables</h2><p className="muted" style={{ margin: "4px 0 0", fontSize: 14 }}>{waiting} waiting to be paid · {paid} paid</p></div>
+        <div className="actions" style={{ margin: 0 }}>
+          <button className="btn btn-primary" disabled={!vendors?.length} onClick={() => setPanel(panel === "invoice" ? null : "invoice")}>+ New invoice</button>
+          <button className="btn btn-ghost" onClick={() => setPanel(panel === "vendor" ? null : "vendor")}>+ Approve vendor</button>
+        </div>
+      </div>
       {err && <div className="alert alert-bad">{err}</div>}
-      <AddVendor address={address} vault={vault} view={view} onSaved={load} />
-      <section className="card">
-        <div className="card-head"><h2>Approved vendors</h2></div>
-        {!vendors?.length ? <div className="empty">No vendors yet.</div> : vendors.map((v) => (
-          <div key={v.id} className="kvrow">
-            <span><b>{v.vendor_name}</b> <span className="muted">{v.category} · {RAILS.find((r) => r.id === v.rail_type)?.label} · {v.destination_mask}</span></span>
-            <b className="num">up to {v.max_per_tx_usdc} USDC <button className="btn btn-ghost btn-sm" onClick={async () => { try { await bizApi(address, "/api/business/vendors", "DELETE", { wallet: address, vault, id: v.id }); await load(); } catch (e) { setErr(why(e)); } }}>Remove</button></b>
-          </div>
-        ))}
-      </section>
-      {!!vendors?.length && <AddInvoice address={address} vault={vault} view={view} vendors={vendors} onSaved={load} />}
-      <section className="card">
-        <div className="card-head"><h2>Invoices</h2></div>
-        {!invoices.length ? <div className="empty">No invoices yet.</div> : invoices.map((i) => (
+      {panel === "vendor" && <AddVendor address={address} vault={vault} view={view} onClose={() => setPanel(null)} onSaved={() => { setPanel(null); void load(); }} />}
+      {panel === "invoice" && !!vendors?.length && <AddInvoice address={address} vault={vault} view={view} vendors={vendors} onClose={() => setPanel(null)} onSaved={load} />}
+      <div className="seg" style={{ justifySelf: "start" }}>
+        {[`Invoices (${invoices.length})`, `Vendors (${vendors?.length ?? 0})`].map((label, i) => <button key={i} className={list === i ? "on" : ""} aria-pressed={list === i} onClick={() => setList(i)}>{label}</button>)}
+      </div>
+      <section className="card line-meta">
+        {!vendors ? <div className="empty">Reading your records…</div> : list === 1 ? (
+          !vendors.length ? <div className="empty">No vendors yet. Approve one to start adding invoices.</div> : vendors.map((v) => (
+            <div key={v.id} className="kvrow">
+              <span><b>{v.vendor_name}</b><br /><span className="muted">{v.category} · {RAILS.find((r) => r.id === v.rail_type)?.label} · {v.destination_mask}</span></span>
+              <b className="num">up to {v.max_per_tx_usdc} USDC <button className="btn btn-ghost btn-sm" onClick={async () => { try { await bizApi(address, "/api/business/vendors", "DELETE", { wallet: address, vault, id: v.id }); await load(); } catch (e) { setErr(why(e)); } }}>Remove</button></b>
+            </div>
+          ))
+        ) : !invoices.length ? <div className="empty">No invoices yet.</div> : invoices.map((i) => (
           <div key={i.id} className="kvrow">
-            <span><b>{i.invoice_no}</b> <span className="muted">{vendorOf(i)?.vendor_name ?? "removed vendor"} · {metas[i.id]?.fiatRail ? `${metas[i.id].fiatRail!.currency} ${metas[i.id].fiatRail!.fiatAmount}` : `${i.amount_usdc} USDC`}</span></span>
+            <span><b>{vendorOf(i)?.vendor_name ?? "Removed vendor"}</b><br /><span className="muted">{i.invoice_no} · {metas[i.id]?.fiatRail ? `${metas[i.id].fiatRail!.currency} ${metas[i.id].fiatRail!.fiatAmount}` : `${i.amount_usdc} USDC`}</span></span>
             <b>
               <span className={`badge ${i.status === "PAID" ? "ok" : i.status === "REJECTED" ? "bad" : ""}`}>{i.status === "REJECTED" ? "Rejected by policy" : i.status === "PAID" ? "Paid" : "Waiting"}</span>{" "}
               {i.status === "PENDING" && vendorOf(i) && <button className="btn btn-sm" onClick={() => setPaying(i)}>Pay</button>}
@@ -96,12 +120,11 @@ export function Vendors({ address, biz }: { address: string; biz: Business }) {
           </div>
         ))}
       </section>
-      {paying && vendorOf(paying) && <PayInvoice key={paying.id} address={address} vault={vault} view={view} invoice={paying} vendor={vendorOf(paying)!} meta={metas[paying.id]} onDone={() => { setPaying(null); void load(); }} />}
     </div>
   );
 }
 
-function AddVendor({ address, vault, view, onSaved }: { address: string; vault: string; view: ViewKey; onSaved: () => void }) {
+function AddVendor({ address, vault, view, onSaved, onClose }: { address: string; vault: string; view: ViewKey; onSaved: () => void; onClose: () => void }) {
   const [name, setName] = useState(""), [rail, setRail] = useState<Rail>("STELLAR"), [dest, setDest] = useState(""), [ifsc, setIfsc] = useState(""), [holder, setHolder] = useState("");
   const [cap, setCap] = useState("100"), [category, setCategory] = useState(CATEGORIES[0]);
   const [err, setErr] = useState<string | null>(null), [busy, setBusy] = useState(false);
@@ -135,7 +158,7 @@ function AddVendor({ address, vault, view, onSaved }: { address: string; vault: 
   );
   return (
     <section className="card">
-      <div className="card-head"><h2>Approve a vendor</h2></div>
+      <div className="card-head"><h2>Approve a vendor</h2><button className="btn btn-ghost btn-sm" onClick={onClose}>Close</button></div>
       {field("Vendor name", name, setName)}
       <div className="chips" style={{ margin: "8px 0" }}>{RAILS.map((r) => <button key={r.id} className={`chip${rail === r.id ? " on" : ""}`} aria-pressed={rail === r.id} onClick={() => { setRail(r.id); setDest(""); }}>{rail === r.id ? "✓ " : ""}{r.label}</button>)}</div>
       {rail === "STELLAR" ? field("Stellar address", dest, setDest, "G… or C…") : rail === "INR_UPI" ? field("UPI ID", dest, setDest, "name@bank")
@@ -149,7 +172,7 @@ function AddVendor({ address, vault, view, onSaved }: { address: string; vault: 
   );
 }
 
-function AddInvoice({ address, vault, view, vendors, onSaved }: { address: string; vault: string; view: ViewKey; vendors: Vendor[]; onSaved: () => void }) {
+function AddInvoice({ address, vault, view, vendors, onSaved, onClose }: { address: string; vault: string; view: ViewKey; vendors: Vendor[]; onSaved: () => void; onClose: () => void }) {
   const [vendorId, setVendor] = useState(""), [no, setNo] = useState(""), [amount, setAmount] = useState(""), [taxId, setTaxId] = useState("");
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
   const vendor = vendors.find((v) => v.id === vendorId) ?? vendors[0];
@@ -180,7 +203,7 @@ function AddInvoice({ address, vault, view, vendors, onSaved }: { address: strin
   }
   return (
     <section className="card">
-      <div className="card-head"><h2>New invoice</h2></div>
+      <div className="card-head"><h2>New invoice</h2><button className="btn btn-ghost btn-sm" onClick={onClose}>Close</button></div>
       <label className="field"><span className="field-l">Vendor</span><span className="field-in"><select value={vendor.id} onChange={(e) => setVendor(e.target.value)}>{vendors.map((v) => <option key={v.id} value={v.id}>{v.vendor_name}</option>)}</select></span></label>
       <label className="field"><span className="field-l">Invoice number</span><span className="field-in"><input value={no} maxLength={64} placeholder="INV-2026-0412" onChange={(e) => setNo(e.target.value)} /></span></label>
       <AmountField label="Amount" unit={currency} value={amount} onChange={setAmount} hint={`This vendor's cap is ${vendor.max_per_tx_usdc} USDC.`} />
@@ -210,7 +233,7 @@ function PayInvoice(p: { address: string; vault: string; view: ViewKey; invoice:
   );
 }
 
-function PayStellar({ invoice, vendor, to, markPaid, onDone }: { invoice: Invoice; vendor: Vendor; to: string; markPaid: (h: string, d?: string) => Promise<void>; onDone: () => void }) {
+function PayStellar({ invoice, vendor, to, markPaid }: { invoice: Invoice; vendor: Vendor; to: string; markPaid: (h: string, d?: string) => Promise<void> }) {
   const amount = stroopsOf(invoice.amount_usdc);
   const src = useSources(to, amount);
   const capOk = amount <= stroopsOf(vendor.max_per_tx_usdc);
@@ -221,7 +244,7 @@ function PayStellar({ invoice, vendor, to, markPaid, onDone }: { invoice: Invoic
   return (
     <div className="app-grid">
       <section className="card">
-        <div className="card-head"><h2>Pay {invoice.invoice_no}</h2><button className="btn btn-ghost btn-sm" onClick={onDone}>Close</button></div>
+        <div className="card-head"><h2>Pay {invoice.invoice_no}</h2></div>
         <Row k="To" v={`${vendor.vendor_name} · ${vendor.destination_mask}`} /><Row k="Amount" v={`${amt(amount, 7, 4)} USDC`} strong />
         <Row k="Policy Critic" v={capOk ? "Approved vendor, under cap" : "Above this vendor's cap"} />
         {src.picker}{src.messages}
@@ -250,7 +273,7 @@ function PayFiat({ address, invoice, vendor, meta, details, markPaid, onDone }: 
   }
   const form = (
     <>
-      <div className="card-head"><h2>Pay {invoice.invoice_no}</h2><button className="btn btn-ghost btn-sm" onClick={onDone}>Close</button></div>
+      <div className="card-head"><h2>Pay {invoice.invoice_no}</h2></div>
       <Row k="To" v={`${vendor.vendor_name} · ${vendor.destination_mask}`} />
       <Row k="Amount" v={fiat ? `${fiat.currency} ${fiat.fiatAmount}` : "Open your vendor book first"} strong />
       {over && <div className="alert alert-bad">Policy Critic: at this rate the payment is above the vendor's cap of {vendor.max_per_tx_usdc} USDC.</div>}

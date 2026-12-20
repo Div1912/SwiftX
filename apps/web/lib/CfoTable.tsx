@@ -1,6 +1,8 @@
 "use client";
-// The 4-leg CFO statement, shared by the business screen and the no-login auditor link.
+// The 4-leg CFO statement, shared by the business screen and the no-login auditor link: totals, then one leg at a time.
+import { useState } from "react";
 import { fmt } from "../../../sdk/positions";
+import { Stat, amt } from "./ui";
 import { cfoTotals, interestEstimate, type CfoLeg, type CfoNote } from "../../../sdk/statements";
 
 const tx = (h: string) => `https://stellar.expert/explorer/testnet/tx/${h}`;
@@ -28,30 +30,39 @@ export function cfoLines({ legs, notes, apy }: CfoView): string[] {
 
 export function CfoTable({ view }: { view: CfoView }) {
   const { legs, notes, apy } = view, t = cfoTotals(legs), now = Date.now() / 1000;
-  const table = (title: string, rows: CfoLeg[], cols: [string, (l: CfoLeg) => React.ReactNode][]) => (
-    <section className="card">
-      <div className="card-head"><h2>{title}</h2></div>
-      {!rows.length ? <p className="muted">Nothing here.</p> : (
-        <table className="cmp">
-          <thead><tr>{cols.map(([h]) => <th key={h}>{h}</th>)}</tr></thead>
-          <tbody>{rows.map((l) => <tr key={l.hash}>{cols.map(([h, f]) => <td key={h}>{f(l)}</td>)}</tr>)}</tbody>
-        </table>
-      )}
-    </section>
-  );
+  const [open, setOpen] = useState(0);
   const whenCol: [string, (l: CfoLeg) => React.ReactNode] = ["When (UTC)", (l) => <>{when(l.at)}<br /><Hash h={l.hash} /></>];
   const what: [string, (l: CfoLeg) => React.ReactNode] = ["What", (l) => { const n = notes[l.hash]; return <><b>{n?.description ?? (l.kind === "payment" ? "USDC payment" : l.fn)}</b><br /><span className="muted">{[n?.category, n?.reference].filter(Boolean).join(" · ")}</span><br /><span className="mono muted">{party(l.counterparty)}</span></>; }];
   const amount: [string, (l: CfoLeg) => React.ReactNode] = ["Amount", (l) => <span className="num">{usd(l.amount)}</span>];
+  const parts: { tab: string; title: string; rows: CfoLeg[]; cols: [string, (l: CfoLeg) => React.ReactNode][] }[] = [
+    { tab: "Payments", title: "1. Spend, payout and salary draw", rows: legs.filter((l) => l.kind === "payment"), cols: [whenCol, what, amount] },
+    { tab: "Borrowing", title: "2. Blend borrow and interest", rows: legs.filter((l) => l.borrowed > 0n), cols: [whenCol, ["Borrowed", (l) => <span className="num">{usd(l.borrowed)}</span>], ["Interest so far (estimate at today's APY)", (l) => <span className="num">{usd(interestEstimate(l, apy, now))}</span>]] },
+    { tab: "Repayments", title: "3. Repayments and refinancing", rows: legs.filter((l) => l.kind === "repayment" || l.kind === "refinance"), cols: [whenCol, what, amount, ["Type", (l) => (l.kind === "refinance" ? "Moved between pools" : "Repayment")]] },
+    { tab: "Proof", title: "4. On-chain proof", rows: legs, cols: [["Transaction", (l) => <Hash h={l.hash} />], ["Call", (l) => <span className="mono">{l.fn || "unknown"}</span>], ["Ledger", (l) => l.ledger || "-"], ["Check", (l) => <span className={`badge ${l.verified ? "ok" : "bad"}`}>{l.verified ? `verified (${l.via})` : l.problem ?? "not verified"}</span>]] },
+  ];
+  const part = parts[open];
   return (
     <>
+      <div className="stats four">
+        <Stat label="Paid out" value={amt(t.paid, 7)} unit="USDC" />
+        <Stat label="Borrowed" value={amt(t.borrowed, 7)} unit="USDC" />
+        <Stat label="Repaid" value={amt(t.repaid, 7)} unit="USDC" sub={t.refinanced > 0n ? `${usd(t.refinanced)} moved between pools` : undefined} />
+        <Stat label="Verified on chain" value={`${t.verified} of ${t.total}`} sub="Stellar Testnet" />
+      </div>
+      <div className="seg" style={{ justifySelf: "start" }}>
+        {parts.map((p, i) => <button key={p.tab} className={open === i ? "on" : ""} aria-pressed={open === i} onClick={() => setOpen(i)}>{p.tab} ({p.rows.length})</button>)}
+      </div>
       <section className="card">
-        <p style={{ margin: 0 }}>Paid <b className="num">{usd(t.paid)}</b> · borrowed <b className="num">{usd(t.borrowed)}</b> · repaid <b className="num">{usd(t.repaid)}</b>{t.refinanced > 0n && <> · refinanced <b className="num">{usd(t.refinanced)}</b></>}</p>
-        <p className="muted" style={{ margin: "6px 0 0" }}>{t.verified} of {t.total} transactions verified on Stellar Testnet.</p>
+        <div className="card-head"><h2>{part.title}</h2></div>
+        {!part.rows.length ? <p className="muted">Nothing here.</p> : (
+          <div style={{ overflowX: "auto" }}>
+            <table className="cmp wide">
+              <thead><tr>{part.cols.map(([h]) => <th key={h}>{h}</th>)}</tr></thead>
+              <tbody>{part.rows.map((l) => <tr key={l.hash}>{part.cols.map(([h, f]) => <td key={h}>{f(l)}</td>)}</tr>)}</tbody>
+            </table>
+          </div>
+        )}
       </section>
-      {table("1. Spend, payout and salary draw", legs.filter((l) => l.kind === "payment"), [whenCol, what, amount])}
-      {table("2. Blend borrow and interest", legs.filter((l) => l.borrowed > 0n), [whenCol, ["Borrowed", (l) => <span className="num">{usd(l.borrowed)}</span>], ["Interest so far (estimate at today's APY)", (l) => <span className="num">{usd(interestEstimate(l, apy, now))}</span>]])}
-      {table("3. Repayments and refinancing", legs.filter((l) => l.kind === "repayment" || l.kind === "refinance"), [whenCol, what, amount, ["Type", (l) => (l.kind === "refinance" ? "Moved between pools" : "Repayment")]])}
-      {table("4. On-chain proof", legs, [["Transaction", (l) => <Hash h={l.hash} />], ["Call", (l) => <span className="mono">{l.fn || "unknown"}</span>], ["Ledger", (l) => l.ledger || "-"], ["Check", (l) => <span className={`badge ${l.verified ? "ok" : "bad"}`}>{l.verified ? `verified (${l.via})` : l.problem ?? "not verified"}</span>]])}
     </>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
-// Screen 2: every active company credit rail in one place: V5 salary streams (vesting ledger by ledger) and V4 private
-// cards. The owner can freeze, revoke, start the next cycle, add people and fund the salary vault.
+// Salaries tab: V5 salary streams, vesting ledger by ledger (freeze, revoke, next cycle, add people, fund the vault).
+// Cards tab: the V4 private card of this vault and the way to the shared (V3) lines.
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { StrKey } from "@stellar/stellar-sdk";
@@ -15,18 +15,21 @@ import type { CardFile } from "../../../../../sdk/card";
 import { short, walletName } from "../../../lib/wallet";
 import { getSaved, openCard } from "../../../lib/saved";
 import { CARD_KEY, localCard } from "../../../lib/zk-card";
-import { AmountField, TxPanel, amt, useTx } from "../../../lib/ui";
+import { CreditCard } from "../../../lib/CreditCard";
+import { Icon } from "../../../lib/icons";
+import { AmountField, Row, Stat, TxPanel, amt, useTx } from "../../../lib/ui";
 import { LEDGERS_PER_DAY, bizApi, why, type Business } from "./model";
 
 const validAddr = (a: string) => StrKey.isValidEd25519PublicKey(a) || StrKey.isValidContract(a);
 interface Person { employee: string; label: string; line: StreamingLine }
 
-export function Team({ address, biz, onChange }: { address: string; biz: Business; onChange: () => void }) {
+export function Salaries({ address, biz, onChange }: { address: string; biz: Business; onChange: () => void }) {
   const vault = biz.salaryVault;
   const [people, setPeople] = useState<Person[] | null>(null);
   const [ledger, setLedger] = useState(0);
   const [tick, setTick] = useState(0);
   const [note, setNote] = useState<string | null>(null);
+  const [panel, setPanel] = useState<"add" | "fund" | null>(null);
   const refresh = useCallback(() => { setTick((t) => t + 1); onChange(); }, [onChange]);
   const tx = useTx(address, refresh);
 
@@ -50,37 +53,38 @@ export function Team({ address, biz, onChange }: { address: string; biz: Busines
 
   const run = (c: StreamCall, text: string) => tx.run(c.contract, c.fn, c.args, "open", text, STREAM_ERRORS);
   const owner = biz.owner && !!vault;
+  const hasOwn = biz.vaults.some((v) => v.kind === "V5 salary" && v.sponsor === address);
+  async function createVault() {
+    const r = await tx.runOp(deployStreamVaultOp(address, deploy.streaming.wasmHash, await readStreamConfig(deploy.streaming.vault)), "open", "Created my salary vault");
+    if (r?.status === "confirmed") biz.reload();
+  }
 
   return (
     <div className="stack">
-      {!biz.owner && <div className="alert alert-warn">You are looking at the demo business, read only. Create your own salary vault to add people, freeze or revoke.</div>}
-      {!biz.vaults.some((v) => v.kind === "V5 salary" && v.sponsor === address) && (
-        <section className="card">
-          <div className="card-head"><h2>Your salary vault</h2></div>
-          <p className="muted">One vault of your own holds the company's XLM collateral. Salaries vest against it and nothing is borrowed until someone draws.</p>
-          {address.startsWith("G") ? (
-            <button className="btn btn-primary" disabled={tx.running} onClick={async () => {
-              const r = await tx.runOp(deployStreamVaultOp(address, deploy.streaming.wasmHash, await readStreamConfig(deploy.streaming.vault)), "open", "Created my salary vault");
-              if (r?.status === "confirmed") biz.reload();
-            }}>{tx.running ? "Working…" : `Create salary vault with ${walletName(address)}`}</button>
-          ) : <div className="alert alert-warn">A salary vault needs a Varial wallet. Passkey wallets can receive a salary stream.</div>}
-        </section>
-      )}
-      {owner && <Funding vault={vault!} busy={tx.running} run={run} address={address} />}
-
-      <section className="card">
-        <div className="card-head"><h2>Salary streams (V5)</h2>{vault && <span className="badge mono">{short(vault)}</span>}</div>
-        {!people ? <div className="empty">Reading streams…</div> : !people.length ? <div className="empty">No salary streams yet.</div>
-          : people.map((p) => <Stream key={p.employee} p={p} ledger={ledger} owner={owner} busy={tx.running} vault={vault!} run={run} />)}
-        {note && <div className="alert alert-bad">{note}</div>}
-        <TxPanel tx={tx} done="Confirmed" />
-      </section>
-      {owner && <AddPerson vault={vault!} address={address} ledger={ledger} busy={tx.running} run={run} onSaved={refresh} say={setNote} />}
-      <PrivateCards address={address} onChange={onChange} />
-      <section className="card">
-        <div className="card-head"><h2>Shared cards (V3)</h2></div>
-        <p className="muted" style={{ margin: 0 }}>Public spending lines on your card vault are managed on <Link href="/app/cards">Credit lines</Link>.</p>
-      </section>
+      <div className="lines-head">
+        <div>
+          <h2>Salaries</h2>
+          <p className="muted" style={{ margin: "4px 0 0", fontSize: 14 }}>Pay vests every ledger. Nothing is borrowed until someone draws.{!owner && vault ? " You are looking at the demo company." : ""}</p>
+        </div>
+        <div className="actions" style={{ margin: 0 }}>
+          {owner && <button className="btn btn-primary" onClick={() => setPanel(panel === "add" ? null : "add")}>+ Add person</button>}
+          {owner && <button className="btn btn-ghost" onClick={() => setPanel(panel === "fund" ? null : "fund")}>Fund or repay</button>}
+          {!hasOwn && address.startsWith("G") && <button className="btn btn-primary" disabled={tx.running} onClick={createVault}>{tx.running ? "Working…" : "Create my salary vault"}</button>}
+        </div>
+      </div>
+      {!hasOwn && !address.startsWith("G") && <div className="alert alert-warn">A salary vault needs a Varial wallet. A passkey wallet can receive a salary stream.</div>}
+      {owner && panel === "fund" && <Funding vault={vault!} busy={tx.running} run={run} address={address} onClose={() => setPanel(null)} />}
+      {owner && panel === "add" && <AddPerson vault={vault!} address={address} ledger={ledger} busy={tx.running} run={run} onSaved={() => { setPanel(null); refresh(); }} say={setNote} onClose={() => setPanel(null)} />}
+      {note && <div className="alert alert-bad">{note}</div>}
+      <TxPanel tx={tx} done="Confirmed" />
+      {!people ? <section className="card"><div className="empty">Reading streams…</div></section>
+        : !people.length ? (
+          <div className="gate">
+            <span className="lock-ico"><Icon name="business" /></span>
+            <h2>{vault ? "No one on the payroll yet" : "Create your salary vault first"}</h2>
+            <p>{vault ? "Fund the vault with XLM, then add a person with their pay and cycle length." : "One vault of your own holds the company's XLM. Salaries vest against it."}</p>
+          </div>
+        ) : people.map((p) => <Stream key={p.employee} p={p} ledger={ledger} owner={owner} busy={tx.running} vault={vault!} run={run} />)}
     </div>
   );
 }
@@ -105,16 +109,20 @@ function Stream({ p, ledger, owner, busy, vault, run }: { p: Person; ledger: num
   }
 
   return (
-    <div style={{ borderTop: "1px solid var(--color-line)", padding: "12px 0" }}>
-      <div className="row" style={{ justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-        <b>{p.label || short(p.employee)} <span className="muted mono" style={{ fontSize: 12 }}>{short(p.employee)} · cycle {l.cycle_id}</span></b>
+    <section className="card">
+      <div className="card-head">
+        <h2>{p.label || short(p.employee)} <span className="muted mono" style={{ fontSize: 12, fontWeight: 400 }}>{short(p.employee)} · cycle {l.cycle_id}</span></h2>
         <span className={`badge ${status === "Revoked" ? "bad" : status === "Vesting" || status === "Fully vested" ? "ok" : ""}`}>{status}</span>
       </div>
       <div aria-label={`${pct}% vested, ${used}% drawn`} style={{ position: "relative", height: 10, borderRadius: 99, background: "rgba(120,110,160,0.18)", margin: "8px 0", overflow: "hidden" }}>
         <i style={{ position: "absolute", inset: 0, width: `${pct}%`, background: "rgba(122,103,240,0.45)", transition: "width .6s" }} />
         <i style={{ position: "absolute", inset: 0, width: `${used}%`, background: "#5a46d6", transition: "width .6s" }} />
       </div>
-      <div className="muted" style={{ fontSize: 13 }}>Vested {amt(vested, 7)} of {amt(l.total_allocation, 7)} USDC · drawn {amt(l.drawn, 7)} · available {amt(unspent, 7)}</div>
+      <div className="stats">
+        <Stat label="Vested" value={amt(vested, 7)} unit="USDC" sub={`of ${amt(l.total_allocation, 7)} this cycle`} />
+        <Stat label="Drawn" value={amt(l.drawn, 7)} unit="USDC" />
+        <Stat label="Can draw now" value={amt(l.active ? unspent : 0n, 7)} unit="USDC" />
+      </div>
       {owner && l.active && (
         <div className="chips" style={{ marginTop: 8 }}>
           {l.frozen_cap === null && <button className="btn btn-sm" disabled={busy} onClick={() => run(terminateStreamCall(vault, p.employee, true), `Froze the salary stream of ${short(p.employee)}`)}>Freeze at earned</button>}
@@ -133,16 +141,16 @@ function Stream({ p, ledger, owner, busy, vault, run }: { p: Person; ledger: num
           <button className="btn btn-accent btn-sm" disabled={busy || usdc === null || usdc <= 0n || !(n >= 1)} onClick={roll}>Start the new cycle</button>
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
-function Funding({ vault, busy, run, address }: { vault: string; busy: boolean; run: Run; address: string }) {
+function Funding({ vault, busy, run, address, onClose }: { vault: string; busy: boolean; run: Run; address: string; onClose: () => void }) {
   const [xlm, setXlm] = useState(""), [usdc, setUsdc] = useState("");
   const x = parseUnits(xlm, 7), u = parseUnits(usdc, 7);
   return (
     <section className="card">
-      <div className="card-head"><h2>Fund and repay</h2></div>
+      <div className="card-head"><h2>Fund or repay</h2><button className="btn btn-ghost btn-sm" onClick={onClose}>Close</button></div>
       <div className="grid2s">
         <div>
           <AmountField label="XLM collateral" unit="XLM" value={xlm} onChange={setXlm} disabled={busy} />
@@ -160,7 +168,7 @@ function Funding({ vault, busy, run, address }: { vault: string; busy: boolean; 
   );
 }
 
-function AddPerson({ vault, address, ledger, busy, run, onSaved, say }: { vault: string; address: string; ledger: number; busy: boolean; run: Run; onSaved: () => void; say: (s: string | null) => void }) {
+function AddPerson({ vault, address, ledger, busy, run, onSaved, say, onClose }: { vault: string; address: string; ledger: number; busy: boolean; run: Run; onSaved: () => void; say: (s: string | null) => void; onClose: () => void }) {
   const [who, setWho] = useState(""), [label, setLabel] = useState(""), [amount, setAmount] = useState(""), [days, setDays] = useState("30"), [cliff, setCliff] = useState("0");
   const usdc = parseUnits(amount, 7), n = Number(days), c = Number(cliff), employee = who.trim();
   const ok = validAddr(employee) && usdc !== null && usdc > 0n && n >= 1 && c >= 0 && c <= n && ledger > 0;
@@ -173,22 +181,33 @@ function AddPerson({ vault, address, ledger, busy, run, onSaved, say }: { vault:
     catch (e) { say(`The stream is on chain, but the name could not be saved: ${why(e)}`); }
   }
   return (
-    <section className="card">
-      <div className="card-head"><h2>Add a salary stream</h2></div>
-      <label className="field"><span className="field-l">Wallet (G… or C…)</span><span className="field-in"><input className="mono" value={who} onChange={(e) => setWho(e.target.value)} /></span></label>
-      <label className="field"><span className="field-l">Name</span><span className="field-in"><input value={label} maxLength={80} onChange={(e) => setLabel(e.target.value)} /></span></label>
-      <div className="grid2s">
-        <AmountField label="Pay for the cycle" unit="USDC" value={amount} onChange={setAmount} disabled={busy} />
-        <AmountField label="Cycle length" unit="days" value={days} onChange={setDays} disabled={busy} />
+    <div className="app-grid">
+      <section className="card">
+        <div className="card-head"><h2>Add a person</h2><button className="btn btn-ghost btn-sm" onClick={onClose}>Close</button></div>
+        <label className="field"><span className="field-l">Wallet (G… or C…)</span><span className="field-in"><input className="mono" value={who} onChange={(e) => setWho(e.target.value)} /></span></label>
+        <label className="field"><span className="field-l">Name</span><span className="field-in"><input value={label} maxLength={80} onChange={(e) => setLabel(e.target.value)} /></span></label>
+        <div className="grid2s">
+          <AmountField label="Pay for the cycle" unit="USDC" value={amount} onChange={setAmount} disabled={busy} />
+          <AmountField label="Cycle length" unit="days" value={days} onChange={setDays} disabled={busy} />
+        </div>
         <AmountField label="Cliff (nothing before)" unit="days" value={cliff} onChange={setCliff} disabled={busy} />
-      </div>
-      <button className="btn btn-accent wide" disabled={!ok || busy} onClick={add}>Start vesting</button>
-    </section>
+        <button className="btn btn-accent wide" disabled={!ok || busy} onClick={add}>Start vesting</button>
+      </section>
+      <aside className="stack">
+        <section className="card">
+          <div className="card-head"><h2>What they get</h2></div>
+          <Row k="Each day" v={usdc !== null && n >= 1 ? `${amt(usdc / BigInt(Math.round(n)), 7, 4)} USDC` : "–"} strong />
+          <Row k="Whole cycle" v={usdc !== null ? `${amt(usdc, 7)} USDC` : "–"} />
+          <Row k="First draw" v={c > 0 ? `after ${c} day${c === 1 ? "" : "s"}` : "as soon as it vests"} />
+          <p className="muted" style={{ fontSize: 12.5 }}>The person pays anyone from it on the Pay page, under “Streaming salary”.</p>
+        </section>
+      </aside>
+    </div>
   );
 }
 
 /** Private cards: the chain holds only one root over all cards, so the list comes from a card file of this vault. */
-function PrivateCards({ address, onChange }: { address: string; onChange: () => void }) {
+export function CompanyCards({ address, onChange }: { address: string; onChange: () => void }) {
   const v4 = deploy.private, owner = v4.sponsor === address;
   const [card, setCard] = useState<CardFile | null>(null);
   const [sealed, setSealed] = useState("");
@@ -221,25 +240,45 @@ function PrivateCards({ address, onChange }: { address: string; onChange: () => 
     await tx.run(v4.vault, "set_active_cards_root", [u256(tree.root())], "open", `Revoked the private card in slot ${slot}`);
   }
   const mine = card?.vaultId === v4.vault ? card : null;
+  const spent = BigInt(mine?.state?.spent ?? "0"), limit = BigInt(mine?.limit ?? "0");
+  const status = state?.expired ? "expired" as const : state && !state.current ? "revoked" as const : "active" as const;
 
   return (
-    <section className="card">
-      <div className="card-head"><h2>Private cards (V4)</h2><span className="badge">0 XLM for the holder</span></div>
-      {!mine && sealed && <button className="btn btn-ghost btn-sm" onClick={async () => { try { setCard(JSON.parse(await openCard(address, sealed)) as CardFile); } catch (e) { setErr(why(e)); } }}>Open your saved card file</button>}
-      {!mine && !sealed && <p className="muted" style={{ margin: 0 }}>No card file of this vault is in your wallet. Add one on <Link href="/app/private">Private cards</Link> to see the card list and its spend meter.</p>}
+    <div className="stack">
+      <div className="lines-head">
+        <div><h2>Company cards</h2><p className="muted" style={{ margin: "4px 0 0", fontSize: 14 }}>Private cards keep each limit and balance hidden, and the holder needs no XLM.</p></div>
+        <div className="actions" style={{ margin: 0 }}>
+          <Link className="btn btn-primary" href="/app/private">Private cards</Link>
+          <Link className="btn btn-ghost" href="/app/cards">Shared credit lines</Link>
+        </div>
+      </div>
       {mine && state && !state.current && <div className="alert alert-warn">This card file is out of date: the vault's card list changed, so this card (and this list) no longer works.</div>}
-      {mine && Object.entries(mine.activeLeaves).map(([slot]) => {
-        const own = Number(slot) === mine.slot, spent = BigInt(mine.state?.spent ?? "0"), limit = BigInt(mine.limit);
-        return (
-          <div key={slot} className="kvrow">
-            <span>{own ? `Card “${mine.nickname}”` : "Another card"} · slot {slot}{own && <span className="muted"> · spent {amt(spent, 7)} of {amt(limit, 7)} USDC{state?.expired ? " · expired" : ""}</span>}</span>
-            <b>{owner ? <button className="btn btn-sm" disabled={tx.running || !state?.current} onClick={() => revoke(slot)}>Revoke</button> : <span className="muted">{state?.current ? "Active" : "Stopped"}</span>}</b>
+      {mine ? (
+        <div className="line-item">
+          <CreditCard holder={mine.nickname} amount={amt(limit > spent ? limit - spent : 0n, 7)} limit={amt(limit, 7, 0)} usedPct={limit > 0n ? Number((spent * 100n) / limit) : 0} valid="PRIVATE" status={status} />
+          <div className="line-meta">
+            {Object.keys(mine.activeLeaves).map((slot) => {
+              const own = Number(slot) === mine.slot;
+              return (
+                <div key={slot} className="kvrow">
+                  <span>{own ? `Card “${mine.nickname}”` : "Another card"} · slot {slot}{own && <span className="muted"> · spent {amt(spent, 7)} of {amt(limit, 7)} USDC</span>}</span>
+                  <b>{owner ? <button className="btn btn-sm" disabled={tx.running || !state?.current} onClick={() => revoke(slot)}>Revoke</button> : <span className="muted">{state?.current ? "Active" : "Stopped"}</span>}</b>
+                </div>
+              );
+            })}
+            {!owner && <p className="muted" style={{ fontSize: 12.5 }}>Only the vault owner ({short(v4.sponsor)}) can revoke.</p>}
           </div>
-        );
-      })}
-      {!owner && mine && <p className="muted" style={{ fontSize: 12.5 }}>Only the vault owner ({short(v4.sponsor)}) can revoke.</p>}
+        </div>
+      ) : (
+        <div className="gate">
+          <span className="lock-ico"><Icon name="credit" /></span>
+          <h2>{sealed ? "Your card file is saved" : "No card file here yet"}</h2>
+          <p>{sealed ? "Open it with one signature to see each card and its spend meter." : "Add or import a card file on Private cards, then its cards and spend meter show up here."}</p>
+          {sealed && <button className="btn btn-primary" onClick={async () => { try { setCard(JSON.parse(await openCard(address, sealed)) as CardFile); } catch (e) { setErr(why(e)); } }}>Open my card file</button>}
+        </div>
+      )}
       {err && <div className="alert alert-bad">{err}</div>}
       <TxPanel tx={tx} done="Card list updated" />
-    </section>
+    </div>
   );
 }

@@ -1,3 +1,6 @@
+"use client";
+import { useState } from "react";
+import { Pills } from "../../lib/ui";
 const X = (h: string) => `https://stellar.expert/explorer/testnet/tx/${h}`;
 
 // Every row is a real Stellar Testnet transaction. Failures were sent on purpose with one intent field changed,
@@ -137,62 +140,76 @@ function Table({ title, rows, ok }: { title: string; rows: [string, string, stri
 
 /** Shared Testnet proof tables used on both the public `/proof` page and the in-app `/app/proof` route. */
 export function ProofContent() {
+  const [tab, setTab] = useState(0);
   return (
     <>
-      <section className="card">
-        <div className="card-head"><h2>Ecosystem tools: Reflector + ZK on Soroban + Passkey Kit + Gaian v2</h2></div>
-        <table className="cmp"><tbody>{TOOLS.map(([tool, use]) => <tr key={tool}><td><b>{tool}</b></td><td className="muted">{use}</td></tr>)}</tbody></table>
-      </section>
-      <section className="card">
-        <div className="card-head"><h2>Live on Testnet, or simulated</h2></div>
-        <table className="cmp">
-          <thead><tr><th>Part</th><th>Status</th></tr></thead>
-          <tbody>{LIVE.map(([part, status, note]) => <tr key={part}><td>{part}</td><td><span className={`badge ${status === "Simulated" ? "" : "ok"}`}>{status}</span> <span className="muted">{note}</span></td></tr>)}</tbody>
-        </table>
-      </section>
-      <Table title="Streaming salary, fiat payouts and business treasury (V5)" rows={V5_OK} ok />
-      <Table title="Streaming salary: a draw that reverted on chain" rows={V5_FAILED} />
-      <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-        V5 notes: the reference oracle is the same Reflector adapter the pool uses. A salary stream's storage lives about 29 days after it was last touched unless extended.
-        Starting a new pay cycle early replaces the old one, and pay earned but not drawn is lost (the app asks first). Exchange rates by <a href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer">Exchange Rate API</a>.
-      </p>
-      <Table title="Private cards (V4): zero-knowledge spends and the agent loop" rows={PRIVATE_OK} ok />
-      <Table title="Private cards (V4): spends that reverted on chain" rows={PRIVATE_FAILED} />
-      <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-        One confirmed spend on Testnet used <b>87.5M of the 400M CPU instruction limit (22%)</b> and <b>8.1 MB of 41.9 MB memory (19%)</b>; the network fee was 0.07 to 0.11 XLM.
-        The verifier and circuit are unaudited, the trusted setup had one contributor, and the Testnet reference oracle is the same Reflector adapter the pool uses.
-      </p>
-      <Table title="Migrations that succeeded" rows={SUCCESS} ok />
-      <Table title="Migrations that reverted on chain (as they should)" rows={FAILED} />
-      <Table title="Pay, borrow and repay (CreditPayRouter) that succeeded" rows={CREDIT_OK} ok />
-      <Table title="Payments that reverted on chain and rolled everything back" rows={CREDIT_FAILED} />
-      <Table title="Shared Credit (V3): delegated credit lines that succeeded" rows={DELEGATE_OK} ok />
-      <Table title="Shared Credit (V3): spends that reverted on chain" rows={DELEGATE_FAILED} />
-      <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-        V3 vault <span className="mono">{DELEGATE_VAULT}</span>. The live demo line is revoked after the last revert and 20 of 50 USDC is used. The vault is one shared position: the sponsor carries the liquidation risk, the delegate pays the XLM network fee, and the Testnet reference oracle is the same Reflector adapter the pool uses.
-      </p>
-      <section className="card">
-        <div className="card-head"><h2>Controlled Testnet Simulation: oracle anomaly and rescue policy</h2></div>
-        <p className="muted" style={{ margin: "0 0 10px" }}>
-          Mock oracles only, on the first (mock-oracle) Pool A. Live Reflector was not manipulated and no emergency migration was executed.
-          Reproduce with <span className="mono">npm run sim:anomaly</span>.
+      <Pills tabs={["Pay & business", "Private cards", "Shared credit", "Borrow & pay", "Loan moves", "Live or simulated"]} tab={tab} onTab={setTab} />
+      {tab === 0 && <div className="stack">
+        <Table title="Streaming salary, fiat payouts and business treasury (V5)" rows={V5_OK} ok />
+        <Table title="Streaming salary: a draw that reverted on chain" rows={V5_FAILED} />
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+          V5 notes: the reference oracle is the same Reflector adapter the pool uses. A salary stream's storage lives about 29 days after it was last touched unless extended.
+          Starting a new pay cycle early replaces the old one, and pay earned but not drawn is lost (the app asks first). Exchange rates by <a href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer">Exchange Rate API</a>.
         </p>
-        <table className="cmp">
-          <thead><tr><th>State</th><th>PoolGuard</th><th>Health factor</th><th>Rescue policy</th></tr></thead>
-          <tbody>{ANOMALY_STEPS.map(([a, b, c, d]) => <tr key={a}><td>{a}</td><td>{b}</td><td>{c}</td><td className="muted">{d}</td></tr>)}</tbody>
-        </table>
-        <table className="cmp" style={{ marginTop: 14 }}>
-          <thead><tr><th>Oracle update</th><th>Asset</th><th>Price</th><th>Transaction</th></tr></thead>
-          <tbody>{ORACLE_TXS.map(([step, asset, price, hash]) => (
-            <tr key={hash}><td>{step}</td><td>{asset}</td><td>{price}</td>
-              <td><a className="mono" href={X(hash)} target="_blank" rel="noreferrer">{hash.slice(0, 10)}…{hash.slice(-6)} ↗</a></td></tr>
-          ))}</tbody>
-        </table>
-      </section>
-      <section className="card">
-        <div className="card-head"><h2>Refused before anything was sent</h2></div>
-        <table className="cmp"><tbody>{REFUSED.map(([what, how]) => <tr key={what}><td>{what}</td><td className="muted">{how}</td></tr>)}</tbody></table>
-      </section>
+      </div>}
+      {tab === 1 && <div className="stack">
+        <Table title="Private cards (V4): zero-knowledge spends and the agent loop" rows={PRIVATE_OK} ok />
+        <Table title="Private cards (V4): spends that reverted on chain" rows={PRIVATE_FAILED} />
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+          One confirmed spend on Testnet used <b>87.5M of the 400M CPU instruction limit (22%)</b> and <b>8.1 MB of 41.9 MB memory (19%)</b>; the network fee was 0.07 to 0.11 XLM.
+          The verifier and circuit are unaudited, the trusted setup had one contributor, and the Testnet reference oracle is the same Reflector adapter the pool uses.
+        </p>
+      </div>}
+      {tab === 2 && <div className="stack">
+        <Table title="Shared Credit (V3): delegated credit lines that succeeded" rows={DELEGATE_OK} ok />
+        <Table title="Shared Credit (V3): spends that reverted on chain" rows={DELEGATE_FAILED} />
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+          V3 vault <span className="mono">{DELEGATE_VAULT}</span>. The live demo line is revoked after the last revert and 20 of 50 USDC is used. The vault is one shared position: the sponsor carries the liquidation risk, the delegate pays the XLM network fee, and the Testnet reference oracle is the same Reflector adapter the pool uses.
+        </p>
+      </div>}
+      {tab === 3 && <div className="stack">
+        <Table title="Pay, borrow and repay (CreditPayRouter) that succeeded" rows={CREDIT_OK} ok />
+        <Table title="Payments that reverted on chain and rolled everything back" rows={CREDIT_FAILED} />
+      </div>}
+      {tab === 4 && <div className="stack">
+        <Table title="Migrations that succeeded" rows={SUCCESS} ok />
+        <Table title="Migrations that reverted on chain (as they should)" rows={FAILED} />
+        <section className="card">
+          <div className="card-head"><h2>Controlled Testnet Simulation: oracle anomaly and rescue policy</h2></div>
+          <p className="muted" style={{ margin: "0 0 10px" }}>
+            Mock oracles only, on the first (mock-oracle) Pool A. Live Reflector was not manipulated and no emergency migration was executed.
+            Reproduce with <span className="mono">npm run sim:anomaly</span>.
+          </p>
+          <table className="cmp">
+            <thead><tr><th>State</th><th>PoolGuard</th><th>Health factor</th><th>Rescue policy</th></tr></thead>
+            <tbody>{ANOMALY_STEPS.map(([a, b, c, d]) => <tr key={a}><td>{a}</td><td>{b}</td><td>{c}</td><td className="muted">{d}</td></tr>)}</tbody>
+          </table>
+          <table className="cmp" style={{ marginTop: 14 }}>
+            <thead><tr><th>Oracle update</th><th>Asset</th><th>Price</th><th>Transaction</th></tr></thead>
+            <tbody>{ORACLE_TXS.map(([step, asset, price, hash]) => (
+              <tr key={hash}><td>{step}</td><td>{asset}</td><td>{price}</td>
+                <td><a className="mono" href={X(hash)} target="_blank" rel="noreferrer">{hash.slice(0, 10)}…{hash.slice(-6)} ↗</a></td></tr>
+            ))}</tbody>
+          </table>
+        </section>
+        <section className="card">
+          <div className="card-head"><h2>Refused before anything was sent</h2></div>
+          <table className="cmp"><tbody>{REFUSED.map(([what, how]) => <tr key={what}><td>{what}</td><td className="muted">{how}</td></tr>)}</tbody></table>
+        </section>
+      </div>}
+      {tab === 5 && <div className="stack">
+        <section className="card">
+          <div className="card-head"><h2>Ecosystem tools: Reflector + ZK on Soroban + Passkey Kit + Gaian v2</h2></div>
+          <table className="cmp"><tbody>{TOOLS.map(([tool, use]) => <tr key={tool}><td><b>{tool}</b></td><td className="muted">{use}</td></tr>)}</tbody></table>
+        </section>
+        <section className="card">
+          <div className="card-head"><h2>Live on Testnet, or simulated</h2></div>
+          <table className="cmp">
+            <thead><tr><th>Part</th><th>Status</th></tr></thead>
+            <tbody>{LIVE.map(([part, status, note]) => <tr key={part}><td>{part}</td><td><span className={`badge ${status === "Simulated" ? "" : "ok"}`}>{status}</span> <span className="muted">{note}</span></td></tr>)}</tbody>
+          </table>
+        </section>
+      </div>}
     </>
   );
 }

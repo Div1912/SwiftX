@@ -1,5 +1,5 @@
 "use client";
-// Screen 4: the 4-leg CFO statement. Transaction hashes come from the vaults' recent events, this wallet's invoices,
+// Statement tab: the 4-leg CFO statement. Transaction hashes come from the vaults' recent events, this wallet's invoices,
 // payouts and activity; every figure is then decoded from the transaction itself.
 import { useEffect, useState } from "react";
 import deploy from "../../../../cli/testnet.json";
@@ -20,10 +20,9 @@ const MAX = 50;
 // The demo business's recorded proofs, so the read-only view shows real transactions even after the RPC window passes.
 const demoHashes = [...Object.entries(deploy.streaming.proofs).filter(([k]) => !k.includes("Revert")).map(([, v]) => v), deploy.delegate.vaults.B.proofs.spend, deploy.delegate.vaults.B.proofs.repay, deploy.private.proofs.spend1, deploy.private.proofs.spend2, deploy.private.proofs.repay];
 
-export function Statements({ address, biz }: { address: string; biz: Business }) {
+export function Statements({ address, biz, view, onView, tick }: { address: string; biz: Business; view: ViewKey | null; onView: (v: ViewKey) => void; tick: number }) {
   const [data, setData] = useState<CfoView | null>(null);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [view, setView] = useState<ViewKey | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [days, setDays] = useState(7), [link, setLink] = useState("");
   const key = biz.vaults.map((v) => v.vault).join();
@@ -54,20 +53,26 @@ export function Statements({ address, biz }: { address: string; biz: Business })
       if (live) { setInvoices(inv); setData({ legs: legs.filter((l) => l.kind !== "other" || !l.verified), notes, apy: toApy(borrowApr(reserve.value.config, reserve.value.data)) }); }
     })().catch((e) => live && setErr(why(e)));
     return () => { live = false; };
-  }, [address, key, biz.loading]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [address, key, biz.loading, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function unlock() {
-    if (!biz.recordsVault || !data) return;
-    setErr(null);
-    try {
-      const v = await unlockView(address, biz.recordsVault);
-      const notes = { ...data.notes };
+  // Once the vendor book is open (here or on Payables), name each paid invoice in the statement.
+  useEffect(() => {
+    if (!view || !invoices.length) return;
+    let live = true;
+    (async () => {
+      const found: [string, CfoNote][] = [];
       for (const i of invoices) if (i.tx_hash) {
-        const m = await unseal<InvoiceMeta>(v, i.encrypted_invoice).catch(() => null);
-        if (m) notes[i.tx_hash] = { ...noteOfInvoice(m), reference: [noteOfInvoice(m).reference, notes[i.tx_hash]?.reference].filter(Boolean).join(" · ") };
+        const m = await unseal<InvoiceMeta>(view, i.encrypted_invoice).catch(() => null);
+        if (m) found.push([i.tx_hash, noteOfInvoice(m)]);
       }
-      setView(v); setData({ ...data, notes });
-    } catch (e) { setErr(why(e)); }
+      if (live) setData((d) => d && { ...d, notes: { ...d.notes, ...Object.fromEntries(found.map(([h, n]) => [h, { ...n, reference: [...new Set([n.reference, d.notes[h]?.reference].filter(Boolean))].join(" · ") }])) } });
+    })();
+    return () => { live = false; };
+  }, [view, invoices]);
+  async function unlock() {
+    if (!biz.recordsVault) return;
+    setErr(null);
+    try { onView(await unlockView(address, biz.recordsVault)); } catch (e) { setErr(why(e)); }
   }
   async function makeLink() {
     if (!data) return;
@@ -81,20 +86,39 @@ export function Statements({ address, biz }: { address: string; biz: Business })
 
   return (
     <div className="stack statement">
-      {!biz.owner && <div className="alert alert-warn">Demo business: these are the recorded Testnet proofs and the demo vaults' recent transactions.</div>}
+      <div className="lines-head">
+        <div><h2>Statement</h2><p className="muted" style={{ margin: "4px 0 0", fontSize: 14 }}>Every figure is read from the transaction itself.{!biz.owner ? " Demo company: recorded Testnet proofs." : ""}</p></div>
+      </div>
       {err && <div className="alert alert-bad">{err}</div>}
       {!data && !err && <section className="card"><div className="empty">Reading and checking each transaction on Testnet…</div></section>}
       {data && (
         <>
-          <div className="row no-print" style={{ flexWrap: "wrap", gap: 8 }}>
-            <button className="btn btn-primary btn-sm" onClick={() => download("switch-statement.pdf", textPdf("SWITCH CFO statement (Stellar Testnet)", cfoLines(data)))}>Download PDF</button>
-            <button className="btn btn-sm" onClick={() => download("switch-quickbooks.csv", cfoQuickBooksCsv(data.legs, data.notes), "text/csv")}>QuickBooks CSV</button>
-            <button className="btn btn-sm" onClick={() => download("switch-tally.csv", cfoTallyCsv(data.legs, data.notes), "text/csv")}>Tally CSV</button>
-            {biz.recordsVault && !view && <button className="btn btn-ghost btn-sm" onClick={unlock}>Add invoice details (sign)</button>}
-            <label className="muted">Auditor link valid for <input type="number" min={1} max={90} value={days} onChange={(e) => setDays(Math.max(1, Math.min(90, Number(e.target.value) || 1)))} style={{ width: 56 }} /> days</label>
-            <button className="btn btn-ghost btn-sm" disabled={!data.legs.length} onClick={makeLink}>Create auditor link</button>
+          <div className="grid2s no-print">
+            <section className="card">
+              <div className="card-head"><h2>Export</h2></div>
+              <div className="chips">
+                <button className="btn btn-primary btn-sm" onClick={() => download("switch-statement.pdf", textPdf("SWITCH CFO statement (Stellar Testnet)", cfoLines(data)))}>Download PDF</button>
+                <button className="btn btn-sm" onClick={() => download("switch-quickbooks.csv", cfoQuickBooksCsv(data.legs, data.notes), "text/csv")}>QuickBooks CSV</button>
+                <button className="btn btn-sm" onClick={() => download("switch-tally.csv", cfoTallyCsv(data.legs, data.notes), "text/csv")}>Tally CSV</button>
+                {biz.recordsVault && !view && <button className="btn btn-ghost btn-sm" onClick={unlock}>Add invoice details (sign)</button>}
+              </div>
+            </section>
+            <section className="card">
+              <div className="card-head"><h2>Share with your auditor</h2></div>
+              <div className="chips" style={{ alignItems: "center" }}>
+                <label className="muted">Link works for <input type="number" min={1} max={90} value={days} onChange={(e) => setDays(Math.max(1, Math.min(90, Number(e.target.value) || 1)))} style={{ width: 64 }} /> days</label>
+                <button className="btn btn-sm" disabled={!data.legs.length} onClick={makeLink}>Create link</button>
+              </div>
+              {link && (
+                <div className="chips" style={{ marginTop: 10, alignItems: "center" }}>
+                  <input className="mono" readOnly aria-label="Auditor link" value={link} onFocus={(e) => e.target.select()} style={{ flex: 1, minWidth: 0 }} />
+                  <button className="btn btn-ghost btn-sm" onClick={() => navigator.clipboard?.writeText(link)}>Copy</button>
+                  <a className="btn btn-ghost btn-sm" href={link} target="_blank" rel="noreferrer">Open</a>
+                </div>
+              )}
+              <p className="muted" style={{ fontSize: 12.5, marginBottom: 0 }}>No login needed. It opens only the transactions listed here.</p>
+            </section>
           </div>
-          {link && <p className="mono no-print" style={{ wordBreak: "break-all" }}>{link} <span className="muted">(copied)</span></p>}
           <CfoTable view={data} />
         </>
       )}
