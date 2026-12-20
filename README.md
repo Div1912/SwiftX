@@ -14,7 +14,7 @@ The rules that protect your money are enforced by Soroban smart contracts, not b
 
 [![CI](https://github.com/Div1912/SwiftX/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/SwiftX/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Contract tests](https://img.shields.io/badge/contract_tests-41-brightgreen) &nbsp;•&nbsp; ![Unit tests](https://img.shields.io/badge/unit_tests-40-brightgreen)
 
-### 🔗 [Live demo: swift-six-peach.vercel.app](https://swift-six-peach.vercel.app/)
+### 🔗 [Live demo: swift-six-peach.vercel.app](https://swift-six-peach.vercel.app/) &nbsp;•&nbsp; 🎬 [Demo video](https://youtu.be/juvtsiMYCWI)
 
 <a href="https://swift-six-peach.vercel.app/"><img width="900" alt="SWITCH landing page" src="./assets/screenshots/01-landing.jpg" /></a>
 
