@@ -26,7 +26,8 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "snarkjs": "0.8.1",
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "viem": "2.58.14"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",

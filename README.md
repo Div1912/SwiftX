@@ -80,7 +80,16 @@ Issue a capped, expiring USDC line to a family member, teammate or bot. They pay
 | <img alt="Business treasury overview" src="./assets/screenshots/14-business.jpg" /> | <img alt="Payroll from a file" src="./assets/screenshots/15-payroll.jpg" /> |
 |---|---|
 
-### 7. Start without a wallet
+### 7. Get the asset you need
+One screen, three ways, all real on Testnet:
+
+- **Swap** XLM and USDC on Stellar's exchange, or **repay a loan with XLM or Circle USDC**.
+- **Buy** through a Stellar anchor: your wallet signs in (SEP-10) and you pay on the anchor's page (SEP-24).
+- **Bridge** USDC between Stellar and Base, Arbitrum or Ethereum Sepolia with Circle's CCTP V2.
+
+<img width="820" alt="Bridge USDC with Circle CCTP" src="./assets/screenshots/17-fund-bridge.jpg" />
+
+### 8. Start without a wallet
 Create a **passkey** wallet with Face ID, fingerprint or Windows Hello. There is no seed phrase, the app pays the network fee, and you get a `name@switch` ID. [Varial](https://www.freighter.app/) (formerly Freighter) works too.
 
 ---
@@ -127,6 +136,9 @@ graph LR
 | **Varial** wallet (formerly Freighter) | Wallet sign-in and signing |
 | **Fee-bump** transactions | Sponsoring fees |
 | **Stellar Asset Contract**, classic payments and trustlines | XLM and USDC; one-signature payroll |
+| **Stellar's exchange** (offers, path payments) | Swaps and repaying with another asset |
+| **SEP-10** and **SEP-24** anchor standards | Buying assets through an anchor |
+| **Circle CCTP V2** | Moving USDC to and from EVM chains |
 | **x402** and **MCP** | Paid data for AI agents |
 | **Soroban RPC, Horizon, `@stellar/stellar-sdk`** | Simulation, submission, events and history |
 | **SEP-7** links, **SEP-53** message signing | Payment QRs; proving wallet ownership |
@@ -163,6 +175,9 @@ The router moves loans from [Pool A](https://stellar.expert/explorer/testnet/con
 | Tampered private spend rejected | [`9ce2ccfa…0a38`](https://stellar.expert/explorer/testnet/tx/9ce2ccfabf1524fbae45c28837588abd10338e0dc819f621985315be70050a38) |
 | Spend from a vault a new user created in the app | [`6e8869c3…5149`](https://stellar.expert/explorer/testnet/tx/6e8869c33e28bf4e05efd223da0dfeef761520d680ecd616f38858e7f88f5149) |
 | Three salaries from a file in one signature | [`3958f190…eac3`](https://stellar.expert/explorer/testnet/tx/3958f190537461b4fb54f14346523293aac35f52691aa47bca1a1a29a60beac3) |
+| Repaid a loan with XLM: swap, then repay | [`af358f4c…133c`](https://stellar.expert/explorer/testnet/tx/af358f4c9eceb2da41ddf9149b52ba625a2d70fab5fb5b43125385f74597133c) · [`1ee8b69d…27e0`](https://stellar.expert/explorer/testnet/tx/1ee8b69da4553a436e875be05ed4b3f8d1b533216bb62d2a72e684c42cef27e0) |
+| Bought XLM through a Stellar anchor | [`708f0072…890c`](https://stellar.expert/explorer/testnet/tx/708f007200544f2d903c49d991c9b529b3f5a448471062e0042b013f9d6e890c) |
+| Bridged 1 USDC to Base Sepolia: burn, then mint | [`1f9b88cd…6827`](https://stellar.expert/explorer/testnet/tx/1f9b88cd34bd5c00d8fc9c1b7c25fc638f05623bd1d7b38d93d589bf62086827) · [`0x4b4bfa34…32e9`](https://sepolia.basescan.org/tx/0x4b4bfa34311906eada0e5fb9bd67500ede97caf58086c4c22b97ebd844a132e9) |
 | Employee drew from a salary stream | [`9ff98368…0ef7`](https://stellar.expert/explorer/testnet/tx/9ff98368de6b5e2ae35ed05f07f35eb96dc5989b6130b8b6dfc8e27398e90ef7) |
 
 All successes and on-purpose failures: [**PROOFS.md**](./PROOFS.md) and the [proof page](https://swift-six-peach.vercel.app/proof) in the app.
@@ -185,12 +200,13 @@ With no keys you can already connect Varial and borrow, repay, pay, move a loan 
 
 | Variable | Enables |
 |---|---|
-| `SWITCH_RELAYER_SECRET` | Passkey wallets and private card spends (this funded account pays their fees) |
+| `SWITCH_RELAYER_SECRET` | Passkey wallets, private card spends and no-fee bridge mints (this funded account pays their fees) |
 | `SPONSOR_SECRET_KEY` | Sponsored fees for loan moves |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Saved history and records (schema in [`supabase/schema.sql`](./supabase/schema.sql)) |
 | `USDC_FAUCET_SECRET_KEY` | The "Get test USDC" button (issuer of the test USDC) |
 | `GAIAN_API_KEY`, `GAIAN_API_SECRET` | Gaian sandbox QR reading and rates |
 | `COINGECKO_API_KEY` | Token logos |
+| `SEP24_ANCHOR_DOMAIN`, `CCTP_IRIS_API_URL` | A different anchor or Circle attestation service (both default to Testnet) |
 
 **Test and build**
 
@@ -220,6 +236,8 @@ scripts/     Scripts that reproduce the Testnet proofs
 
 - **Testnet only and unaudited.** A contract holding real money needs an independent audit first.
 - **Loan moves** cover one debt and one collateral asset between one pair of pools. No partial moves or swaps.
+- **Swaps** use the offers on Stellar's Testnet exchange, which are thin and partly posted by us, so the rate is far from the oracle price. The app shows the real rate and says so.
+- **Bridging** was run live from Stellar to Base Sepolia. The other direction needs test ETH in a browser wallet and has not been run live yet.
 - **Price check on Testnet is weak:** the reference oracle is the same Reflector feed the pools use. The check itself is covered by contract tests; mainnet needs a second feed.
 - **Zero-knowledge setup** was done by one person. Whoever kept its randomness could forge proofs, up to a vault's safety floor. Privacy is only as large as the number of cards in a vault.
 - **Passkey wallets are experimental.** A lost passkey means a lost wallet. Download your vault's view key: it is kept only in that browser.

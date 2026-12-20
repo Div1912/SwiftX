@@ -163,3 +163,19 @@ Reproduce: `npx tsx scripts/streaming-proof.ts`, `npx tsx scripts/cashout-proof.
 |---|---|
 | Wallet signed in to the anchor, deposited on its page, 1.8 XLM arrived | [`708f0072…890c`](https://stellar.expert/explorer/testnet/tx/708f007200544f2d903c49d991c9b529b3f5a448471062e0042b013f9d6e890c) |
 | Same for the anchor's SRT token, after adding the trustline in the app | [`1ed7db50…34de`](https://stellar.expert/explorer/testnet/tx/1ed7db50f981e0ff66b8a277a6aa843e5deacc9ed1afc42f50a85eafcb7534de) |
+
+## Bridging USDC with Circle CCTP V2 (Stellar domain 27)
+
+| What | Transaction |
+|---|---|
+| Stellar to Base Sepolia, 1 USDC: approve (Stellar) | [`ab4be7c5…d7e7`](https://stellar.expert/explorer/testnet/tx/ab4be7c5dacd3ae1202dcae41083d0af14aa845ceac5bb83fd4f8be47a4ed7e7) |
+| Burn on Stellar, asking Circle to deliver it | [`1f9b88cd…6827`](https://stellar.expert/explorer/testnet/tx/1f9b88cd34bd5c00d8fc9c1b7c25fc638f05623bd1d7b38d93d589bf62086827) |
+| Minted on Base Sepolia by Circle's forwarding service | [`0x4b4bfa34…32e9`](https://sepolia.basescan.org/tx/0x4b4bfa34311906eada0e5fb9bd67500ede97caf58086c4c22b97ebd844a132e9) |
+| Same route from the app's Bridge tab: burn | [`968bec52…b5f1`](https://stellar.expert/explorer/testnet/tx/968bec525b69d60634c53aaa0317782795f49152f4eb10b2e626f897d6a3b5f1) |
+| Same route from the app's Bridge tab: mint on Base Sepolia | [`0xfc515221…7509`](https://sepolia.basescan.org/tx/0xfc515221ec5618a9d6ddc0a7f65e42efbbd2db76a8b1a0e0cbf5b3a44a727509) |
+
+The relayer route (`/api/cctp/relay-mint`) was also tried against live Testnet with bad input. It refused a burn for another chain, a message that is not a CCTP burn, a transfer that was already minted, and a real message with a forged recipient (rejected in simulation). Nothing was sent in those cases.
+
+Not yet run live: the direction from an EVM chain to Stellar, which needs test ETH and a browser wallet. The approve and `depositForBurnWithHook` calls the app builds were simulated successfully against the Base Sepolia contracts.
+
+Contract addresses come from [Circle's documentation](https://developers.circle.com/cctp/references/stellar-contracts) and are pinned in [`apps/cli/testnet.json`](./apps/cli/testnet.json).

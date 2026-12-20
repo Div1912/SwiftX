@@ -159,6 +159,7 @@ export default function Overview() {
           <div className="chips" style={{ marginTop: 14 }}>
             <Link href="/app/fund?tab=buy" className="chip">Buy</Link>
             <Link href="/app/fund" className="chip">Swap</Link>
+            <Link href="/app/fund?tab=bridge" className="chip">Bridge</Link>
             <Link href="/app/fund?tab=swap&mode=repay" className="chip">Repay with XLM or Circle USDC</Link>
           </div>
         </section>

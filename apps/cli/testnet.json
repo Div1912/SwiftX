@@ -158,5 +158,57 @@
       "xlmDeposit": "708f007200544f2d903c49d991c9b529b3f5a448471062e0042b013f9d6e890c",
       "srtDeposit": "1ed7db50f981e0ff66b8a277a6aa843e5deacc9ed1afc42f50a85eafcb7534de"
     }
+  },
+  "cctp": {
+    "proofs": {
+      "stellarToBase": {
+        "approve": "ab4be7c5dacd3ae1202dcae41083d0af14aa845ceac5bb83fd4f8be47a4ed7e7",
+        "burn": "1f9b88cd34bd5c00d8fc9c1b7c25fc638f05623bd1d7b38d93d589bf62086827",
+        "baseSepoliaMint": "0x4b4bfa34311906eada0e5fb9bd67500ede97caf58086c4c22b97ebd844a132e9"
+      },
+      "stellarToBaseFromBridgeTab": {
+        "burn": "968bec525b69d60634c53aaa0317782795f49152f4eb10b2e626f897d6a3b5f1",
+        "baseSepoliaMint": "0xfc515221ec5618a9d6ddc0a7f65e42efbbd2db76a8b1a0e0cbf5b3a44a727509"
+      }
+    },
+    "source": "https://developers.circle.com/cctp/references/stellar-contracts",
+    "stellar": {
+      "domain": 27,
+      "tokenMessenger": "CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP",
+      "messageTransmitter": "CBJ6MTCKKZG73PMDZCJMSFRD7DQEMI4FKDH7CGDSV4W6FHCRBCQAVVJY",
+      "forwarder": "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
+      "usdc": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "usdcIssuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+    },
+    "evm": {
+      "tokenMessenger": "0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA",
+      "messageTransmitter": "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275",
+      "chains": [
+        {
+          "key": "base",
+          "name": "Base Sepolia",
+          "domain": 6,
+          "chainId": 84532,
+          "usdc": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+          "explorer": "https://sepolia.basescan.org"
+        },
+        {
+          "key": "arbitrum",
+          "name": "Arbitrum Sepolia",
+          "domain": 3,
+          "chainId": 421614,
+          "usdc": "0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d",
+          "explorer": "https://sepolia.arbiscan.io"
+        },
+        {
+          "key": "ethereum",
+          "name": "Ethereum Sepolia",
+          "domain": 0,
+          "chainId": 11155111,
+          "usdc": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
+          "explorer": "https://sepolia.etherscan.io"
+        }
+      ]
+    }
   }
 }

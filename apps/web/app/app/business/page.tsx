@@ -35,7 +35,7 @@ export default function BusinessPage() {
   return (
     <>
       <PageHead title="Business treasury" sub="Pay your team and vendors from company credit, then hand your accountant one statement. Testnet, unaudited." />
-      <p className="muted" style={{ margin: "0 0 4px", fontSize: 14 }}>Company debt to clear? <Link href="/app/fund?tab=swap&mode=repay">Repay it with XLM or Circle USDC</Link></p>
+      <p className="muted" style={{ margin: "0 0 4px", fontSize: 14 }}>Company debt to clear? <Link href="/app/fund?tab=swap&mode=repay">Repay it with XLM or Circle USDC</Link>, or <Link href="/app/fund?tab=bridge">repay treasury from Base or Arbitrum</Link>.</p>
       <div className="fit-tabs"><Pills tabs={TABS} tab={tab} onTab={go} /></div>
       <div style={{ marginTop: 16 }}>
         {biz.loading ? <section className="card"><div className="empty">Looking for your vaults…</div></section>

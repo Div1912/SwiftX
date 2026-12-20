@@ -57,6 +57,16 @@ const PRIVATE_FAILED: [string, string, string][] = [
   ["V4-P4: a tampered amount forced on chain", "9ce2ccfabf1524fbae45c28837588abd10338e0dc819f621985315be70050a38", "Error #1 InvalidProof"],
   ["V4-P5: the revoked card's next spend", "b699c8056a1ea1029ca62a085807cb6f857bf505675fc0fe615a5e11ad07956a", "Error #2 StaleActiveRoot"],
 ];
+// V6: getting the asset you need. Stellar's exchange, the Testnet reference anchor and Circle CCTP V2.
+// Hashes starting with 0x are on Base Sepolia, the others on Stellar Testnet.
+const FUND_OK: [string, string, string][] = [
+  ["Swap XLM to Circle USDC on Stellar's exchange, trustline added in the same signature", "4c65eff142e696e3cf2088b6e0d14a7377d22ff26c4f3110cd213754d7d73841", "real offers, path payment"],
+  ["Repay with XLM: swap into the loan's USDC", "af358f4c9eceb2da41ddf9149b52ba625a2d70fab5fb5b43125385f74597133c", "exactly 5 USDC bought"],
+  ["Repay with XLM: repay the Blend loan", "1ee8b69da4553a436e875be05ed4b3f8d1b533216bb62d2a72e684c42cef27e0", "Pool A debt down"],
+  ["Buy XLM through the anchor (SEP-10 sign-in, SEP-24 deposit)", "708f007200544f2d903c49d991c9b529b3f5a448471062e0042b013f9d6e890c", "1.8 XLM arrived; the anchor takes test money"],
+  ["Bridge Stellar to Base Sepolia: burn on Stellar", "1f9b88cd34bd5c00d8fc9c1b7c25fc638f05623bd1d7b38d93d589bf62086827", "1 USDC, Circle CCTP V2"],
+  ["Bridge Stellar to Base Sepolia: minted by Circle's forwarder", "0x4b4bfa34311906eada0e5fb9bd67500ede97caf58086c4c22b97ebd844a132e9", "no gas needed on Base"],
+];
 const FAILED: [string, string, string][] = [
   ["Destination health factor below the user's minimum", "e095bd5a54d4e6a255ebae6e2ce6d47178fb3c1c02b7364a0059a89557a43e4a", "Error #7 HfTooLow"],
   ["New destination debt above the user's maximum", "9d2a7d5f70239791577f3263c24c08250dbfb505a138c1c57841cb942844b5ef", "Error #8 DestDebtTooHigh"],
@@ -106,6 +116,7 @@ const LIVE: [string, string, string][] = [
   ["Reflector price checks and the 20% stressed health floor", "Live", "enforced by the vault contracts"],
   ["Zero-knowledge spend verification (V4)", "Live", "BLS12-381 Groth16 on Soroban; unaudited setup"],
   ["Passkey smart wallet (Passkey Kit)", "Live, experimental", "unaudited"],
+  ["Swaps, anchor deposit and CCTP bridge", "Live", "Testnet exchange offers are thin, so its rate differs from the oracle; the anchor takes test money"],
   ["Local bank QR: reading the code and the rate", "Live", "Gaian sandbox parse and indicative rate when API keys are set, otherwise read in this app; Gaian's locked quote and orders are not used"],
   ["Local bank QR and INR payout: money reaching a bank", "Simulated", "status SETTLED_TESTNET_SANDBOX, SIM- reference, no fiat moves"],
   ["Exchange rate", "Live market rate", "Gaian indicative rate for bank QRs when keyed, else open.er-api.com; not a licensed FX quote"],
@@ -129,7 +140,7 @@ function Table({ title, rows, ok }: { title: string; rows: [string, string, stri
             <tr key={hash}>
               <td>{what}</td>
               <td><span className={`badge ${ok ? "ok" : ""}`}>{ok ? "Success" : "Reverted"}</span> <span className="muted">{note}</span></td>
-              <td><a className="mono" href={X(hash)} target="_blank" rel="noreferrer">{hash.slice(0, 10)}…{hash.slice(-6)} ↗</a></td>
+              <td><a className="mono" href={hash.startsWith("0x") ? `https://sepolia.basescan.org/tx/${hash}` : X(hash)} target="_blank" rel="noreferrer">{hash.slice(0, 10)}…{hash.slice(-6)} ↗</a></td>
             </tr>
           ))}
         </tbody>
@@ -143,7 +154,7 @@ export function ProofContent() {
   const [tab, setTab] = useState(0);
   return (
     <>
-      <Pills tabs={["Pay & business", "Private cards", "Shared credit", "Borrow & pay", "Loan moves", "Live or simulated"]} tab={tab} onTab={setTab} />
+      <Pills tabs={["Pay & business", "Private cards", "Shared credit", "Borrow & pay", "Loan moves", "Fund & bridge", "Live or simulated"]} tab={tab} onTab={setTab} />
       {tab === 0 && <div className="stack">
         <Table title="Streaming salary, fiat payouts and business treasury (V5)" rows={V5_OK} ok />
         <Table title="Streaming salary: a draw that reverted on chain" rows={V5_FAILED} />
@@ -198,6 +209,9 @@ export function ProofContent() {
         </section>
       </div>}
       {tab === 5 && <div className="stack">
+        <Table title="Swap, buy and bridge (V6)" rows={FUND_OK} ok />
+      </div>}
+      {tab === 6 && <div className="stack">
         <section className="card">
           <div className="card-head"><h2>Ecosystem tools: Reflector + ZK on Soroban + Passkey Kit + Gaian v2</h2></div>
           <table className="cmp"><tbody>{TOOLS.map(([tool, use]) => <tr key={tool}><td><b>{tool}</b></td><td className="muted">{use}</td></tr>)}</tbody></table>

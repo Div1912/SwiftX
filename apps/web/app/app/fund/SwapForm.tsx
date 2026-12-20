@@ -1,16 +1,17 @@
 "use client";
 import { useState } from "react";
 import { parseUnits } from "../../../../../sdk/positions";
-import { SWAP_ASSETS, type SwapCode } from "../../../../../sdk/swap";
+import { SWAP_ASSETS, isSwapCode, type SwapCode } from "../../../../../sdk/swap";
 import { useApp } from "../../../lib/app-context";
 import { AmountField, TxPanel } from "../../../lib/ui";
 import { QuoteBox, label, trim, useHoldings, useQuote, useSwapTx } from "./shared";
 
 const CODES = Object.keys(SWAP_ASSETS) as SwapCode[];
+const fromUrl = (name: string, fallback: SwapCode) => { const v = new URLSearchParams(window.location.search).get(name); return isSwapCode(v) ? v : fallback; };
 
 export default function SwapForm({ onDone }: { onDone: () => void }) {
   const { address, load } = useApp();
-  const [from, setFrom] = useState<SwapCode>("XLM"), [to, setTo] = useState<SwapCode>("USDC");
+  const [from, setFrom] = useState<SwapCode>(() => fromUrl("from", "XLM")), [to, setTo] = useState<SwapCode>(() => fromUrl("to", "USDC"));
   const [text, setText] = useState(""), [slip, setSlip] = useState(50);
   const [tick, setTick] = useState(0);
   const { holdings } = useHoldings(address, tick);
