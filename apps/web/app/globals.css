@@ -866,3 +866,11 @@ html.dark .pcard-amt span { color: #a8a5bd; }
 .quote { margin: 6px 0 12px; }
 @media (max-width: 560px) { .swap-pair { grid-template-columns: minmax(0, 1fr); } .swap-flip { height: 40px; justify-self: center; } }
 .buy-status { display: grid; gap: 12px; margin-top: 18px; }
+
+/* Overview wallet actions: four equal buttons */
+.wallet-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+.wallet-action { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 4px; border: 1px solid rgba(106, 92, 224, 0.18); border-radius: 16px; font-size: 13px; font-weight: 600; transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease; }
+.wallet-action:hover, .wallet-action:focus-visible { transform: translateY(-2px); border-color: rgba(106, 92, 224, 0.55); background: rgba(106, 92, 224, 0.07); }
+.wallet-action span { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: rgba(106, 92, 224, 0.13); color: #6a5ce0; }
+.wallet-action svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+html.dark .wallet-action span { color: #a99fff; }

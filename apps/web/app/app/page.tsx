@@ -156,12 +156,18 @@ export default function Overview() {
               <span style={{ textAlign: "right" }}><b className="num" style={{ display: "block" }}>{r.bal === undefined ? <Skel w={90} h={16} /> : amt(r.bal, 7, 2)}</b><span className="muted num" style={{ fontSize: 13 }}>{r.bal === undefined ? "" : r.usd === null ? (px ? "price unavailable" : "price loading…") : `$${usdText(r.usd)}`}</span></span>
             </div>
           ))}
-          <div className="chips" style={{ marginTop: 14 }}>
-            <Link href="/app/fund?tab=buy" className="chip">Buy</Link>
-            <Link href="/app/fund" className="chip">Swap</Link>
-            <Link href="/app/fund?tab=bridge" className="chip">Bridge</Link>
-            <Link href="/app/fund?tab=swap&mode=repay" className="chip">Repay with XLM or Circle USDC</Link>
-          </div>
+          <nav className="wallet-actions" aria-label="Wallet actions">
+            {[{ href: "/app/fund?tab=buy", label: "Buy", d: "M12 5v14M5 12h14" },
+              { href: "/app/fund", label: "Swap", d: "M7 4 3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7" },
+              { href: "/app/fund?tab=bridge", label: "Bridge", d: "M3 18V9M21 18V9M3 9q9 8 18 0M9 12.5V18M15 12.5V18" },
+              { href: "/app/fund?tab=swap&mode=repay", label: "Repay", d: "M9 7 4 12l5 5M4 12h10a6 6 0 0 0 6-6" }].map((a) => (
+              <Link key={a.label} href={a.href} className="wallet-action" title={a.label === "Repay" ? "Repay with XLM or Circle USDC" : undefined}>
+                <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d={a.d} /></svg></span>
+                {a.label}
+              </Link>
+            ))}
+          </nav>
+          <p className="muted" style={{ fontSize: 12.5, margin: "8px 0 0", textAlign: "center" }}>Repay works with XLM or Circle USDC.</p>
         </section>
 
         <section className="card">
