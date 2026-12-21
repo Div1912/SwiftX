@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "demo": "tsx scripts/demo.ts",
     "switch": "tsx apps/cli/switch.ts",
     "typecheck": "tsc --noEmit",
     "web": "node scripts/copy-zk.mjs && node scripts/build-passkey.mjs && next dev apps/web",

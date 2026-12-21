@@ -14,13 +14,13 @@
 
 The rules that protect your money are enforced by Soroban smart contracts, not by the app.
 
-[![CI](https://github.com/Div1912/SwiftX/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/SwiftX/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Contract tests](https://img.shields.io/badge/contract_tests-41-brightgreen) &nbsp;•&nbsp; ![Unit tests](https://img.shields.io/badge/unit_tests-40-brightgreen)
+[![CI](https://github.com/Div1912/Switch/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/Switch/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Contract tests](https://img.shields.io/badge/contract_tests-41-brightgreen) &nbsp;•&nbsp; ![Unit tests](https://img.shields.io/badge/unit_tests-40-brightgreen)
 
 ### 🔗 [Live demo: swift-six-peach.vercel.app](https://swift-six-peach.vercel.app/) &nbsp;•&nbsp; 🎬 [Demo video](https://youtu.be/juvtsiMYCWI)
 
 <a href="https://swift-six-peach.vercel.app/"><img width="900" alt="SWITCH landing page" src="./assets/screenshots/01-landing.jpg" /></a>
 
-[The problem](#the-problem) · [What you can do](#what-you-can-do) · [How it works](#how-it-works) · [Architecture](#architecture) · [Stellar tools](#stellar-tools-used) · [Contracts](#smart-contracts) · [Proof](#proof-on-testnet) · [Run it](#run-it) · [Project layout](#project-layout)
+[The problem](#the-problem) · [What you can do](#what-you-can-do) · [How it works](#how-it-works) · [Architecture](#architecture) · [Stellar tools](#stellar-tools-used) · [Contracts](#smart-contracts) · [Proof](#proof-on-testnet) · [How to run](#how-to-run) · [Project layout](#project-layout)
 
 </div>
 
@@ -458,6 +458,7 @@ Errors: 1 StreamNotFound, 2 LineRevoked, 3 BadParams, 4 ExceedsVested, 5 Expired
 | What happened | Transaction |
 |---|---|
 | Loan moved from pool A to B, signed in the browser | [`bded7be0…35a9`](https://stellar.expert/explorer/testnet/tx/bded7be07ff5140a27ff6420bf5afca1e509e5108b8dfbada867f0946d9135a9) |
+| `npm run demo` from a fresh account: loan opened on pool A, then moved to B | [`b55c12fd…ec17`](https://stellar.expert/explorer/testnet/tx/b55c12fdf4569f4ff85c6d3a5c1a660e07f735ed9a795fc4044aebb154deec17) · [`9de7c70e…55e3`](https://stellar.expert/explorer/testnet/tx/9de7c70e80957e1653f4366c48656038d6804f7b01777fd0f60dd34a570855e3) |
 | Move reverted: health below the user's minimum | [`e095bd5a…3e4a`](https://stellar.expert/explorer/testnet/tx/e095bd5a54d4e6a255ebae6e2ce6d47178fb3c1c02b7364a0059a89557a43e4a) |
 | Paid 7 USDC: cash plus borrowing in one transaction | [`585d7d58…5859`](https://stellar.expert/explorer/testnet/tx/585d7d583895e6691f942b8de69df095e6b42516edff7593964335e3caf05859) |
 | A spender with no collateral paid on a credit line | [`a2063add…8560`](https://stellar.expert/explorer/testnet/tx/a2063adddc634cad64b3a6dfce499bdd509bf9869aa7be82b0aa9ead74638560) |
@@ -478,15 +479,26 @@ Two of them as Stellar Expert shows them on Testnet: the loan move signed in the
 
 All successes and on-purpose failures: [**PROOFS.md**](./PROOFS.md) and the [proof page](https://swift-six-peach.vercel.app/proof) in the app.
 
-## Run it
+## How to run
+
+**One command, no keys and no wallet** (Node 22 or newer):
+
+```bash
+git clone https://github.com/Div1912/Switch.git
+cd Switch
+npm install
+npm run demo
+```
+
+`npm run demo` makes a fresh Testnet account, funds it from Friendbot, opens a Blend loan on Pool A (200 XLM in, 5 USDC out), checks the route, then moves the loan to Pool B in one transaction. Each step prints its transaction hash and a Stellar Expert link, so you can check every claim on chain. The secret key stays in memory and is never saved. Judges and AI agents: see [AGENTS.md](./AGENTS.md).
 
 **No install:** open the [live demo](https://swift-six-peach.vercel.app/), create a passkey wallet, then press **Get test XLM** and **Get test USDC**.
 
-**Locally** (Node 22 or newer):
+**The web app locally** (Node 22 or newer):
 
 ```bash
-git clone https://github.com/Div1912/SwiftX.git
-cd SwiftX
+git clone https://github.com/Div1912/Switch.git
+cd Switch
 npm install
 cp apps/web/.env.example apps/web/.env.local
 npm run web        # http://localhost:3000
@@ -519,7 +531,7 @@ npm run web:build
 ## Project layout
 
 ```
-SwiftX/
+Switch/
 ├── contracts/
 │   ├── switch-router/            # SwitchRouter.migrate (272 lines, 15 tests)
 │   ├── flash-receiver/           # FlashReceiver.{prepare, exec_op} (99 lines)
