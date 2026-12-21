@@ -41,6 +41,7 @@ CI (`.github/workflows/ci.yml`) runs all of these plus the web build on every pu
 - CLI: `npm run switch -- inspect <wallet>`, also `quote`, `compare`, `watch`, `history`.
 - Web app locally: `cp apps/web/.env.example apps/web/.env.local` then `npm run web`. Without server keys, a Varial wallet can borrow, repay, pay and move a loan. The README lists which keys turn on which features.
 - Proof transactions, including on purpose failures: `PROOFS.md`.
+- Automatic move proof: `npx tsx scripts/move-guard-proof.ts` (after `stellar contract build`) deploys MoveGuard and a smart wallet, then a keeper moves the loan with no owner signature and is refused on a second try.
 
 ## Rules for agents changing this repo
 

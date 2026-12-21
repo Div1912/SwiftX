@@ -1127,6 +1127,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "move-guard"
+version = "0.1.0"
+dependencies = [
+ "blend-contract-sdk",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "num-bigint"
 version = "0.4.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"

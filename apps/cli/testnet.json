@@ -43,6 +43,21 @@
     "routerDeployTx": "f49550511cefff990acf8b2dd8725913592f001f67e47a97e7cdf68fe465d58f",
     "receiverDeployTx": "73d9428dc701995877ca70f982d7a782f753bae21ba2422ce3d60dcf1de2f33a"
   },
+  "moveGuard": {
+    "contract": "CBJ4FKBGAMUMJXTG5PIGAPO2ZPU7FLM5LYS6M3ERNOPPK727QZ7EBWOW",
+    "wasmHash": "0fa58473311e6a209d5f5f0823a732d33ebf8af004cf6dd538d41974776bceec",
+    "deployTx": "8523bab5b60282cec52d289ff6178435f3b10510d5ec6252300ddae6e2e5391a",
+    "route": "router v4, pools A and B, USDC debt, XLM collateral",
+    "proof": {
+      "wallet": "CBDBIYMBIO6SDREQVFY5LWN4KYWU4NKKQ5QYMNYLTXW2FES2JOXXXXCR",
+      "walletWasm": "97ce047884106b1c6c3bb40b8973cc48db1c4dad95c9e20462bf2c701daa764e",
+      "openLoan": "a6598905e57ca4b75dfb88a27f539ab4562ea3ebfe9c324d49976c327d598f75",
+      "addPolicySigner": "1ad831680f3f47006e22238cffee9aac0b4b5f8109804cb3d57e7423ce55adbf",
+      "setRule": "d2773abac165d4450be7161ec5db1c9e0be707d554783d47ded436ca793c9405",
+      "keeperMove": "fd14fd8f37b60886d5e6f906582de25db5e28135f24a7d36bf01db0c7f57bdbc",
+      "note": "keeper sent SwitchRouter.migrate with only a Policy signature; a second try at once was refused with MoveGuard error 7 (Cooldown). Rerun: npx tsx scripts/move-guard-proof.ts"
+    }
+  },
   "discovery": {
     "factories": [
       "CAPQXQ3UKMBZEK3PGZELR46D7DMT3R4E3URVNT524YYXSLEQWVCMRIKK"
