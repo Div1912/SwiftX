@@ -8,6 +8,8 @@
 
 **SWITCH is a credit layer on top of Blend V2 on Stellar.** Lock XLM, borrow USDC, and use that credit to pay people and bank QRs, hand out spending cards (public or private with zero-knowledge proofs), let an AI agent buy data over x402, and run payroll from a spreadsheet. When another pool gets cheaper, move your whole loan there in one signature, with no cash to repay first.
 
+**Other Blend tools protect your loan inside the pool it is in. SWITCH moves it to a better pool in one signature and puts the credit to work.**
+
 **Don't have the right asset?** One screen lets you **swap** on Stellar's exchange, **buy** through a Stellar anchor, or **bridge USDC** to and from Base, Arbitrum and Ethereum with Circle, and you can **repay your loan with XLM**.
 
 The rules that protect your money are enforced by Soroban smart contracts, not by the app.
