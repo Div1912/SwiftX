@@ -2,7 +2,7 @@
 // 1. make a fresh Testnet account and fund it from Friendbot
 // 2. add a trustline for the test USDC the pools lend
 // 3. open a Blend loan on Pool A: supply XLM, borrow USDC
-// 4. run the route checks for Pool B
+// 4. show the PriceGuard median (Reflector, RedStone, Chainlink) and run the route checks for Pool B
 // 5. move the loan from Pool A to Pool B in one signed transaction (SwitchRouter.migrate, flash loan from Pool B)
 // Every step prints its transaction hash and a Stellar Expert link. The secret key stays in memory and is never written.
 import { Asset, Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
@@ -11,6 +11,7 @@ import { NET, fmt, getPosition, type Position } from "../sdk/positions";
 import { checkRoute, quoteFromPosition } from "../sdk/risk";
 import { executeCall, executeClassic, executeMigrate, trustlineOp, withGuards, type Receipt, type Signer } from "../sdk/tx";
 import { USDC_CLASSIC, openPositionRequests, submitArgs } from "../sdk/credit";
+import { guardPrice, guardReadings } from "../sdk/price-guard";
 
 const FRIENDBOT = process.env.SWITCH_FRIENDBOT ?? "https://friendbot.stellar.org";
 const COLLATERAL_XLM = BigInt(process.env.DEMO_COLLATERAL_XLM ?? "200"); // whole XLM
@@ -75,7 +76,14 @@ async function main() {
   const q = quoteFromPosition(src);
   if (typeof q === "string") throw new Error(q);
   const route = await checkRoute({ destPool: B, owner, debtAsset: q.debtAsset, collAsset: q.collAsset, repay: q.repay, deposit: q.deposit });
-  for (const o of route.oracle) console.log(`  oracle ${names[o.asset]} price ${fmt(o.price, 7)}, ${o.ageSec ?? "?"}s old`);
+  for (const o of route.oracle) console.log(`  Pool B oracle ${names[o.asset]} ${fmt(o.price, 7)}, ${o.ageSec ?? "?"}s old`);
+  for (const token of [XLM, USDC]) {
+    const now = BigInt(Math.floor(Date.now() / 1000));
+    const feeds = (await guardReadings(deploy.priceGuard.contract, token))
+      .map((r) => `${r.source} ${fmt(r.price, 7)}${r.fresh ? "" : " (stale)"}, ${now - r.timestamp}s old`).join("; ");
+    const g = await guardPrice(deploy.priceGuard.contract, token);
+    console.log(`  PriceGuard ${names[token]} ${g ? fmt(g.price, 7) : "refused"} from ${feeds}`);
+  }
   console.log(`  health on Pool B after the move: ${fmt(route.hf, 7)}`);
   if (route.blockReasons.length) {
     console.error("  The route is blocked, so nothing will move:");

@@ -21,3 +21,4 @@ export * from "./names";
 export * from "./swap";
 export * from "./cctp";
 export * from "./sep24";
+export * from "./price-guard";

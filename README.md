@@ -14,7 +14,7 @@
 
 The rules that protect your money are enforced by Soroban smart contracts, not by the app.
 
-[![CI](https://github.com/Div1912/Switch/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/Switch/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Contract tests](https://img.shields.io/badge/contract_tests-41-brightgreen) &nbsp;•&nbsp; ![Unit tests](https://img.shields.io/badge/unit_tests-40-brightgreen)
+[![CI](https://github.com/Div1912/Switch/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/Switch/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Contract tests](https://img.shields.io/badge/contract_tests-49-brightgreen) &nbsp;•&nbsp; ![Unit tests](https://img.shields.io/badge/unit_tests-40-brightgreen)
 
 ### 🔗 [Live demo: swift-six-peach.vercel.app](https://swift-six-peach.vercel.app/) &nbsp;•&nbsp; 🎬 [Demo video](https://youtu.be/juvtsiMYCWI)
 
@@ -263,6 +263,7 @@ The receiver pre-authorizes only the exact deeper call `debt.transfer(receiver �
 | **Soroban** smart contracts and authorization | Every money rule; one signature covering nested calls |
 | **Blend V2**, including `flash_loan` | Lending, borrowing and moving a loan without cash |
 | **Reflector** oracle (SEP-40 adapter) | Testnet prices and health checks |
+| **RedStone** and **Chainlink** Data Feeds, with Reflector | PriceGuard: a move only goes through when the three feeds agree |
 | **BLS12-381 and Poseidon** host functions | Verifying zero-knowledge proofs on chain |
 | **Passkey smart wallets** (Passkey Kit) | Sign-in with no seed phrase |
 | **Varial** wallet (formerly Freighter) | Wallet sign-in and signing |
@@ -279,12 +280,12 @@ Also: **Gaian v2** sandbox for reading local bank QRs, and **Supabase** for save
 
 ## Smart contracts
 
-Nine Soroban contracts on **Stellar Testnet**. Click an address to open it on Stellar Expert.
+Ten Soroban contracts on **Stellar Testnet**. Click an address to open it on Stellar Expert.
 
 | # | Contract | What it does | Testnet address | Code |
 |---|---|---|---|---|
-| 1 | **SwitchRouter** | Moves a whole loan from pool A to pool B in one call | [`CBRUXKXWKQR445IZ3VIB5CUYLXCB5RJPGNLCZAP7I5AT5D7EJVKFAPEK`](https://stellar.expert/explorer/testnet/contract/CBRUXKXWKQR445IZ3VIB5CUYLXCB5RJPGNLCZAP7I5AT5D7EJVKFAPEK) | [272 lines, 15 tests](./contracts/switch-router) |
-| 2 | **FlashReceiver** | Takes Blend's flash loan and repays pool A | [`CA2T2455RO3MUZYTSU24YIPCZFMSYGIAWGNJZEN3G7QIHDOYHZOUZTMH`](https://stellar.expert/explorer/testnet/contract/CA2T2455RO3MUZYTSU24YIPCZFMSYGIAWGNJZEN3G7QIHDOYHZOUZTMH) | [99 lines](./contracts/flash-receiver) |
+| 1 | **SwitchRouter** | Moves a whole loan from pool A to pool B in one call | [`CCJ7ZDPEM2W2TYSSDJVMOWDFEKPJJFIMVOZFJTHZ5YQLQ4RTT47OC3JK`](https://stellar.expert/explorer/testnet/contract/CCJ7ZDPEM2W2TYSSDJVMOWDFEKPJJFIMVOZFJTHZ5YQLQ4RTT47OC3JK) | [272 lines, 15 tests](./contracts/switch-router) |
+| 2 | **FlashReceiver** | Takes Blend's flash loan and repays pool A | [`CA3D7HY2TCREEJOW4S3ICUC2BAG5FXVVRHHDT74J4OFWO6J6R65FFX2P`](https://stellar.expert/explorer/testnet/contract/CA3D7HY2TCREEJOW4S3ICUC2BAG5FXVVRHHDT74J4OFWO6J6R65FFX2P) | [99 lines](./contracts/flash-receiver) |
 | 3 | **CreditPayRouter** | Pays in USDC and borrows the shortfall in the same transaction | [`Pool A2: CD2PGO7T…5ESK`](https://stellar.expert/explorer/testnet/contract/CD2PGO7TIWE7M4MP2FWBZFJVRIXUISIZ5DYUQPUDPNJOQKUKBRQY5ESK)<br/>[`Pool B2: CBL347D4…7RMM`](https://stellar.expert/explorer/testnet/contract/CBL347D44AGW5JMO2WAKH7DYUQX7GU4LD6CK7P7SXU5ZLQ2Y3KTP7RMM) | [166 lines, 6 tests](./contracts/credit-pay-router) |
 | 4 | **DelegatedCreditVault** | A capped, expiring credit line another wallet can spend. One vault per owner | [`Demo vault: CDN4J6JA…54KE`](https://stellar.expert/explorer/testnet/contract/CDN4J6JAIT4MYBMBGFAJNXRHDIBTMTXPQBFSAJY6DIEJNVL6MBU354KE) | [218 lines, 6 tests](./contracts/delegated-credit-vault) |
 | 5 | **PrivateCreditVault** | Private card spends, verified with a zero-knowledge proof | [`CAJQSMKHQFC6LKUW6DEN34DFOIRQ5LJBJIENYOC5MRVMQAZFOYMWBCDN`](https://stellar.expert/explorer/testnet/contract/CAJQSMKHQFC6LKUW6DEN34DFOIRQ5LJBJIENYOC5MRVMQAZFOYMWBCDN) | [332 lines, 10 tests](./contracts/private-credit-vault) |
@@ -292,6 +293,7 @@ Nine Soroban contracts on **Stellar Testnet**. Click an address to open it on St
 | 7 | **ReflectorAdapter** | Turns the Reflector price feed into the SEP-40 oracle Blend reads | [`CAX2QB43UZDQVNDLDGK4J2JR6X4FVNS4DZQOI5A2E5RK53DP3OLXQE4C`](https://stellar.expert/explorer/testnet/contract/CAX2QB43UZDQVNDLDGK4J2JR6X4FVNS4DZQOI5A2E5RK53DP3OLXQE4C) | [67 lines](./contracts/reflector-adapter) |
 | 8 | **MockOracle** | Controllable prices, for tests and the first pools only | [`CCKOV2W2MK7LTUHZXTIYKLN2V22C7V45YQ5HHBRJLGFAHHXVSRMUNEWC`](https://stellar.expert/explorer/testnet/contract/CCKOV2W2MK7LTUHZXTIYKLN2V22C7V45YQ5HHBRJLGFAHHXVSRMUNEWC) | [48 lines](./contracts/mock-oracle) |
 | 9 | **StreamingCreditVault** | Salary that vests ledger by ledger against the company's credit | [`Demo vault: CAKXTF3P…GZ6X`](https://stellar.expert/explorer/testnet/contract/CAKXTF3PEVCCHAGBKRYBH2BPGL7GYTMWN5IS2CAIC3BUAMBLWALXGZ6X) | [289 lines, 4 tests](./contracts/streaming-credit-vault) |
+| 10 | **PriceGuard** | Median of Reflector, RedStone and Chainlink; gives no price when fewer than two are fresh or they differ by more than 1.5%. The router checks every move against it. No admin | [`CDK6B46UPN2VEHKXI4WMT3S4I3DA2UPRVPAEGRY5IGPJVTGZE4KZQUPI`](https://stellar.expert/explorer/testnet/contract/CDK6B46UPN2VEHKXI4WMT3S4I3DA2UPRVPAEGRY5IGPJVTGZE4KZQUPI) | [8 tests](./contracts/price-guard) |
 
 ### Pools and tokens they use
 
@@ -332,7 +334,7 @@ All IDs are also in [`apps/cli/testnet.json`](./apps/cli/testnet.json), which th
 **The 3 invariants (revert on failure):**
 
 1. **Explicit auth:** `borrower.require_auth()` in the router; the receiver accepts `prepare` only from the router and `exec_op` only from pinned Pool B with a matching context.
-2. **Destination oracle fresh and valid:** SEP-40 `lastprice` exists, price > 0, timestamp not in the future and within max age, for both assets, *before* calling Pool B; B's price must also be within `max_deviation_bps` of the independent reference oracle. The source oracle deviation is only *reported* in the event (so an evacuation from a failing source still works).
+2. **Destination oracle fresh and valid:** SEP-40 `lastprice` exists, price > 0, timestamp not in the future and within max age, for both assets, *before* calling Pool B; B's price must also be within `max_deviation_bps` of the independent reference oracle, which on Testnet is PriceGuard (the median of Reflector, RedStone and Chainlink). The source oracle deviation is only *reported* in the event (so an evacuation from a failing source still works).
 3. **After B returns:** `source_debt == 0` and router + receiver token balance delta `== 0` per touched token.
 
 Extra reconciliation: collateral actually released by A, collateral actually deposited on B (dust tolerance 10 stroops), borrower wallet delta ≥ 0, new debt ≤ `max_dest_debt`, in-contract health factor ≥ max(`min_hf`, Blend's minimum).
@@ -362,6 +364,7 @@ Extra reconciliation: collateral actually released by A, collateral actually dep
 | Contract | Purpose |
 |---|---|
 | `contracts/reflector-adapter` (67 lines) | SEP-40 adapter: maps a Stellar token to a Reflector symbol, rescales to 7 decimals, passes the timestamp through. Lets Blend pools use the real Reflector feed. |
+| `contracts/price-guard` | SEP-40 view that reads Reflector, RedStone and Chainlink, rescales each to 7 decimals and returns the median of the fresh ones. No price when fewer than two are fresh or the spread is above 150 bps; a feed that errors counts as missing. `readings(asset)` shows every feed. Deployed by `scripts/deploy-guard.ts` with no admin. |
 | `contracts/mock-oracle` (48 lines) | Controllable oracle for tests and the first Testnet pools. |
 | `contracts/blend-wasm/pool_v2.0.0.wasm` | Pinned Blend V2 pool WASM (sha256 `a41fc53d…350e`), imported with `contractimport!`. The full Blend repo is never cloned or compiled. |
 
@@ -458,7 +461,8 @@ Errors: 1 StreamNotFound, 2 LineRevoked, 3 BadParams, 4 ExceedsVested, 5 Expired
 | What happened | Transaction |
 |---|---|
 | Loan moved from pool A to B, signed in the browser | [`bded7be0…35a9`](https://stellar.expert/explorer/testnet/tx/bded7be07ff5140a27ff6420bf5afca1e509e5108b8dfbada867f0946d9135a9) |
-| `npm run demo` from a fresh account: loan opened on pool A, then moved to B | [`b55c12fd…ec17`](https://stellar.expert/explorer/testnet/tx/b55c12fdf4569f4ff85c6d3a5c1a660e07f735ed9a795fc4044aebb154deec17) · [`9de7c70e…55e3`](https://stellar.expert/explorer/testnet/tx/9de7c70e80957e1653f4366c48656038d6804f7b01777fd0f60dd34a570855e3) |
+| `npm run demo` from a fresh account: loan opened on pool A, then moved to B by the router that checks PriceGuard | [`de34026f…f0b6`](https://stellar.expert/explorer/testnet/tx/de34026fbf758ad1a65d5b6b705ec21b5bb78fe4e1a279f3de41ed87c94bf0b6) · [`8195db41…bec`](https://stellar.expert/explorer/testnet/tx/8195db4185b3a1e3c5361af24a4b12c663991e3cc536716b7998c2e681ed9bec) |
+| PriceGuard deployed with its three feeds (no admin) | [`4d7bdb8b…e460`](https://stellar.expert/explorer/testnet/tx/4d7bdb8bafd66a5032c9f107101c1444981bf14ea3ded457ccadf6f04570e460) |
 | Move reverted: health below the user's minimum | [`e095bd5a…3e4a`](https://stellar.expert/explorer/testnet/tx/e095bd5a54d4e6a255ebae6e2ce6d47178fb3c1c02b7364a0059a89557a43e4a) |
 | Paid 7 USDC: cash plus borrowing in one transaction | [`585d7d58…5859`](https://stellar.expert/explorer/testnet/tx/585d7d583895e6691f942b8de69df095e6b42516edff7593964335e3caf05859) |
 | A spender with no collateral paid on a credit line | [`a2063add…8560`](https://stellar.expert/explorer/testnet/tx/a2063adddc634cad64b3a6dfce499bdd509bf9869aa7be82b0aa9ead74638560) |
@@ -519,14 +523,14 @@ With no keys you can already connect Varial and borrow, repay, pay, move a loan 
 **Test and build**
 
 ```bash
-cargo test --workspace     # 41 contract tests on the real Blend V2 pool code
+cargo test --workspace     # 49 contract tests, on the real Blend V2 pool code
 npm test                   # 22 SDK and server tests
 npm run test:v4            # 11 private card, relayer and x402 tests
 npm run test:zk            # 7 circuit and prover tests
 npm run web:build
 ```
 
-**CLI:** `npm run switch -- inspect <wallet>` (also `quote`, `compare`, `watch`, `history`).
+**CLI:** `npm run switch -- inspect <wallet>` (also `quote`, `compare`, `watch`, `history`). `npm run switch -- prices` shows the PriceGuard price and each feed behind it.
 
 ## Project layout
 
@@ -540,6 +544,7 @@ Switch/
 │   ├── private-credit-vault/     # zero-knowledge card spends (332 lines, 10 tests)
 │   ├── streaming-credit-vault/   # salary that vests (289 lines, 4 tests)
 │   ├── switch-names/             # name@switch IDs
+│   ├── price-guard/              # median of Reflector, RedStone and Chainlink, no admin
 │   ├── reflector-adapter/        # SEP-40 adapter over the Reflector feed
 │   ├── mock-oracle/              # controllable prices for tests
 │   └── blend-wasm/               # pinned Blend V2 pool WASM (contractimport!)
@@ -573,7 +578,7 @@ Switch/
 - **Loan moves** cover one debt and one collateral asset between one pair of pools. No partial moves or swaps.
 - **Swaps** use the offers on Stellar's Testnet exchange, which are thin and partly posted by us, so the rate is far from the oracle price. The app shows the real rate and says so.
 - **Bridging** was run live from Stellar to Base Sepolia. The other direction needs test ETH in a browser wallet and has not been run live yet.
-- **Price check on Testnet is weak:** the reference oracle is the same Reflector feed the pools use. The check itself is covered by contract tests; mainnet needs a second feed.
+- **Price check:** the router checks pool B's price against PriceGuard, which needs two of Reflector, RedStone and Chainlink to be fresh and within 1.5% of each other. RedStone and Chainlink write on price moves plus a daily heartbeat, so PriceGuard accepts their prices for up to 24 hours, and the router still needs the newest reading to be under 30 minutes old. The pools themselves still read Reflector alone through the adapter.
 - **Zero-knowledge setup** was done by one person. Whoever kept its randomness could forge proofs, up to a vault's safety floor. Privacy is only as large as the number of cards in a vault.
 - **Passkey wallets are experimental.** A lost passkey means a lost wallet. Download your vault's view key: it is kept only in that browser.
 - **Bank payouts are simulated.** A real deployment needs a licensed off-ramp partner.

@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Account, Asset, Contract, Keypair, Networks, Operation, TransactionBuilder, nativeToScVal } from "@stellar/stellar-sdk";
 import { GET, POST } from "../apps/web/app/api/sponsor/route";
+import deploy from "../apps/cli/testnet.json" with { type: "json" };
 
-const ROUTER = "CBRUXKXWKQR445IZ3VIB5CUYLXCB5RJPGNLCZAP7I5AT5D7EJVKFAPEK"; // pinned in apps/cli/testnet.json routes
+const ROUTER = deploy.routes[0].router; // the pinned SwitchRouter in apps/cli/testnet.json
 const USDC = "CACBQB2YRZSIHRKN4HIZ2H7R7MBKNNCQI4CKXFINV3A74EOWPEHQU4II";
 const sponsor = Keypair.random(); // throwaway test key, never funded
 const user = Keypair.random();

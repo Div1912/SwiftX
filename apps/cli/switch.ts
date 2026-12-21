@@ -2,6 +2,7 @@
 // switch quote <A> <B> --owner <wallet> [--buffer-bps 10]
 // switch compare <wallet>   (discover pools, rank destinations for the position on Pool A)
 // switch watch <wallet> [--interval 30] [--once]   (PoolGuard radar, foreground only)
+// switch prices   (PriceGuard median and each feed behind it: Reflector, RedStone, Chainlink)
 import deploy from "./testnet.json" with { type: "json" };
 import { fmt, getPosition, type Position } from "../../sdk/positions";
 import { checkRoute, quoteFromPosition } from "../../sdk/risk";
@@ -10,6 +11,7 @@ import { assess, scanPool, worst, type PoolScan } from "../../sdk/guard";
 import { comparePools, discoverPools } from "../../sdk/discover";
 import { pctText } from "../../sdk/rates";
 import { migrationHistory } from "../../sdk/history";
+import { guardPrice, guardReadings } from "../../sdk/price-guard";
 
 const pools: Record<string, string> = deploy.pools;
 const assetName = (id: string) => Object.entries(deploy.assets).find(([, v]) => v === id)?.[0] ?? id;
@@ -110,6 +112,19 @@ async function history(wallet: string) {
   }
 }
 
+async function prices() {
+  const guard = deploy.priceGuard.contract;
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  console.log(`PriceGuard ${guard}: median of the fresh feeds, refused when fewer than ${deploy.priceGuard.params.min_sources} are fresh or they differ by more than ${deploy.priceGuard.params.max_spread_bps} bps`);
+  for (const [name, token] of Object.entries(deploy.assets)) {
+    const g = await guardPrice(guard, token);
+    console.log(`${name.padEnd(5)} ${g ? fmt(g.price, 7) : "REFUSED (no price)"}`);
+    for (const r of await guardReadings(guard, token)) {
+      console.log(`  ${r.source.padEnd(10)} ${fmt(r.price, 7)}  ${now - r.timestamp}s old  ${r.fresh ? "fresh" : "stale"}`);
+    }
+  }
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
 const flag = (name: string) => {
   const i = rest.indexOf(`--${name}`);
@@ -129,7 +144,9 @@ try {
     await watch(rest[0], Number(flag("interval") ?? "30"), once);
   } else if (cmd === "history" && rest[0]) {
     await history(rest[0]);
-  } else console.log("usage:\n  switch inspect <wallet>\n  switch quote <A> <B> --owner <wallet> [--buffer-bps 10]\n  switch compare <wallet>\n  switch watch <wallet> [--interval 30] [--once]\n  switch history <wallet>");
+  } else if (cmd === "prices") {
+    await prices();
+  } else console.log("usage:\n  switch prices\n  switch inspect <wallet>\n  switch quote <A> <B> --owner <wallet> [--buffer-bps 10]\n  switch compare <wallet>\n  switch watch <wallet> [--interval 30] [--once]\n  switch history <wallet>");
 } catch (e) {
   console.error(`error: ${(e as Error).message}`);
   process.exitCode = 1;
