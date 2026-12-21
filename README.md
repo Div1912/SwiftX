@@ -14,7 +14,7 @@
 
 The rules that protect your money are enforced by Soroban smart contracts, not by the app.
 
-[![CI](https://github.com/Div1912/Switch/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/Switch/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Contract tests](https://img.shields.io/badge/contract_tests-49-brightgreen) &nbsp;•&nbsp; ![Unit tests](https://img.shields.io/badge/unit_tests-40-brightgreen)
+[![CI](https://github.com/Div1912/Switch/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/Switch/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Contract tests](https://img.shields.io/badge/contract_tests-52-brightgreen) &nbsp;•&nbsp; ![Unit tests](https://img.shields.io/badge/unit_tests-40-brightgreen)
 
 ### 🔗 [Live demo: swift-six-peach.vercel.app](https://swift-six-peach.vercel.app/) &nbsp;•&nbsp; 🎬 [Demo video](https://youtu.be/juvtsiMYCWI)
 
@@ -284,7 +284,7 @@ Ten Soroban contracts on **Stellar Testnet**. Click an address to open it on Ste
 
 | # | Contract | What it does | Testnet address | Code |
 |---|---|---|---|---|
-| 1 | **SwitchRouter** | Moves a whole loan from pool A to pool B in one call | [`CCJ7ZDPEM2W2TYSSDJVMOWDFEKPJJFIMVOZFJTHZ5YQLQ4RTT47OC3JK`](https://stellar.expert/explorer/testnet/contract/CCJ7ZDPEM2W2TYSSDJVMOWDFEKPJJFIMVOZFJTHZ5YQLQ4RTT47OC3JK) | [272 lines, 15 tests](./contracts/switch-router) |
+| 1 | **SwitchRouter** | Moves a whole loan from pool A to pool B in one call | [`CCJ7ZDPEM2W2TYSSDJVMOWDFEKPJJFIMVOZFJTHZ5YQLQ4RTT47OC3JK`](https://stellar.expert/explorer/testnet/contract/CCJ7ZDPEM2W2TYSSDJVMOWDFEKPJJFIMVOZFJTHZ5YQLQ4RTT47OC3JK) | [272 lines, 15 tests + 2 property tests](./contracts/switch-router) |
 | 2 | **FlashReceiver** | Takes Blend's flash loan and repays pool A | [`CA3D7HY2TCREEJOW4S3ICUC2BAG5FXVVRHHDT74J4OFWO6J6R65FFX2P`](https://stellar.expert/explorer/testnet/contract/CA3D7HY2TCREEJOW4S3ICUC2BAG5FXVVRHHDT74J4OFWO6J6R65FFX2P) | [99 lines](./contracts/flash-receiver) |
 | 3 | **CreditPayRouter** | Pays in USDC and borrows the shortfall in the same transaction | [`Pool A2: CD2PGO7T…5ESK`](https://stellar.expert/explorer/testnet/contract/CD2PGO7TIWE7M4MP2FWBZFJVRIXUISIZ5DYUQPUDPNJOQKUKBRQY5ESK)<br/>[`Pool B2: CBL347D4…7RMM`](https://stellar.expert/explorer/testnet/contract/CBL347D44AGW5JMO2WAKH7DYUQX7GU4LD6CK7P7SXU5ZLQ2Y3KTP7RMM) | [166 lines, 6 tests](./contracts/credit-pay-router) |
 | 4 | **DelegatedCreditVault** | A capped, expiring credit line another wallet can spend. One vault per owner | [`Demo vault: CDN4J6JA…54KE`](https://stellar.expert/explorer/testnet/contract/CDN4J6JAIT4MYBMBGFAJNXRHDIBTMTXPQBFSAJY6DIEJNVL6MBU354KE) | [218 lines, 6 tests](./contracts/delegated-credit-vault) |
@@ -293,7 +293,7 @@ Ten Soroban contracts on **Stellar Testnet**. Click an address to open it on Ste
 | 7 | **ReflectorAdapter** | Turns the Reflector price feed into the SEP-40 oracle Blend reads | [`CAX2QB43UZDQVNDLDGK4J2JR6X4FVNS4DZQOI5A2E5RK53DP3OLXQE4C`](https://stellar.expert/explorer/testnet/contract/CAX2QB43UZDQVNDLDGK4J2JR6X4FVNS4DZQOI5A2E5RK53DP3OLXQE4C) | [67 lines](./contracts/reflector-adapter) |
 | 8 | **MockOracle** | Controllable prices, for tests and the first pools only | [`CCKOV2W2MK7LTUHZXTIYKLN2V22C7V45YQ5HHBRJLGFAHHXVSRMUNEWC`](https://stellar.expert/explorer/testnet/contract/CCKOV2W2MK7LTUHZXTIYKLN2V22C7V45YQ5HHBRJLGFAHHXVSRMUNEWC) | [48 lines](./contracts/mock-oracle) |
 | 9 | **StreamingCreditVault** | Salary that vests ledger by ledger against the company's credit | [`Demo vault: CAKXTF3P…GZ6X`](https://stellar.expert/explorer/testnet/contract/CAKXTF3PEVCCHAGBKRYBH2BPGL7GYTMWN5IS2CAIC3BUAMBLWALXGZ6X) | [289 lines, 4 tests](./contracts/streaming-credit-vault) |
-| 10 | **PriceGuard** | Median of Reflector, RedStone and Chainlink; gives no price when fewer than two are fresh or they differ by more than 1.5%. The router checks every move against it. No admin | [`CDK6B46UPN2VEHKXI4WMT3S4I3DA2UPRVPAEGRY5IGPJVTGZE4KZQUPI`](https://stellar.expert/explorer/testnet/contract/CDK6B46UPN2VEHKXI4WMT3S4I3DA2UPRVPAEGRY5IGPJVTGZE4KZQUPI) | [8 tests](./contracts/price-guard) |
+| 10 | **PriceGuard** | Median of Reflector, RedStone and Chainlink; gives no price when fewer than two are fresh or they differ by more than 1.5%. The router checks every move against it. No admin | [`CDK6B46UPN2VEHKXI4WMT3S4I3DA2UPRVPAEGRY5IGPJVTGZE4KZQUPI`](https://stellar.expert/explorer/testnet/contract/CDK6B46UPN2VEHKXI4WMT3S4I3DA2UPRVPAEGRY5IGPJVTGZE4KZQUPI) | [8 tests + 1 property test](./contracts/price-guard) |
 
 ### Pools and tokens they use
 
@@ -523,7 +523,7 @@ With no keys you can already connect Varial and borrow, repay, pay, move a loan 
 **Test and build**
 
 ```bash
-cargo test --workspace     # 49 contract tests, on the real Blend V2 pool code
+cargo test --workspace     # 52 contract tests on the real Blend V2 pool code, 3 of them property tests over 348 seeded random cases
 npm test                   # 22 SDK and server tests
 npm run test:v4            # 11 private card, relayer and x402 tests
 npm run test:zk            # 7 circuit and prover tests

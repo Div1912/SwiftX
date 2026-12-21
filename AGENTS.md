@@ -26,7 +26,7 @@ Optional settings: `DEMO_COLLATERAL_XLM` (default 200), `DEMO_BORROW_USDC` (defa
 ## Tests
 
 ```bash
-cargo test --workspace     # contract tests on the real Blend V2 pool code
+cargo test --workspace     # contract tests on the real Blend V2 pool code, including seeded property tests
 npm test                   # SDK and server tests
 npm run test:v4            # private card, relayer and x402 tests
 npm run test:zk            # circuit and prover tests

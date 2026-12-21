@@ -163,3 +163,30 @@ fn bad_params_are_refused_at_deploy() {
     let feeds: soroban_sdk::Vec<(Address, Feed)> = soroban_sdk::Vec::new(&env);
     env.register(PriceGuard, (sources, bad, feeds));
 }
+
+/// Property: for random fresh prices the guard returns their median when the spread is within the limit, and no
+/// price otherwise. Seeded, so every run checks the same 300 cases.
+#[test]
+fn property_median_or_nothing() {
+    let s = setup();
+    let mut x: u64 = 0x5157_4954_4348_0003;
+    let mut next = || { x ^= x >> 12; x ^= x << 25; x ^= x >> 27; x.wrapping_mul(0x2545_F491_4F6C_DD1D) };
+    for _ in 0..300 {
+        let base = 1_000_000 + (next() % 50_000_000) as i128; // 0.1 to 5.1 USD, 7 decimals
+        let p: [i128; 3] = core::array::from_fn(|_| base + (next() % (base as u64 / 25 + 1)) as i128 - base / 50); // within about plus or minus 2%
+        s.refl.set(&(p[0] * 10_000_000), &(NOW - 30)); // 14 decimals
+        s.rs.set(&((p[1] * 10) as u128), &((NOW - 600) * 1000)); // 8 decimals
+        s.cl.set(&(p[2] * 10), &(NOW - 600)); // 8 decimals
+        let seen = p; // all three rescale back to 7 decimals exactly
+        let mut v = seen;
+        v.sort();
+        let spread = (v[2] - v[0]) * 10_000 / v[1];
+        match price(&s) {
+            Some(got) => {
+                assert!(spread <= 150, "price given with spread {spread} bps: {seen:?}");
+                assert_eq!(got.price, v[1], "not the median of {seen:?}");
+            }
+            None => assert!(spread > 150, "no price with spread {spread} bps: {seen:?}"),
+        }
+    }
+}
