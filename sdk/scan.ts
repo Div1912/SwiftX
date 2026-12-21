@@ -14,6 +14,10 @@ export interface PoolReserve {
   borrowed: bigint; // underlying units
   config: RateConfig; // includes max_util
   data: RateData;
+  priceError?: boolean; // every read of the oracle failed (an oracle that answers with no price leaves this false)
+  index?: number; // reserve index in the pool's position maps
+  c_factor?: number; // collateral factor, 7 decimals
+  l_factor?: number; // liability factor, 7 decimals
   /** Pool takes new borrowing (Blend status Active). On Ice and Frozen pools only let debt leave. Default true. */
   open?: boolean;
 }
@@ -101,7 +105,7 @@ export function planMoves(reserves: PoolReserve[]): { moves: Move[]; assets: Ass
 }
 
 // ---------- chain reads ----------
-interface RawReserve { asset: string; config: RateConfig & { decimals: number }; data: RateData }
+interface RawReserve { asset: string; config: RateConfig & { decimals: number; index: number; c_factor: number; l_factor: number }; data: RateData }
 interface PoolConfig { oracle: string; status: number | bigint }
 
 const stellarAsset = (a: string) => xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Stellar"), addr(a)]);
@@ -124,17 +128,109 @@ export async function readPoolReserves(pool: string): Promise<{ status: number; 
   const out: PoolReserve[] = [];
   for (const asset of list) {
     const { value: r } = await read<RawReserve>(pool, "get_reserve", addr(asset));
-    let price = 0n;
-    try {
-      const { value: p } = await read<{ price: bigint } | undefined>(cfg.oracle, "lastprice", stellarAsset(asset));
-      if (p) price = oracleDecimals >= 7 ? BigInt(p.price) / 10n ** BigInt(oracleDecimals - 7) : BigInt(p.price) * 10n ** BigInt(7 - oracleDecimals);
-    } catch { /* unpriced: counted as 0 USD */ }
+    let price = 0n, priceError = true;
+    for (let attempt = 0; attempt < 3 && price === 0n; attempt++) { // an RPC hiccup must not read as a zero price
+      try {
+        const { value: p } = await read<{ price: bigint } | undefined>(cfg.oracle, "lastprice", stellarAsset(asset));
+        priceError = false;
+        if (p) price = oracleDecimals >= 7 ? BigInt(p.price) / 10n ** BigInt(oracleDecimals - 7) : BigInt(p.price) * 10n ** BigInt(7 - oracleDecimals);
+        else break; // the oracle has no price for this asset
+      } catch (e) {
+        // The oracle itself refused (a dead or stale feed): that is a real "no price". Anything else is the network.
+        if (/HostError|Error\(/.test(String((e as Error).message))) { priceError = false; break; }
+      }
+    }
     out.push({
       pool, asset, decimals: r.config.decimals, price,
       supplied: (BigInt(r.data.b_supply) * BigInt(r.data.b_rate)) / SCALAR_12,
       borrowed: ceilDiv(BigInt(r.data.d_supply) * BigInt(r.data.d_rate), SCALAR_12),
       config: r.config, data: r.data, open: status <= 1,
+      priceError: price === 0n && priceError, index: Number(r.config.index), c_factor: Number(r.config.c_factor), l_factor: Number(r.config.l_factor),
     });
   }
   return { status, reserves: out };
+}
+
+// ---------- accounts that still owe in a pool ----------
+export interface DebtAccount { address: string; pool: string; debtUsd: bigint; collateralUsd: bigint; health: bigint | null }
+
+type Positions = { liabilities: unknown; collateral: unknown };
+const entries = (m: unknown): [number, bigint][] =>
+  m instanceof Map ? [...m.entries()].map(([k, v]) => [Number(k), BigInt(v)]) : Object.entries((m ?? {}) as Record<string, bigint>).map(([k, v]) => [Number(k), BigInt(v)]);
+
+/** Health factor of one position with Blend's factors: (collateral x c_factor) / (debt / l_factor), 7 decimals. */
+export function scanHealth(p: Positions, reserves: PoolReserve[]): { debtUsd: bigint; collateralUsd: bigint; health: bigint | null } {
+  const byIndex = new Map(reserves.map((r) => [r.index, r]));
+  let debtUsd = 0n, collUsd = 0n, collEff = 0n, debtEff = 0n;
+  for (const [i, d] of entries(p.liabilities)) {
+    const r = byIndex.get(i); if (!r) continue;
+    const v = usd(ceilDiv(d * BigInt(r.data.d_rate), SCALAR_12), r.price, r.decimals);
+    debtUsd += v; debtEff += (v * SCALAR_7) / BigInt(r.l_factor || 1);
+  }
+  for (const [i, c] of entries(p.collateral)) {
+    const r = byIndex.get(i); if (!r) continue;
+    const v = usd((c * BigInt(r.data.b_rate)) / SCALAR_12, r.price, r.decimals);
+    collUsd += v; collEff += (v * BigInt(r.c_factor ?? 0)) / SCALAR_7;
+  }
+  return { debtUsd, collateralUsd: collUsd, health: debtEff > 0n ? (collEff * SCALAR_7) / debtEff : null };
+}
+
+export interface PoolActivity {
+  pool: string;
+  owing: DebtAccount[]; // accounts seen in the window that still owe here
+  repaidUsd: bigint; repayers: number; // debt repaid in the window, and by how many accounts
+  collateralOutUsd: bigint; withdrawers: number; // collateral taken out in the window, and by how many accounts
+  biggestRepay: { account: string; usd: bigint; tx: string; at: string } | null;
+}
+type EventPage = { events: { id: string; tx: string; at: string; topics: unknown[]; value: unknown }[]; cursor?: string; full: boolean };
+
+/**
+ * What borrowers did in `pool` during [fromLedger, toLedger], from the pool's own events: how much debt they repaid,
+ * how much collateral they took out, and which accounts still owe (every address in an event topic that is not a
+ * reserve token, read one by one with get_positions). Accounts that did nothing in the window are not found, so the
+ * owing list is a floor, not a census.
+ */
+export async function poolActivity(pool: string, reserves: PoolReserve[], fromLedger: number, toLedger: number,
+  getEvents: (start: number, end: number, cursor?: string) => Promise<EventPage>): Promise<PoolActivity> {
+  const byAsset = new Map(reserves.map((r) => [r.asset, r]));
+  const seen = new Set<string>();
+  const repayers = new Set<string>(), withdrawers = new Set<string>();
+  let repaidUsd = 0n, collateralOutUsd = 0n;
+  let biggestRepay: PoolActivity["biggestRepay"] = null;
+  const counted = new Set<string>(); // windows share their edge ledger, so an event can come back twice
+  for (let start = fromLedger; start <= toLedger; start += 9_000) {
+    let cursor: string | undefined;
+    for (;;) {
+      const page = await getEvents(start, Math.min(start + 9_000, toLedger + 1), cursor);
+      for (const { id, tx, at, topics: t, value } of page.events) {
+        if (counted.has(id)) continue;
+        counted.add(id);
+        for (const x of t) if (typeof x === "string" && /^[GC][A-Z2-7]{55}$/.test(x) && !byAsset.has(x) && x !== pool) seen.add(x);
+        const r = byAsset.get(String(t[1])), who = String(t[2] ?? "");
+        const amount = Array.isArray(value) ? BigInt(value[0] as bigint) : 0n;
+        if (!r) continue;
+        if (t[0] === "repay") {
+          const v = usd(amount, r.price, r.decimals);
+          repaidUsd += v; repayers.add(who);
+          if (!biggestRepay || v > biggestRepay.usd) biggestRepay = { account: who, usd: v, tx, at };
+        }
+        if (t[0] === "withdraw_collateral") { collateralOutUsd += usd(amount, r.price, r.decimals); withdrawers.add(who); }
+      }
+      if (!page.full || !page.cursor) break;
+      cursor = page.cursor;
+    }
+  }
+  const owing: DebtAccount[] = [];
+  const list = [...seen];
+  for (let i = 0; i < list.length; i += 8) {
+    await Promise.all(list.slice(i, i + 8).map(async (a) => {
+      try {
+        const { value } = await read<Positions>(pool, "get_positions", addr(a));
+        const h = scanHealth(value, reserves);
+        if (h.debtUsd > 0n) owing.push({ address: a, pool, ...h });
+      } catch { /* not readable: skip */ }
+    }));
+  }
+  owing.sort((a, b) => (b.debtUsd > a.debtUsd ? 1 : -1));
+  return { pool, owing, repaidUsd, repayers: repayers.size, collateralOutUsd, withdrawers: withdrawers.size, biggestRepay };
 }

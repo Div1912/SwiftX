@@ -70,3 +70,14 @@ test("an On Ice or Frozen pool lets debt leave but takes none in", () => {
   assert.ok(moves.every((m) => m.to === "COOL"));
   assert.equal(assets[0].stuckUsd, (920_000n + 100_000n) * 10_000_000n);
 });
+
+test("health of a position uses Blend's collateral and liability factors", async () => {
+  const { scanHealth } = await import("../sdk/scan");
+  const r = (index: number, c_factor: number, l_factor: number): PoolReserve => ({ ...reserve(`P`, 1_000n, 0n, `A${index}`), index, c_factor, l_factor });
+  // 1000 USD collateral at c 0.75, 500 USD debt at l 0.8: (750) / (625) = 1.2
+  const h = scanHealth({ collateral: new Map([[0, 1_000n * 10_000_000n]]), liabilities: { "1": 500n * 10_000_000n } }, [r(0, 7_500_000, 1), r(1, 0, 8_000_000)]);
+  assert.equal(h.collateralUsd, 1_000n * 10_000_000n);
+  assert.equal(h.debtUsd, 500n * 10_000_000n);
+  assert.equal(h.health, 12_000_000n);
+  assert.equal(scanHealth({ collateral: {}, liabilities: {} }, [r(0, 1, 1)]).health, null);
+});

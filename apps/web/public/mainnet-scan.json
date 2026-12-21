@@ -1,7 +1,7 @@
 {
   "network": "mainnet",
-  "ledger": 66109379,
-  "at": "2026-12-21T07:31:42.113Z",
+  "ledger": 66109781,
+  "at": "2026-12-21T08:05:45.356Z",
   "rpc": "https://mainnet.sorobanrpc.com",
   "backstops": {
     "v2": "CAQQR5SWBXKIGZKPBZDH3KM5GQ5GUTPKB7JAFCINLZBC5WXPJKRG3IM7",
@@ -13,28 +13,28 @@
       "name": "Fixed v2.1",
       "status": "Admin Active",
       "open": true,
-      "borrowedUsd": "119481503259483"
+      "borrowedUsd": "119426371699858"
     },
     {
       "pool": "CAJJZSGMMM3PD7N33TAPHGBUGTB43OC73HVIK2L2G6BNGGGYOSSYBXBD",
       "name": "Fixed",
       "status": "On Ice",
       "open": false,
-      "borrowedUsd": "571268421586"
+      "borrowedUsd": "571075489288"
     },
     {
       "pool": "CCCCIQSDILITHMM7PBSLVDT5MISSY7R26MNZXCX4H7J5JQ5FPIYOGYFS",
       "name": "YieldBlox",
       "status": "On Ice",
       "open": false,
-      "borrowedUsd": "351895316329"
+      "borrowedUsd": "351895900960"
     },
     {
       "pool": "CAE7QVOMBLZ53CDRGK3UNRRHG5EZ5NQA7HHTFASEMYBWHG6MDFZTYHXC",
       "name": "",
       "status": "Admin Frozen",
       "open": false,
-      "borrowedUsd": "1888166905"
+      "borrowedUsd": "1888167507"
     },
     {
       "pool": "CBYOBT7ZCCLQCBUYYIABZLSEGDPEUWXCUXQTZYOG3YBDR7U357D5ZIRF",
@@ -48,24 +48,73 @@
       "name": "",
       "status": "Admin Frozen",
       "open": false,
-      "borrowedUsd": "12070847818"
+      "borrowedUsd": "12062065020"
+    }
+  ],
+  "activityWindow": {
+    "fromLedger": 65990781,
+    "toLedger": 66109781
+  },
+  "activity": [
+    {
+      "pool": "CAJJZSGMMM3PD7N33TAPHGBUGTB43OC73HVIK2L2G6BNGGGYOSSYBXBD",
+      "biggestRepay": {
+        "usd": "135926102836858",
+        "at": "2026-12-15T19:35:48Z"
+      },
+      "repaidUsd": "135927858945400",
+      "repayers": 2,
+      "collateralOutUsd": "444479951161279",
+      "withdrawers": 330,
+      "owingAccounts": 1,
+      "owingDebtUsd": "11030238191"
+    },
+    {
+      "pool": "CCCCIQSDILITHMM7PBSLVDT5MISSY7R26MNZXCX4H7J5JQ5FPIYOGYFS",
+      "biggestRepay": null,
+      "repaidUsd": "0",
+      "repayers": 0,
+      "collateralOutUsd": "2799900",
+      "withdrawers": 2,
+      "owingAccounts": 0,
+      "owingDebtUsd": "0"
+    },
+    {
+      "pool": "CAE7QVOMBLZ53CDRGK3UNRRHG5EZ5NQA7HHTFASEMYBWHG6MDFZTYHXC",
+      "biggestRepay": null,
+      "repaidUsd": "0",
+      "repayers": 0,
+      "collateralOutUsd": "0",
+      "withdrawers": 0,
+      "owingAccounts": 0,
+      "owingDebtUsd": "0"
+    },
+    {
+      "pool": "CDMAVJPFXPADND3YRL4BSM3AKZWCTFMX27GLLXCML3PD62HEQS5FPVAI",
+      "biggestRepay": null,
+      "repaidUsd": "0",
+      "repayers": 0,
+      "collateralOutUsd": "0",
+      "withdrawers": 0,
+      "owingAccounts": 0,
+      "owingDebtUsd": "0"
     }
   ],
   "totals": {
-    "borrowedUsd": "120418626012121",
-    "stuckUsd": "937122752638",
-    "movableUsd": "3783990468",
-    "savingsUsdPerYear": "12415272"
+    "borrowedUsd": "120363293322633",
+    "stuckUsd": "936921622775",
+    "movableUsd": "3779008464",
+    "savingsUsdPerYear": "12398926"
   },
   "assets": [
     {
       "asset": "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA",
       "symbol": "XLM",
       "pools": 6,
-      "borrowedUsd": "781989855498",
-      "stuckUsd": "27416838534",
-      "movableUsd": "3783990468",
-      "savingsUsdPerYear": "12415272"
+      "borrowedUsd": "780960181449",
+      "stuckUsd": "27380792729",
+      "movableUsd": "3779008464",
+      "savingsUsdPerYear": "12398926"
     },
     {
       "asset": "CD6M4R2322BYCY2LNWM74PEBQAQ63SA3DUJLI3L4225U4ZVCLMSCBCIS",
@@ -107,8 +156,8 @@
       "asset": "CBZPEXQLJCGUYTAQRQ4FGCXUV5O4TZER5WSOMCGNDNIIO4EJ4FU5GQNZ",
       "symbol": "oUSD",
       "pools": 1,
-      "borrowedUsd": "1888166905",
-      "stuckUsd": "1888166905",
+      "borrowedUsd": "1888167507",
+      "stuckUsd": "1888167507",
       "movableUsd": "0",
       "savingsUsdPerYear": "0"
     },
@@ -116,8 +165,8 @@
       "asset": "CCCRWH6Q3FNP3I2I57BDLM5AFAT7O6OF6GKQOC6SSJNDAVRZ57SPHGU2",
       "symbol": "PYUSD",
       "pools": 1,
-      "borrowedUsd": "10360652094",
-      "stuckUsd": "10360652094",
+      "borrowedUsd": "10360769905",
+      "stuckUsd": "10360769905",
       "movableUsd": "0",
       "savingsUsdPerYear": "0"
     },
@@ -125,8 +174,8 @@
       "asset": "CAL6ER2TI6CTRAY6BFXWNWA7WTYXUXTQCHUBCIBU5O6KM3HJFG6Z6VXV",
       "symbol": "CETES",
       "pools": 3,
-      "borrowedUsd": "310941754",
-      "stuckUsd": "310941754",
+      "borrowedUsd": "310941116",
+      "stuckUsd": "310941116",
       "movableUsd": "0",
       "savingsUsdPerYear": "0"
     },
@@ -134,8 +183,8 @@
       "asset": "CBLV4ATSIWU67CFSQU2NVRKINQIKUZ2ODSZBUJTJ43VJVRSBTZYOPNUR",
       "symbol": "USTRY",
       "pools": 3,
-      "borrowedUsd": "36639545",
-      "stuckUsd": "36639545",
+      "borrowedUsd": "36639631",
+      "stuckUsd": "36639631",
       "movableUsd": "0",
       "savingsUsdPerYear": "0"
     },
@@ -152,8 +201,8 @@
       "asset": "CAUIKL3IYGMERDRUN6YSCLWVAKIFG5Q4YJHUKM4S4NJZQIA3BAS6OJPK",
       "symbol": "AQUA",
       "pools": 1,
-      "borrowedUsd": "21569375",
-      "stuckUsd": "21569375",
+      "borrowedUsd": "21557773",
+      "stuckUsd": "21557773",
       "movableUsd": "0",
       "savingsUsdPerYear": "0"
     },
@@ -161,8 +210,8 @@
       "asset": "CDTKPWPLOURQA2SGTKTUQOWRCBZEORB4BWBOMJ3D3ZTQQSGE5F6JBQLV",
       "symbol": "EURC",
       "pools": 3,
-      "borrowedUsd": "763499534207",
-      "stuckUsd": "342474494888",
+      "borrowedUsd": "763355464416",
+      "stuckUsd": "342409862701",
       "movableUsd": "0",
       "savingsUsdPerYear": "0"
     },
@@ -170,8 +219,8 @@
       "asset": "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
       "symbol": "USDC",
       "pools": 4,
-      "borrowedUsd": "118860518558295",
-      "stuckUsd": "554613355095",
+      "borrowedUsd": "118806359506388",
+      "stuckUsd": "554512796965",
       "movableUsd": "0",
       "savingsUsdPerYear": "0"
     }
@@ -182,10 +231,10 @@
       "symbol": "XLM",
       "from": "CDMAVJPFXPADND3YRL4BSM3AKZWCTFMX27GLLXCML3PD62HEQS5FPVAI",
       "to": "CBAKAZUEJBAFA2DCGBRS2WKJT3FNIMJBHTFL76AY7XMAVEINQNNIQWAO",
-      "amountUsd": "3783990468",
+      "amountUsd": "3779008464",
       "apyFrom": "42886",
       "apyTo": "10076",
-      "savingsUsdPerYear": "12415272"
+      "savingsUsdPerYear": "12398926"
     }
   ],
   "note": "USD values have 7 decimals. Read only. Assumes the cheaper pool also accepts each borrower's collateral; counts savings at the cheaper pool's rate after the move."
