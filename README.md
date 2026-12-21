@@ -505,7 +505,7 @@ npm install
 npm run demo
 ```
 
-`npm run demo` makes a fresh Testnet account, funds it from Friendbot, opens a Blend loan on Pool A (200 XLM in, 5 USDC out), checks the route, then moves the loan to Pool B in one transaction. Each step prints its transaction hash and a Stellar Expert link, so you can check every claim on chain. The secret key stays in memory and is never saved. Judges and AI agents: see [AGENTS.md](./AGENTS.md).
+`npm run demo` makes a fresh Testnet account, funds it from Friendbot, opens a Blend loan on Pool A (200 XLM in, 5 USDC out), checks the route, then moves the loan to Pool B in one transaction. Each step prints its transaction hash and a Stellar Expert link, so you can check every claim on chain. The secret key stays in memory and is never saved. If PriceGuard has fewer than two fresh feeds at that moment (RedStone and Chainlink update Testnet slowly), router v4 would refuse on purpose, so the demo says so and moves the loan with router v3, which checks Pool B against Reflector only. Judges and AI agents: see [AGENTS.md](./AGENTS.md).
 
 **No install:** open the [live demo](https://swift-six-peach.vercel.app/), create a passkey wallet, then press **Get test XLM** and **Get test USDC**.
 

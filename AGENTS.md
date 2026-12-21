@@ -21,7 +21,9 @@ npm run demo
 
 No keys, no env file and no wallet. It makes a fresh Testnet account, funds it from Friendbot, adds a USDC trustline, opens a loan on Pool A, checks the route, and moves the loan to Pool B with `SwitchRouter.migrate`. Each step prints its transaction hash with a Stellar Expert link. Exit code 0 means every step confirmed on chain.
 
-Optional settings: `DEMO_COLLATERAL_XLM` (default 200), `DEMO_BORROW_USDC` (default 5), `SWITCH_RPC`, `SWITCH_FRIENDBOT`.
+If PriceGuard has fewer than two fresh feeds (RedStone and Chainlink update Testnet slowly), router v4 refuses on purpose, so the demo says so and uses router v3, which checks Pool B against Reflector only.
+
+Optional settings: `DEMO_COLLATERAL_XLM` (default 200), `DEMO_BORROW_USDC` (default 5), `DEMO_ROUTER=v3` (force the fallback), `SWITCH_RPC`, `SWITCH_FRIENDBOT`.
 
 ## Tests
 

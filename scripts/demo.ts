@@ -77,13 +77,23 @@ async function main() {
   if (typeof q === "string") throw new Error(q);
   const route = await checkRoute({ destPool: B, owner, debtAsset: q.debtAsset, collAsset: q.collAsset, repay: q.repay, deposit: q.deposit });
   for (const o of route.oracle) console.log(`  Pool B oracle ${names[o.asset]} ${fmt(o.price, 7)}, ${o.ageSec ?? "?"}s old`);
+  let guardOk = true;
   for (const token of [XLM, USDC]) {
     const now = BigInt(Math.floor(Date.now() / 1000));
     const feeds = (await guardReadings(deploy.priceGuard.contract, token))
       .map((r) => `${r.source} ${fmt(r.price, 7)}${r.fresh ? "" : " (stale)"}, ${now - r.timestamp}s old`).join("; ");
     const g = await guardPrice(deploy.priceGuard.contract, token);
     console.log(`  PriceGuard ${names[token]} ${g ? fmt(g.price, 7) : "refused"} from ${feeds}`);
+    if (!g) guardOk = false;
   }
+  // Router v4 checks Pool B against PriceGuard, which needs two of its three feeds fresh. RedStone and Chainlink update
+  // Testnet slowly, so if PriceGuard has no price right now, v4 would refuse on purpose. The demo then uses router v3,
+  // the same code before PriceGuard, which checks Pool B against Reflector alone, and says so.
+  const v3 = deploy.history.routers[1];
+  const router = !guardOk || process.env.DEMO_ROUTER === "v3" ? v3 : deploy.router;
+  if (router === v3) console.log(guardOk
+    ? `  DEMO_ROUTER=v3 is set, so this run uses router v3 (${v3.slice(0, 6)}…), which checks Pool B against Reflector only.`
+    : `  PriceGuard has no price now, so this run uses router v3 (${v3.slice(0, 6)}…), which checks Pool B against Reflector only. Router v4 refuses on purpose here.`);
   console.log(`  health on Pool B after the move: ${fmt(route.hf, 7)}`);
   if (route.blockReasons.length) {
     console.error("  The route is blocked, so nothing will move:");
@@ -94,7 +104,7 @@ async function main() {
 
   console.log("\n5. Move the loan from Pool A to Pool B in one transaction");
   const intent = withGuards({ borrower: owner, source_pool: A, dest_pool: B, repay_cap: q.repay, withdraw_cap: q.withdraw, deposit: q.deposit }, src.ledger);
-  record("move loan A to B", await executeMigrate(deploy.router, intent, sign));
+  record(`move loan A to B${router === v3 ? " (v3)" : ""}`, await executeMigrate(router, intent, sign));
   await positions(owner);
 
   console.log("\nDone. Every step is on chain:");
