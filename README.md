@@ -14,7 +14,7 @@
 
 The rules that protect your money are enforced by Soroban smart contracts, not by the app.
 
-[![CI](https://github.com/Div1912/Switch/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/Switch/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Contract tests](https://img.shields.io/badge/contract_tests-52-brightgreen) &nbsp;•&nbsp; ![Unit tests](https://img.shields.io/badge/unit_tests-40-brightgreen)
+[![CI](https://github.com/Div1912/Switch/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/Switch/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Contract tests](https://img.shields.io/badge/contract_tests-52-brightgreen) &nbsp;•&nbsp; ![Unit tests](https://img.shields.io/badge/unit_tests-53-brightgreen)
 
 ### 🔗 [Live demo: swift-six-peach.vercel.app](https://swift-six-peach.vercel.app/) &nbsp;•&nbsp; 🎬 [Demo video](https://youtu.be/juvtsiMYCWI)
 
@@ -43,6 +43,8 @@ Borrowing on Stellar is easy to start and hard to live with. A Blend loan sits i
 | New to crypto | Install an extension, store a seed phrase and copy 56-character addresses |
 
 Pool risk is real too: in February 2026 a manipulated price drained more than $10 million from one Blend V2 pool ([BlockSec](https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain)). SWITCH cannot undo such a loss. It warns a borrower and lets them move while a verified way out still exists.
+
+**Mainnet today, read with `npm run scan` (ledger 66109370, Dec 21, 2026):** of 6 Blend V2 pools, only Fixed v2.1 takes new borrowing. Fixed and YieldBlox are On Ice and three more are Frozen, with **$93,712 of debt** still in them. Those borrowers can repay but cannot borrow more there, and leaving means repaying first with cash they may not have. SWITCH moves the loan in one signature with a flash loan. Rate savings between pools are near zero right now, because almost all borrowing ($11.9M) already sits in the one open pool. The scan sends nothing and needs no keys; the result is on the app's Proof page.
 
 ## What you can do
 
@@ -524,7 +526,8 @@ With no keys you can already connect Varial and borrow, repay, pay, move a loan 
 
 ```bash
 cargo test --workspace     # 52 contract tests on the real Blend V2 pool code, 3 of them property tests over 348 seeded random cases
-npm test                   # 22 SDK and server tests
+npm test                   # 35 SDK and server tests
+npm run scan               # read only Blend Mainnet scan, writes apps/web/public/mainnet-scan.json
 npm run test:v4            # 11 private card, relayer and x402 tests
 npm run test:zk            # 7 circuit and prover tests
 npm run web:build

@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "demo": "tsx scripts/demo.ts",
+    "scan": "tsx scripts/mainnet-scan.ts",
     "switch": "tsx apps/cli/switch.ts",
     "typecheck": "tsc --noEmit",
     "web": "node scripts/copy-zk.mjs && node scripts/build-passkey.mjs && next dev apps/web",
@@ -15,7 +16,7 @@
     "zk:fixtures": "tsx zk/scripts/fixtures.ts",
     "test:zk": "node --import tsx --test tests/zk.test.ts",
     "test:v4": "node --import tsx --test tests/v4.test.ts",
-    "test": "node --import tsx --test tests/sdk.test.ts tests/sponsor.test.ts tests/credit.test.ts tests/delegate.test.ts tests/profile.test.ts"
+    "test": "node --import tsx --test tests/sdk.test.ts tests/sponsor.test.ts tests/credit.test.ts tests/delegate.test.ts tests/profile.test.ts tests/scan.test.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0",

@@ -12,6 +12,7 @@ const SUCCESS: [string, string, string][] = [
   ["Fee-sponsored (fee-bump via /api/sponsor)", "aa97849201ee3e052926d7a692ec88f415dd0676d9a5326e5d2b78b0910a65f3", "fee payer is the sponsor, not the borrower"],
   ["Freighter in the browser (A2 → B2, router v3), fee paid by the borrower", "bded7be07ff5140a27ff6420bf5afca1e509e5108b8dfbada867f0946d9135a9", "repaid 100.1006131 USDC, moved 3000 XLM, HF after 2.00"],
   ["Passkey smart wallet (Testnet Experimental, Unaudited Passkey Kit)", "d825e7e804f8fc4bc66e8e36e210e2d607836da1308169a73920b620cd0354f0", "C-address with its own position"],
+  ["npm run demo from a fresh account, router v4 checked against PriceGuard (Reflector, RedStone and Chainlink)", "8195db4185b3a1e3c5361af24a4b12c663991e3cc536716b7998c2e681ed9bec", "200 XLM and 5 USDC moved A2 to B2, HF after 2.55"],
 ];
 // V2 credit flows. The first row was signed in the browser with Freighter; the others with a stellar-cli test key (scripts/credit-proof.ts).
 const DELEGATE_VAULT = "CDN4J6JAIT4MYBMBGFAJNXRHDIBTMTXPQBFSAJY6DIEJNVL6MBU354KE";
