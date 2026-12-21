@@ -18,7 +18,7 @@
     "zk:fixtures": "tsx zk/scripts/fixtures.ts",
     "test:zk": "node --import tsx --test tests/zk.test.ts",
     "test:v4": "node --import tsx --test tests/v4.test.ts",
-    "test": "node --import tsx --test tests/sdk.test.ts tests/sponsor.test.ts tests/credit.test.ts tests/delegate.test.ts tests/profile.test.ts tests/scan.test.ts"
+    "test": "node --import tsx --test tests/sdk.test.ts tests/sponsor.test.ts tests/credit.test.ts tests/delegate.test.ts tests/profile.test.ts tests/scan.test.ts tests/relay.test.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0",

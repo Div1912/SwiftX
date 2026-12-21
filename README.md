@@ -14,7 +14,7 @@
 
 The rules that protect your money are enforced by Soroban smart contracts, not by the app.
 
-[![CI](https://github.com/Div1912/Switch/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/Switch/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Contract tests](https://img.shields.io/badge/contract_tests-63-brightgreen) &nbsp;•&nbsp; ![Unit tests](https://img.shields.io/badge/unit_tests-53-brightgreen)
+[![CI](https://github.com/Div1912/Switch/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/Switch/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Contract tests](https://img.shields.io/badge/contract_tests-63-brightgreen) &nbsp;•&nbsp; ![Unit tests](https://img.shields.io/badge/unit_tests-56-brightgreen)
 
 ### 🔗 [Live demo: swift-six-peach.vercel.app](https://swift-six-peach.vercel.app/) &nbsp;•&nbsp; 🎬 [Demo video](https://youtu.be/juvtsiMYCWI)
 
@@ -52,6 +52,8 @@ Pool risk is real too: in February 2026 a manipulated price drained more than $1
 Your pool charges more than another one. SWITCH compares the pools, checks the new one, and moves your debt and collateral together. The new pool lends the repayment as a flash loan, so you need **no cash up front**. If any check fails, nothing moves.
 
 <img width="820" alt="Compare pools and move a loan" src="./assets/screenshots/06-switch-compare.jpg" />
+
+**Or let it move itself.** With a passkey wallet, turn on Automatic moves: you sign twice, once to add MoveGuard as a signer that can only touch the router, the two pools and XLM, and once to set your rule (move when health on Pool A drops below your trigger or Pool A stops taking new loans, keep at least your minimum health after, at most once per cooldown). From then on a keeper can move the loan with no signature from you, and MoveGuard refuses anything else on chain. SWITCH runs a keeper at `/api/keeper`; anyone can run one with `npm run switch -- keeper <wallet>`.
 
 ### 2. Borrow, pay and repay without selling your XLM
 Supply XLM and borrow USDC within a limit that still holds after a 20% price drop. When you pay, your wallet cash is used first and any shortfall is borrowed **in the same transaction**. Repay shows exactly how much brings you back to the health you want. A risk monitor watches both pools while the app is open.
@@ -533,7 +535,7 @@ With no keys you can already connect Varial and borrow, repay, pay, move a loan 
 
 ```bash
 cargo test --workspace     # 63 contract tests on the real Blend V2 pool code, 3 of them property tests over 348 seeded random cases
-npm test                   # 35 SDK and server tests
+npm test                   # 38 SDK and server tests
 npm run scan               # read only Blend Mainnet scan, writes apps/web/public/mainnet-scan.json
 npm run check:proofs       # every Testnet transaction cited here exists and matches its row (worked or reverted)
 npm run verify:deployed    # downloads each deployed contract's WASM and compares it to contracts/wasm-hashes.json
@@ -542,7 +544,7 @@ npm run test:zk            # 7 circuit and prover tests
 npm run web:build
 ```
 
-**CLI:** `npm run switch -- inspect <wallet>` (also `quote`, `compare`, `watch`, `history`). `npm run switch -- prices` shows the PriceGuard price and each feed behind it. `npm run switch -- moves` counts every loan move on Testnet from router events.
+**CLI:** `npm run switch -- inspect <wallet>` (also `quote`, `compare`, `watch`, `history`). `npm run switch -- prices` shows the PriceGuard price and each feed behind it. `npm run switch -- moves` counts every loan move on Testnet from router events. `npm run switch -- keeper <wallet>` acts as a keeper for a wallet that turned on Automatic moves.
 
 ## Project layout
 
@@ -593,6 +595,7 @@ Switch/
 - **Bridging** was run live from Stellar to Base Sepolia. The other direction needs test ETH in a browser wallet and has not been run live yet.
 - **Price check:** the router checks pool B's price against PriceGuard, which needs two of Reflector, RedStone and Chainlink to be fresh and within 1.5% of each other. RedStone and Chainlink write on price moves plus a daily heartbeat, so PriceGuard accepts their prices for up to 24 hours, and the router still needs the newest reading to be under 30 minutes old. The pools themselves still read Reflector alone through the adapter.
 - **Zero-knowledge setup** was done by one person. Whoever kept its randomness could forge proofs, up to a vault's safety floor. Privacy is only as large as the number of cards in a vault.
+- **Automatic moves:** MoveGuard, the keeper code and the relay rules are proven on Testnet with an Ed25519 signer standing in for the passkey (`scripts/move-guard-proof.ts`). The in-app Turn on flow asks a real passkey to sign and was not run by an automated test. SWITCH's keeper runs when you press Run the keeper now; it does not yet watch wallets on a schedule.
 - **Passkey wallets are experimental.** A lost passkey means a lost wallet. Download your vault's view key: it is kept only in that browser.
 - **Bank payouts are simulated.** A real deployment needs a licensed off-ramp partner.
 - **Credit and card vaults:** the owner carries the liquidation risk. Chain events cover only about 7 days, so older items come from saved records or a pasted address.

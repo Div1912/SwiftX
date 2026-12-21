@@ -14,7 +14,7 @@ const MAX_FEE = 30_000_000n; // 3 XLM
 const MAX_BODY = 24_000;
 const WINDOW_MS = 10 * 60 * 1000, PER_IP = 30, DEPLOYS_PER_IP = 5;
 
-export interface PasskeyRelayDeps { key: () => Keypair | null; server: rpc.Server; apps: string[]; vaultWasm: string; /** another pinned vault type that may be called, never created */ alsoWasm?: string; vaultConfig: (sponsor: string) => Promise<string>; /** private card vaults: may be created (with exactly these arguments) and called */ privateVault?: { wasm: string; args: (sponsor: string) => Promise<string> }; /** a Set-Cookie header to send when a passkey wallet's own signed call succeeded (signs it in to the app's API) */ signedBy?: (req: Request, wallet: string) => string | null }
+export interface PasskeyRelayDeps { key: () => Keypair | null; server: rpc.Server; apps: string[]; vaultWasm: string; /** another pinned vault type that may be called, never created */ alsoWasm?: string; vaultConfig: (sponsor: string) => Promise<string>; /** private card vaults: may be created (with exactly these arguments) and called */ privateVault?: { wasm: string; args: (sponsor: string) => Promise<string> }; /** a Set-Cookie header to send when a passkey wallet's own signed call succeeded (signs it in to the app's API) */ signedBy?: (req: Request, wallet: string) => string | null; /** calls a wallet may make to itself, such as adding the app's MoveGuard policy signer: (function, args as base64 XDR) */ selfCalls?: (fn: string, args: string[]) => boolean }
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 const hex = (b: { toBytes?: () => Uint8Array } | Uint8Array) => Buffer.from("toBytes" in b && b.toBytes ? b.toBytes() : (b as Uint8Array)).toString("hex"); // SDK 17 wraps XDR opaques
@@ -22,7 +22,7 @@ type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- dec
 const who = (a: Any) => Address.fromScAddress(a).toString();
 
 /** Whether to pay. `wallet`, `vault` and `config` must still be checked on chain. */
-export function judge(func: Any, auth: Any[], deps: { apps: string[]; vaultWasm: string; privateWasm?: string; relayer: string }): { why: string } | { wallet?: string; vault?: string; config?: string; privateArgs?: string } {
+export function judge(func: Any, auth: Any[], deps: { apps: string[]; vaultWasm: string; privateWasm?: string; relayer: string; selfCalls?: (fn: string, args: string[]) => boolean }): { why: string } | { wallet?: string; vault?: string; config?: string; privateArgs?: string } {
   const made = func.type === "hostFunctionTypeCreateContractV2" ? func.createContractV2 : null;
   if (made?.contractIdPreimage.type === "contractIdPreimageFromAddress" && who(made.contractIdPreimage.fromAddress.address) === deps.relayer) {
     const args: Any[] = made.constructorArgs, config = args[0];
@@ -54,6 +54,10 @@ export function judge(func: Any, auth: Any[], deps: { apps: string[]; vaultWasm:
   const signed = entry.rootInvocation.function.contractFn;
   const same = (a: Any) => xdr.HostFunction.hostFunctionTypeInvokeContract(a).toXDR("base64");
   if (!signed || same(signed) !== same(call)) return { why: "the signature is for a different call" };
+  if (contract === signer) {
+    const fn = String(call.functionName);
+    return deps.selfCalls?.(fn, call.args.map((a: Any) => a.toXDR("base64"))) ? { wallet: signer } : { why: "the relayer does not pay for this change to the wallet" };
+  }
   return { wallet: signer, vault: deps.apps.includes(contract) ? undefined : contract };
 }
 
@@ -110,7 +114,7 @@ export function createPasskeyRelay(deps: PasskeyRelayDeps) {
       func = xdr.HostFunction.fromXDR(String(b.func), "base64");
       auth = (b.auth ?? []).map((a) => xdr.SorobanAuthorizationEntry.fromXDR(a, "base64"));
     } catch { return fail(400, "invalid transaction data"); }
-    const verdict = judge(func, auth, { apps: deps.apps, vaultWasm: deps.vaultWasm, privateWasm: deps.privateVault?.wasm, relayer: k.publicKey() });
+    const verdict = judge(func, auth, { apps: deps.apps, vaultWasm: deps.vaultWasm, privateWasm: deps.privateVault?.wasm, relayer: k.publicKey(), selfCalls: deps.selfCalls });
     if ("why" in verdict) return fail(403, verdict.why);
     try {
       if (verdict.wallet && !(await vaultIsPinned(verdict.wallet, WALLET_WASM))) return fail(403, "only passkey wallets are paid for");

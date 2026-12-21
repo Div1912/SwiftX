@@ -13,6 +13,7 @@ import { comparePools, discoverPools, type Candidate } from "../../../../../sdk/
 import { pctText } from "../../../../../sdk/rates";
 import { poolRates } from "../../../../../sdk/discover";
 import { evaluatePolicy, loadPolicy, savePolicy, type RescuePolicy } from "../../../../../sdk/policy";
+import { AutoMove } from "./AutoMove";
 
 const POOL_A = deploy.pools.A;
 const POOL_B = deploy.pools.B;
@@ -417,6 +418,7 @@ export default function SwitchScreen() {
           </section>
         </div>
         <div className={`pane ${tab === 4 ? "on" : ""}`}>
+          {address && <AutoMove address={address} onMoved={() => load(address)} />}
           {policy && (
             <section className="card">
               <div className="card-head"><h2>Auto-protect rules</h2>

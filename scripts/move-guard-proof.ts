@@ -11,9 +11,9 @@ import { createHash, randomBytes } from "node:crypto";
 import { authorizeEntry, scValToNative, Address, Keypair, Operation, StrKey, TransactionBuilder, hash, nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
 import deploy from "../apps/cli/testnet.json" with { type: "json" };
 import { NET, addr, fmt, getPosition, read, server } from "../sdk/positions";
-import { quoteFromPosition } from "../sdk/risk";
-import { executeCall, executeOp, intentToScVal, waitForTx, withGuards, type Receipt, type Signer } from "../sdk/tx";
+import { executeCall, executeOp, waitForTx, type Receipt, type Signer } from "../sdk/tx";
 import { openPositionRequests, submitArgs } from "../sdk/credit";
+import { GUARD_ERRORS, keeperMove, moveContracts, policySigner } from "../sdk/keeper";
 
 const FRIENDBOT = process.env.SWITCH_FRIENDBOT ?? "https://friendbot.stellar.org";
 const WALLET_WASM = "97ce047884106b1c6c3bb40b8973cc48db1c4dad95c9e20462bf2c701daa764e"; // Passkey Kit wallet the app deploys
@@ -29,15 +29,10 @@ const contractBytes = (c: string) => Buffer.from(StrKey.decodeContract(c));
 
 // Passkey Kit wallet types (smart-wallet-interface): tuple structs and unions encode as vectors.
 const keyEd25519 = (pk: Buffer) => vec(sym("Ed25519"), xdr.ScVal.scvBytes(pk));
-const keyPolicy = (c: string) => vec(sym("Policy"), addr(c));
 const unlimited = () => vec(xdr.ScVal.scvVoid());
-const limitedTo = (contracts: string[]) => vec(xdr.ScVal.scvMap(
-  [...contracts].sort((a, b) => Buffer.compare(contractBytes(a), contractBytes(b))).map((c) => new xdr.ScMapEntry({ key: addr(c), val: xdr.ScVal.scvVoid() })),
-));
 const neverExpires = () => vec(xdr.ScVal.scvVoid());
 const persistent = () => vec(sym("Persistent"));
 const signerEd25519 = (pk: Buffer) => vec(sym("Ed25519"), xdr.ScVal.scvBytes(pk), neverExpires(), unlimited(), persistent());
-const signerPolicy = (c: string, limits: xdr.ScVal) => vec(sym("Policy"), addr(c), neverExpires(), limits, persistent());
 const signatures = (entries: [xdr.ScVal, xdr.ScVal][]) => vec(xdr.ScVal.scvMap(entries.map(([k, v]) => new xdr.ScMapEntry({ key: k, val: v }))));
 
 const fundedSigner = async (kp: Keypair) => {
@@ -124,19 +119,15 @@ async function main() {
   console.log("\n3. Owner sets it up");
   ok("send 300 XLM to the wallet", await executeCall(XLM, "transfer", [addr(owner.publicKey()), addr(wallet), nativeToScVal(300n * UNIT, { type: "i128" })], owner.publicKey(), ownerSign));
   const open = ok("open loan on pool A (200 XLM in, 5 USDC out)", await callAsWallet(owner, A, "submit", submitArgs(wallet, openPositionRequests(XLM, 200n * UNIT, { asset: USDC, amount: 5n * UNIT })), wallet, asOwner));
-  const add = ok("add MoveGuard as a policy signer, limited to the move", await callAsWallet(owner, wallet, "add_signer", [signerPolicy(guard, limitedTo([deploy.router, A, B, XLM]))], wallet, asOwner));
+  const add = ok("add MoveGuard as a policy signer, limited to the move", await callAsWallet(owner, wallet, "add_signer", [policySigner(guard, moveContracts({ guard, router: deploy.router, poolA: A, poolB: B, debt: USDC, collateral: XLM }))], wallet, asOwner));
   const rule = struct([["trigger_hf", nativeToScVal(5n * UNIT, { type: "i128" })], ["min_hf_after", nativeToScVal(11n * UNIT / 10n, { type: "i128" })], ["cooldown", nativeToScVal(86_400n, { type: "u64" })]]);
   const setRule = ok("set rule: move when health on A < 5.0, at least 1.1 after, once a day", await callAsWallet(owner, guard, "set_rule", [addr(wallet), rule], wallet, asOwner));
   const { value: trig } = await read<boolean>(guard, "triggered", addr(wallet));
   console.log(`  triggered now: ${trig}`);
 
   console.log("\n4. Keeper moves the loan. The owner signs nothing.");
-  const before = await getPosition(A, wallet);
-  const q = quoteFromPosition(before);
-  if (typeof q === "string") throw new Error(q);
-  const intent = withGuards({ borrower: wallet, source_pool: A, dest_pool: B, repay_cap: q.repay, withdraw_cap: q.withdraw, deposit: q.deposit }, before.ledger);
-  const asPolicy = () => signatures([[keyPolicy(guard), vec(sym("Policy"))]]);
-  const move = ok("SwitchRouter.migrate sent by the keeper", await callAsWallet(keeper, deploy.router, "migrate", [intentToScVal(intent)], wallet, asPolicy));
+  const guardRoute = { guard, router: deploy.router, poolA: A, poolB: B, debt: USDC, collateral: XLM };
+  const move = ok("SwitchRouter.migrate sent by the keeper (sdk/keeper.ts, the same code as the app's keeper)", await keeperMove(guardRoute, wallet, keeper));
   for (const p of [A, B]) {
     const pos = await getPosition(p, wallet);
     console.log(`  ${p === A ? "pool A" : "pool B"}: ${pos.lines.map((l) => `${l.asset === XLM ? "XLM" : "USDC"} coll ${fmt(l.collateral, 7)} debt ${fmt(l.debt, 7)}`).join(", ") || "empty"}`);
@@ -144,17 +135,10 @@ async function main() {
 
   console.log("\n5. Owner opens a new loan on pool A; the keeper tries to move it at once");
   ok("open another loan on pool A (50 XLM in, 1 USDC out)", await callAsWallet(owner, A, "submit", submitArgs(wallet, openPositionRequests(XLM, 50n * UNIT, { asset: USDC, amount: 1n * UNIT })), wallet, asOwner));
-  const second = await getPosition(A, wallet);
-  const q2 = quoteFromPosition(second);
-  if (typeof q2 === "string") throw new Error(q2);
-  // The wallet already owes USDC on pool B from step 4, so the cap on B's debt counts it.
-  const onB = (await getPosition(B, wallet)).lines.find((l) => l.asset === USDC)?.debt ?? 0n;
-  const again = withGuards({ borrower: wallet, source_pool: A, dest_pool: B, repay_cap: q2.repay, withdraw_cap: q2.withdraw, deposit: q2.deposit }, second.ledger, { maxDestDebt: onB + q2.repay + 10n });
   let refused = "";
-  try { await callAsWallet(keeper, deploy.router, "migrate", [intentToScVal(again)], wallet, asPolicy); } catch (e) { refused = (e as Error).message; }
-  // The wallet's __check_auth fails with MoveGuard's contract error 7 (Cooldown) inside the auth failure.
-  const cooldown = refused.split(" ; ").some((d) => d.includes('"contract call failed","policy__"') && d.includes('{"type":"contract","code":7}'));
-  console.log(`  refused by MoveGuard cooldown (#7): ${cooldown}`);
+  try { await keeperMove(guardRoute, wallet, keeper); } catch (e) { refused = (e as Error).message; }
+  const cooldown = refused === `MoveGuard refused: ${GUARD_ERRORS[7]}`;
+  console.log(`  refused: ${refused}`);
   if (!cooldown) throw new Error(`expected the cooldown refusal, got: ${refused.slice(0, 300) || "a move"}`);
 
   console.log(JSON.stringify({ moveGuard: { contract: guard, deployTx: guardDeploy, wallet, owner: owner.publicKey(), keeper: keeper.publicKey(), proofs: { openLoan: open, addPolicy: add, setRule, keeperMove: move } } }, null, 2));

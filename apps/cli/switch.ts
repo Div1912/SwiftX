@@ -13,6 +13,8 @@ import { pctText } from "../../sdk/rates";
 import { migrationHistory } from "../../sdk/history";
 import { guardPrice, guardReadings } from "../../sdk/price-guard";
 import { moveStats } from "../../sdk/stats";
+import { guardState, keeperMove } from "../../sdk/keeper";
+import { Keypair } from "@stellar/stellar-sdk";
 
 const pools: Record<string, string> = deploy.pools;
 const assetName = (id: string) => Object.entries(deploy.assets).find(([, v]) => v === id)?.[0] ?? id;
@@ -147,6 +149,15 @@ try {
     await history(rest[0]);
   } else if (cmd === "prices") {
     await prices();
+  } else if (cmd === "keeper" && rest[0]) {
+    // Anyone can be the keeper: the fee payer is a fresh Friendbot account unless SWITCH_KEEPER_SECRET is set.
+    const g = deploy.moveGuard;
+    const st = await guardState(g.contract, rest[0]);
+    console.log(`MoveGuard ${g.contract}: signer on wallet ${st.installed}, rule ${st.rule ? `move when health on A < ${fmt(st.rule.trigger_hf, 7)}, at least ${fmt(st.rule.min_hf_after, 7)} after, once per ${st.rule.cooldown}s` : "none"}, rule holds now ${st.triggered}`);
+    const payer = process.env.SWITCH_KEEPER_SECRET ? Keypair.fromSecret(process.env.SWITCH_KEEPER_SECRET) : Keypair.random();
+    if (!process.env.SWITCH_KEEPER_SECRET) { const fb = await fetch(`https://friendbot.stellar.org/?addr=${payer.publicKey()}`); if (!fb.ok) throw new Error(`Friendbot ${fb.status}`); }
+    const r = await keeperMove({ guard: g.contract, router: deploy.router, poolA: deploy.pools.A, poolB: deploy.pools.B, debt: deploy.assets.USDC, collateral: deploy.assets.XLM }, rest[0], payer);
+    console.log(`moved: ${r.status} ${r.explorer}`);
   } else if (cmd === "moves") {
     const routers = [...new Set([...deploy.history.routers, ...deploy.routes.map((r) => r.router)])];
     const st = await moveStats(routers, [deploy.moveGuard.contract]);
@@ -154,7 +165,7 @@ try {
     console.log(`  ${st.moves} moves, ${st.wallets} wallets (${st.smartWallets} smart wallets), ${st.automatic} automatic through MoveGuard`);
     for (const m of st.latest) console.log(`  ${m.at}  ${m.borrower}  https://stellar.expert/explorer/testnet/tx/${m.hash}`);
     console.log("This includes the team's own test runs and every npm run demo.");
-  } else console.log("usage:\n  switch prices\n  switch moves\n  switch inspect <wallet>\n  switch quote <A> <B> --owner <wallet> [--buffer-bps 10]\n  switch compare <wallet>\n  switch watch <wallet> [--interval 30] [--once]\n  switch history <wallet>");
+  } else console.log("usage:\n  switch prices\n  switch moves\n  switch keeper <smart wallet>\n  switch inspect <wallet>\n  switch quote <A> <B> --owner <wallet> [--buffer-bps 10]\n  switch compare <wallet>\n  switch watch <wallet> [--interval 30] [--once]\n  switch history <wallet>");
 } catch (e) {
   console.error(`error: ${(e as Error).message}`);
   process.exitCode = 1;
