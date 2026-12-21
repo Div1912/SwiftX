@@ -12,6 +12,7 @@ import { comparePools, discoverPools } from "../../sdk/discover";
 import { pctText } from "../../sdk/rates";
 import { migrationHistory } from "../../sdk/history";
 import { guardPrice, guardReadings } from "../../sdk/price-guard";
+import { moveStats } from "../../sdk/stats";
 
 const pools: Record<string, string> = deploy.pools;
 const assetName = (id: string) => Object.entries(deploy.assets).find(([, v]) => v === id)?.[0] ?? id;
@@ -146,7 +147,14 @@ try {
     await history(rest[0]);
   } else if (cmd === "prices") {
     await prices();
-  } else console.log("usage:\n  switch prices\n  switch inspect <wallet>\n  switch quote <A> <B> --owner <wallet> [--buffer-bps 10]\n  switch compare <wallet>\n  switch watch <wallet> [--interval 30] [--once]\n  switch history <wallet>");
+  } else if (cmd === "moves") {
+    const routers = [...new Set([...deploy.history.routers, ...deploy.routes.map((r) => r.router)])];
+    const st = await moveStats(routers, [deploy.moveGuard.contract]);
+    console.log(`Loan moves since ${st.fromAt?.slice(0, 10) ?? `ledger ${st.fromLedger}`} (RPC event window), read from chain events:`);
+    console.log(`  ${st.moves} moves, ${st.wallets} wallets (${st.smartWallets} smart wallets), ${st.automatic} automatic through MoveGuard`);
+    for (const m of st.latest) console.log(`  ${m.at}  ${m.borrower}  https://stellar.expert/explorer/testnet/tx/${m.hash}`);
+    console.log("This includes the team's own test runs and every npm run demo.");
+  } else console.log("usage:\n  switch prices\n  switch moves\n  switch inspect <wallet>\n  switch quote <A> <B> --owner <wallet> [--buffer-bps 10]\n  switch compare <wallet>\n  switch watch <wallet> [--interval 30] [--once]\n  switch history <wallet>");
 } catch (e) {
   console.error(`error: ${(e as Error).message}`);
   process.exitCode = 1;

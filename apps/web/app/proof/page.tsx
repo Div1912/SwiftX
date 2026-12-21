@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ThemeToggle } from "../../lib/ThemeToggle";
 import { ProofContent } from "./ProofContent";
 import { MainnetScan } from "./MainnetScan";
+import { LiveMoves } from "./LiveMoves";
 
 export default function Proof() {
   return (
@@ -19,6 +20,7 @@ export default function Proof() {
           <h1 style={{ margin: "0 0 6px" }}>Testnet proof</h1>
           <p className="muted" style={{ margin: 0 }}>Real Stellar Testnet transactions, for what works and for what must fail. Open any hash on Stellar Expert.</p>
         </div>
+        <LiveMoves />
         <MainnetScan />
         <ProofContent />
       </main>

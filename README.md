@@ -462,6 +462,8 @@ Errors: 1 StreamNotFound, 2 LineRevoked, 3 BadParams, 4 ExceedsVested, 5 Expired
 
 ## Proof on Testnet
 
+The app's Proof page shows a live count of loan moves read from router events (`/api/moves`). It counts every move since the RPC's event window starts, about 7 days back, and that includes our own test runs and every `npm run demo`.
+
 | What happened | Transaction |
 |---|---|
 | Loan moved from pool A to B, signed in the browser | [`bded7be0…35a9`](https://stellar.expert/explorer/testnet/tx/bded7be07ff5140a27ff6420bf5afca1e509e5108b8dfbada867f0946d9135a9) |
@@ -536,7 +538,7 @@ npm run test:zk            # 7 circuit and prover tests
 npm run web:build
 ```
 
-**CLI:** `npm run switch -- inspect <wallet>` (also `quote`, `compare`, `watch`, `history`). `npm run switch -- prices` shows the PriceGuard price and each feed behind it.
+**CLI:** `npm run switch -- inspect <wallet>` (also `quote`, `compare`, `watch`, `history`). `npm run switch -- prices` shows the PriceGuard price and each feed behind it. `npm run switch -- moves` counts every loan move on Testnet from router events.
 
 ## Project layout
 
