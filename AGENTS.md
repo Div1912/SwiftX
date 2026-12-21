@@ -31,6 +31,7 @@ npm test                   # SDK and server tests
 npm run test:v4            # private card, relayer and x402 tests
 npm run test:zk            # circuit and prover tests
 npx tsc --noEmit           # type check
+npm run check:proofs       # every cited Testnet transaction exists and matches its row
 ```
 
 CI (`.github/workflows/ci.yml`) runs all of these plus the web build on every pull request.

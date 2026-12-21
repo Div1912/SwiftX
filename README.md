@@ -533,6 +533,7 @@ With no keys you can already connect Varial and borrow, repay, pay, move a loan 
 cargo test --workspace     # 63 contract tests on the real Blend V2 pool code, 3 of them property tests over 348 seeded random cases
 npm test                   # 35 SDK and server tests
 npm run scan               # read only Blend Mainnet scan, writes apps/web/public/mainnet-scan.json
+npm run check:proofs       # every Testnet transaction cited here exists and matches its row (worked or reverted)
 npm run test:v4            # 11 private card, relayer and x402 tests
 npm run test:zk            # 7 circuit and prover tests
 npm run web:build
