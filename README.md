@@ -462,6 +462,8 @@ Errors: 1 StreamNotFound, 2 LineRevoked, 3 BadParams, 4 ExceedsVested, 5 Expired
 
 ## Proof on Testnet
 
+**Verified bytecode:** every contract on the loan move path (SwitchRouter v4, FlashReceiver, PriceGuard, MoveGuard) runs byte for byte the WASM this commit builds. CI rebuilds all 11 contracts with the pinned toolchain (`rust-toolchain.toml`, stellar-cli 30.1.0) and fails if any hash differs from [`contracts/wasm-hashes.json`](./contracts/wasm-hashes.json), and `npm run verify:deployed` compares those hashes to the WASM on Testnet. The Reflector adapter and the credit, card, names and streaming demo contracts were deployed from earlier builds of the same contracts, so their on chain bytes differ from today's build; the script lists them as DIFFERENT.
+
 The app's Proof page shows a live count of loan moves read from router events (`/api/moves`). It counts every move since the RPC's event window starts, about 7 days back, and that includes our own test runs and every `npm run demo`.
 
 | What happened | Transaction |
@@ -534,6 +536,7 @@ cargo test --workspace     # 63 contract tests on the real Blend V2 pool code, 3
 npm test                   # 35 SDK and server tests
 npm run scan               # read only Blend Mainnet scan, writes apps/web/public/mainnet-scan.json
 npm run check:proofs       # every Testnet transaction cited here exists and matches its row (worked or reverted)
+npm run verify:deployed    # downloads each deployed contract's WASM and compares it to contracts/wasm-hashes.json
 npm run test:v4            # 11 private card, relayer and x402 tests
 npm run test:zk            # 7 circuit and prover tests
 npm run web:build

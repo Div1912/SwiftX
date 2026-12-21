@@ -1,0 +1,17 @@
+{
+  "toolchain": "1.97.0",
+  "stellarCli": "30.1.0",
+  "wasm": {
+    "credit_pay_router": "cd327e19b6d85b1f2fe329011713e8d9b6d69c8c97d7f7494fe2a1a177a7696e",
+    "delegated_credit_vault": "933b919c06e1433e06ed908251f67449161de4861b2ed1dac38f144e55f6c1b7",
+    "flash_receiver": "01da9183dab158d6b2426e1b2011a4d4653f8ed8551241fff6a4bfdde74f83ee",
+    "mock_oracle": "204d609df8f44af2a69610ac6c63fdf5004fb9b2ee49240cab0ec6c541b2c6aa",
+    "move_guard": "0fa58473311e6a209d5f5f0823a732d33ebf8af004cf6dd538d41974776bceec",
+    "price_guard": "a1a47e385df57fce200fb58d7a31ba56ac11accb2088450949fbc3d414e52403",
+    "private_credit_vault": "3733937e51ec13b644179713af1cec738cd34ce4af0342be1d2c32e5fb902727",
+    "reflector_adapter": "f96b3d35dd4efb5e342e5b9229bb13e04337f31da9e1883b32a4d4424e00ccad",
+    "streaming_credit_vault": "ef923b539ffff2841bf05f4ca2831e72780dfc961514023de52fad1042ac1ecb",
+    "switch_names": "bc75594188f11f98a811c27fd424a7474253b7dbc2b2f0f516216bc74bfbc669",
+    "switch_router": "3ad81e7120336a4a40c649b1626f494c5dfb634a45723f3c0b4526603c441a82"
+  }
+}

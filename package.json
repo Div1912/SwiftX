@@ -6,6 +6,7 @@
     "demo": "tsx scripts/demo.ts",
     "scan": "tsx scripts/mainnet-scan.ts",
     "check:proofs": "tsx scripts/check-proofs.ts",
+    "verify:deployed": "tsx scripts/verify-deployed.ts",
     "switch": "tsx apps/cli/switch.ts",
     "typecheck": "tsc --noEmit",
     "web": "node scripts/copy-zk.mjs && node scripts/build-passkey.mjs && next dev apps/web",
