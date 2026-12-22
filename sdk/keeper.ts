@@ -95,3 +95,40 @@ export const GUARD_ERRORS: Record<number, string> = {
   4: "the authorization is not exactly one move", 5: "the move does not move the whole loan with enough health after",
   6: "the rule does not hold now", 7: "a move already happened within the cooldown", 8: "the wallet still has MoveGuard as a signer",
 };
+
+/**
+ * The smart wallets that turned on automatic moves through the app: the passkey relay pays the fee for every call a
+ * passkey wallet makes, so the relayer's own transaction history on Horizon lists each `add_signer` of this
+ * MoveGuard and each `remove_signer` of it. Returns the wallets whose latest such call added it. Read only.
+ */
+export async function walletsWithGuard(relayer: string, guard: string, horizon = "https://horizon-testnet.stellar.org", maxPages = 20): Promise<string[]> {
+  const latest = new Map<string, boolean>(); // wallet -> on, newest call first
+  let url: string | null = `${horizon}/accounts/${relayer}/transactions?order=desc&limit=200`;
+  for (let page = 0; url && page < maxPages; page++) {
+    const r: Response = await fetch(url, { cache: "no-store" });
+    if (!r.ok) throw new Error(`Horizon ${r.status}`);
+    const j = (await r.json()) as { _links: { next: { href: string } }; _embedded: { records: { successful: boolean; envelope_xdr: string }[] } };
+    for (const t of j._embedded.records) {
+      if (!t.successful) continue;
+      let op: { func?: xdr.HostFunction } | undefined;
+      try { op = (TransactionBuilder.fromXDR(t.envelope_xdr, NET.passphrase) as unknown as { operations: { func?: xdr.HostFunction }[] }).operations[0]; } catch { continue; }
+      if (op?.func?.type !== "hostFunctionTypeInvokeContract") continue;
+      const call = (op.func as unknown as { invokeContract: { contractAddress: Parameters<typeof Address.fromScAddress>[0]; functionName: string | Buffer; args: xdr.ScVal[] } }).invokeContract;
+      const fn = String(call.functionName), arg = call.args[0];
+      const wallet = Address.fromScAddress(call.contractAddress).toString();
+      if (latest.has(wallet)) continue;
+      if ((fn === "add_signer" || fn === "remove_signer") && isGuardPolicy(arg, guard)) latest.set(wallet, fn === "add_signer");
+    }
+    url = j._embedded.records.length === 200 ? j._links.next.href : null;
+  }
+  return [...latest].filter(([, on]) => on).map(([w]) => w);
+}
+
+/** Whether `v` is `Signer::Policy(guard, ...)` or `SignerKey::Policy(guard)`: a vector that starts with the symbol Policy and this address. */
+function isGuardPolicy(v: xdr.ScVal | undefined, guard: string): boolean {
+  try {
+    const items = (v as unknown as { vec?: xdr.ScVal[] | null } | undefined)?.vec;
+    if (!Array.isArray(items) || items.length < 2) return false;
+    return scValToNative(items[0]) === "Policy" && Address.fromScVal(items[1]).toString() === guard;
+  } catch { return false; }
+}

@@ -1,0 +1,18 @@
+name: Keeper
+
+# Every 15 minutes, ask SWITCH's keeper to move the loans whose MoveGuard rule holds. MoveGuard checks every move on
+# chain, so this job holds no keys and cannot move anything the owner's rule does not allow. GitHub runs scheduled
+# workflows from the default branch only.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sweep
+        env:
+          APP_URL: ${{ vars.SWITCH_APP_URL || 'https://swift-six-peach.vercel.app' }}
+        run: curl -sS --max-time 70 "$APP_URL/api/keeper/sweep" | tee sweep.json

@@ -108,7 +108,7 @@ export function AutoMove({ address, onMoved }: { address: string; onMoved: () =>
       {busy && <p className="muted" style={{ margin: "8px 0 0" }}>{busy}</p>}
       {msg && <p style={{ margin: "8px 0 0" }}>{msg.text} {msg.hash && <a className="mono" href={X(msg.hash)} target="_blank" rel="noreferrer">{msg.hash.slice(0, 8)}…</a>}</p>}
       <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>
-        SWITCH runs one keeper; anyone can run another with <span className="mono">npm run switch -- keeper {address.slice(0, 6)}…</span>. Default rule {hf(DEFAULT_RULE.trigger_hf, 1)} / {hf(DEFAULT_RULE.min_hf_after, 1)} / 1 day. Testnet only, unaudited.
+        SWITCH's keeper checks every wallet with a rule every 15 minutes; anyone can run another with <span className="mono">npm run switch -- keeper {address.slice(0, 6)}…</span>. Default rule {hf(DEFAULT_RULE.trigger_hf, 1)} / {hf(DEFAULT_RULE.min_hf_after, 1)} / 1 day. Testnet only, unaudited.
       </p>
     </section>
   );
