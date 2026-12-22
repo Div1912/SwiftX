@@ -12,6 +12,7 @@
 
 | Try it | What you see |
 |---|---|
+| **One click in the browser** (`/try` in the app) | The same run as below, from the app with no wallet: a fresh Testnet account, a Blend loan opened on Pool A and moved to Pool B, each step linked on Stellar Expert. |
 | `npm install && npm run demo` | A fresh Testnet account opens a Blend loan and SWITCH moves it, printing every hash. No keys, no setup. |
 | **Exit desk** (`/exit` in the app) | Paste any Mainnet address: your Blend loans, which pools no longer lend, and the move SWITCH would make. Read only; SWITCH's contracts run on Testnet today. |
 | **Automatic moves** | Set a rule once. A keeper, or an AI agent, can then move the loan with no signature from you, and **MoveGuard refuses anything else on chain**. |
@@ -477,7 +478,7 @@ Errors: 1 StreamNotFound, 2 LineRevoked, 3 BadParams, 4 ExceedsVested, 5 Expired
 
 **Verified bytecode:** every contract on the loan move path (SwitchRouter v4, FlashReceiver, PriceGuard, MoveGuard) runs byte for byte the WASM this commit builds. CI rebuilds all 11 contracts with the pinned toolchain (`rust-toolchain.toml`, stellar-cli 30.1.0) and fails if any hash differs from [`contracts/wasm-hashes.json`](./contracts/wasm-hashes.json), and `npm run verify:deployed` compares those hashes to the WASM on Testnet. The Reflector adapter and the credit, card, names and streaming demo contracts were deployed from earlier builds of the same contracts, so their on chain bytes differ from today's build; the script lists them as DIFFERENT.
 
-The app's Proof page shows a live count of loan moves read from router events (`/api/moves`). It counts every move since the RPC's event window starts, about 7 days back, and that includes our own test runs and every `npm run demo`.
+The app's Proof page shows a live count of loan moves read from router events (`/api/moves`). It counts every move since the RPC's event window starts, about 7 days back, and that includes our own test runs, every `npm run demo` and every run of the app's Try it page.
 
 | What happened | Transaction |
 |---|---|

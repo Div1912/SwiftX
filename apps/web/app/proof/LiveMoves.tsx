@@ -39,7 +39,7 @@ export function LiveMoves() {
           )}
           <p className="muted" style={{ margin: "10px 0 0", fontSize: 13 }}>
             Every SwitchRouter <span className="mono">migrated</span> event since {s.fromAt ? s.fromAt.slice(0, 10) : "the start of the RPC's event window"} (the RPC keeps about 7 days).
-            This includes our own test runs and every <span className="mono">npm run demo</span>. Reproduce with <span className="mono">npm run switch -- moves</span>.
+            This includes our own test runs, every <span className="mono">npm run demo</span> and every run of the <a href="/try">Try it</a> page. Reproduce with <span className="mono">npm run switch -- moves</span>.
           </p>
         </>
       )}

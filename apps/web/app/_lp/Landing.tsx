@@ -415,7 +415,7 @@ export default function Landing() {
 
       <div className="l-nav" id="l-nav"><div className="l-wrap"><div className="l-nav-in">
         <Link className="l-logo" href="/"><Mark />SWITCH</Link>
-        <nav className="l-links"><a href="#l-how">How it works</a><a href="#l-migrate">The move</a><a href="#l-more">Features</a><a href="#l-savings">Savings</a></nav>
+        <nav className="l-links"><Link href="/try">Try it</Link><Link href="/exit">Exit desk</Link><a href="#l-how">How it works</a><a href="#l-migrate">The move</a><a href="#l-more">Features</a><a href="#l-savings">Savings</a></nav>
         <div className="l-actions"><ThemeToggle variant="lp" /><Link className="l-btn l-dark" href="/login">Launch app</Link></div>
       </div></div></div>
 
@@ -428,7 +428,7 @@ export default function Landing() {
             <p className="l-lede l-rv">Your Blend pool stopped lending, costs too much or looks risky? Move the whole loan to an open pool. One signature. No cash needed first. Checked on chain.</p>
             <div className="l-ctas l-rv">
               <Link className="l-btn l-dark l-big" href="/login">Launch app <span className="l-dot"><Arrow /></span></Link>
-              <Link className="l-link" href="/exit">Check a Mainnet loan</Link>
+              <Link className="l-link" href="/try">Move a loan now, no wallet</Link>
             </div>
           </div>
           <div className="l-hint l-mono">Scroll<i /></div>
@@ -689,7 +689,7 @@ export default function Landing() {
         <div className="l-foot">
           <div><Link className="l-logo" href="/"><Mark />SWITCH</Link><p className="tagl">Atomic Blend V2 loan migration on Stellar Testnet. Unaudited.</p></div>
           <div><h6>Product</h6><Link href="/login">Launch app</Link><a href="#l-how">How it works</a><a href="#l-checks">On-chain checks</a></div>
-          <div><h6>Trust</h6><Link href="/proof">Proof</Link><a href="https://github.com/Div1912/SwiftX" target="_blank" rel="noreferrer">Source code</a></div>
+          <div><h6>Trust</h6><Link href="/proof">Proof</Link><a href="https://github.com/Div1912/Switch" target="_blank" rel="noreferrer">Source code</a></div>
           <div><h6>Network</h6><a href="https://stellar.expert/explorer/testnet" target="_blank" rel="noreferrer">Stellar Testnet</a><a href="https://varialwallet.com" target="_blank" rel="noreferrer">Varial (Freighter)</a></div>
         </div>
         <div className="l-giant" id="l-giant">SWITCH</div>

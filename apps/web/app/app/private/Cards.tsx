@@ -30,7 +30,7 @@ function download(c: Kept) {
   a.href = url; a.download = fileName(c); a.click();
   URL.revokeObjectURL(url);
 }
-const mcpConfig = (c: Kept) => JSON.stringify({ mcpServers: { switch: { command: "node", args: ["/path/to/SwiftX/packages/mcp-server/dist/index.js"], env: { SWITCH_CARD_FILE: `/path/to/${fileName(c)}`, SWITCH_RELAY_URL: `${window.location.origin}/api/relay` } } } }, null, 2);
+const mcpConfig = (c: Kept) => JSON.stringify({ mcpServers: { switch: { command: "node", args: ["/path/to/Switch/packages/mcp-server/dist/index.js"], env: { SWITCH_CARD_FILE: `/path/to/${fileName(c)}`, SWITCH_RELAY_URL: `${window.location.origin}/api/relay` } } } }, null, 2);
 
 function ShareButtons({ card }: { card: Kept }) {
   const [done, setDone] = useState("");
