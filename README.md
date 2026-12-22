@@ -4,13 +4,19 @@
 
 # SWITCH
 
-### Borrow once, then do everything with that credit: move it, pay with it, share it and run a business on it.
+### Your Blend pool stopped lending. Move your whole loan out in one signature.
 
-**SWITCH is a credit layer on top of Blend V2 on Stellar.** Lock XLM, borrow USDC, and use that credit to pay people and bank QRs, hand out spending cards (public or private with zero-knowledge proofs), let an AI agent buy data over x402, and run payroll from a spreadsheet. When another pool gets cheaper, move your whole loan there in one signature, with no cash to repay first.
+**SWITCH is for anyone with a Blend V2 loan on Stellar.** When a pool goes On Ice or Frozen, or starts to look risky, leaving it today means finding cash for the whole debt, repaying, withdrawing and borrowing again somewhere else. SWITCH does it in **one transaction**: the open pool lends the repayment as a flash loan, the router repays, moves your collateral and borrows on the new pool. You need **no cash up front**, and if any check fails, nothing moves.
 
-**Other Blend tools protect your loan inside the pool it is in. SWITCH moves it to a better pool in one signature and puts the credit to work.**
+**This is happening on Mainnet now.** On Dec 21 only 1 of 6 Blend V2 pools took new loans, **$93,692 of debt** was still in the other five, and in one week borrowers repaid **$13.6M** in the On Ice Fixed pool by hand ([the scan](#the-problem)).
 
-**Don't have the right asset?** One screen lets you **swap** on Stellar's exchange, **buy** through a Stellar anchor, or **bridge USDC** to and from Base, Arbitrum and Ethereum with Circle, and you can **repay your loan with XLM**.
+| Try it | What you see |
+|---|---|
+| `npm install && npm run demo` | A fresh Testnet account opens a Blend loan and SWITCH moves it, printing every hash. No keys, no setup. |
+| **Exit desk** (`/exit` in the app) | Paste any Mainnet address: your Blend loans, which pools no longer lend, and the move SWITCH would make. Read only; SWITCH's contracts run on Testnet today. |
+| **Automatic moves** | Set a rule once. A keeper, or an AI agent, can then move the loan with no signature from you, and **MoveGuard refuses anything else on chain**. |
+
+Once the loan is in a good pool, the same app lets you use that credit: pay people and bank QRs, give someone a spending limit, private cards, payroll, and swap, buy or bridge the asset you need.
 
 The rules that protect your money are enforced by Soroban smart contracts, not by the app.
 
@@ -30,11 +36,16 @@ The rules that protect your money are enforced by Soroban smart contracts, not b
 
 ## The problem
 
-Borrowing on Stellar is easy to start and hard to live with. A Blend loan sits in one pool, and doing anything with it takes spare cash, several transactions, or handing over your keys.
+A Blend loan lives in one pool. When that pool stops lending, gets more expensive or looks risky, the only way out today is to find cash for the whole debt, repay, withdraw, deposit and borrow again, in several transactions.
+
+**Mainnet today, read with `npm run scan` (ledger 66109781, Dec 21, 2026):** of 6 Blend V2 pools, only Fixed v2.1 takes new borrowing. Fixed and YieldBlox are On Ice and three more are Frozen, with **$93,692 of debt** still in them. People are leaving those pools by hand: in the 7 days before the scan, borrowers repaid **$13.6M** of debt in the On Ice Fixed pool and 332 accounts took **$44.4M** of collateral out. The biggest single repay was $13.6M on Dec 15, and in Blend that debt has to be repaid before the collateral can leave. SWITCH does that move in one signature with a flash loan, so the borrower needs no cash up front. Anyone holding a Blend loan can paste their Mainnet address into the app's **Exit desk** (`/exit`, or `npm run switch -- exit <address>`) and see every position, which pools no longer lend, and the move to the open pool: the flash loan, health after (counting what they already hold there) and the borrow rate before and after. It reads chain data and sends nothing. Rate savings between pools are near zero right now, because almost all borrowing ($11.9M) already sits in the one open pool. The scan reads the pools and their events, sends nothing, needs no keys, and counts accounts without naming them; the result is on the app's Proof page.
+
+Pool risk is real too: in February 2026 a manipulated price drained more than $10 million from one Blend V2 pool ([BlockSec](https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain)). SWITCH cannot undo such a loss. It warns a borrower and lets them move while a verified way out still exists.
+
+Borrowers hit other walls too, and SWITCH handles these in the same app:
 
 | If you are | Today you have to |
 |---|---|
-| Paying more interest than another pool charges | Find cash for the **whole debt**, repay, withdraw, deposit and borrow again |
 | Holding XLM but need to pay in USDC | Sell your XLM, or borrow first and send later |
 | Owing USDC but holding XLM, or USDC on another chain | Find an exchange or a bridge, move the money yourself, then come back to repay |
 | A parent or team lead whose people need to spend | Send money up front, or share a key with no limit and no way to take it back |
@@ -42,20 +53,18 @@ Borrowing on Stellar is easy to start and hard to live with. A Blend loan sits i
 | Running payroll | Type each wallet and amount, one payment at a time |
 | New to crypto | Install an extension, store a seed phrase and copy 56-character addresses |
 
-Pool risk is real too: in February 2026 a manipulated price drained more than $10 million from one Blend V2 pool ([BlockSec](https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain)). SWITCH cannot undo such a loss. It warns a borrower and lets them move while a verified way out still exists.
-
-**Mainnet today, read with `npm run scan` (ledger 66109781, Dec 21, 2026):** of 6 Blend V2 pools, only Fixed v2.1 takes new borrowing. Fixed and YieldBlox are On Ice and three more are Frozen, with **$93,692 of debt** still in them. People are leaving those pools by hand: in the 7 days before the scan, borrowers repaid **$13.6M** of debt in the On Ice Fixed pool and 332 accounts took **$44.4M** of collateral out. The biggest single repay was $13.6M on Dec 15, and in Blend that debt has to be repaid before the collateral can leave. SWITCH does that move in one signature with a flash loan, so the borrower needs no cash up front. Anyone holding a Blend loan can paste their Mainnet address into the app's **Exit desk** (`/exit`, or `npm run switch -- exit <address>`) and see every position, which pools no longer lend, and the move to the open pool: the flash loan, health after (counting what they already hold there) and the borrow rate before and after. It reads chain data and sends nothing. Rate savings between pools are near zero right now, because almost all borrowing ($11.9M) already sits in the one open pool. The scan reads the pools and their events, sends nothing, needs no keys, and counts accounts without naming them; the result is on the app's Proof page.
-
 ## What you can do
 
-### 1. Move an expensive loan in one signature
-Your pool charges more than another one. SWITCH compares the pools, checks the new one, and moves your debt and collateral together. The new pool lends the repayment as a flash loan, so you need **no cash up front**. If any check fails, nothing moves.
+### 1. Move your loan out of a pool in one signature
+Your pool stopped lending, costs more than another, or looks risky. SWITCH compares the pools, checks the new one, and moves your debt and collateral together. The new pool lends the repayment as a flash loan, so you need **no cash up front**. If any check fails, nothing moves.
 
 <img width="820" alt="Compare pools and move a loan" src="./assets/screenshots/06-switch-compare.jpg" />
 
 **Or let it move itself.** With a passkey wallet, turn on Automatic moves: you sign twice, once to add MoveGuard as a signer that can only touch the router, the two pools and XLM, and once to set your rule (move when health on Pool A drops below your trigger or Pool A stops taking new loans, keep at least your minimum health after, at most once per cooldown). From then on a keeper can move the loan with no signature from you, and MoveGuard refuses anything else on chain. SWITCH's keeper (`/api/keeper/sweep`) finds every wallet that turned this on and moves the ones whose rule holds; a GitHub Actions schedule calls it every 15 minutes from the main branch. Anyone can run their own keeper with `npm run switch -- keeper <wallet>`.
 
 **AI agents can be the keeper, and the limit is on chain.** SWITCH's MCP server (`packages/mcp-server`) gives an agent such as Claude three loan tools: `switch_exit_plan` reads any Blend position on Mainnet and the exit from closed pools, `switch_guard_state` reads a wallet's rule, and `switch_keeper_move` sends the move. The agent holds only a Testnet key that pays the fee, never a key of the wallet, so MoveGuard decides: a wrong or tricked agent can only be refused. Proven on Testnet with `npx tsx scripts/move-guard-proof.ts --mcp`: an agent moved a loan through the MCP server ([`22843bf2…`](https://stellar.expert/explorer/testnet/tx/22843bf2f8e7e2f6a6991118982548beee625f0d67cee15936484989ba865fa3)) and its second try at once came back "MoveGuard refused: a move already happened within the cooldown".
+
+### Then put the credit to work
 
 ### 2. Borrow, pay and repay without selling your XLM
 Supply XLM and borrow USDC within a limit that still holds after a 20% price drop. When you pay, your wallet cash is used first and any shortfall is borrowed **in the same transaction**. Repay shows exactly how much brings you back to the health you want. A risk monitor watches both pools while the app is open.

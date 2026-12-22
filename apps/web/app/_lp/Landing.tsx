@@ -425,10 +425,10 @@ export default function Landing() {
           <div className="l-hero-copy">
             <div className="l-badge l-mono"><b />Blend V2 on Stellar · live on Testnet</div>
             <h1 className="l-h1 l-rv">Switch pools.<br /><span className="l-soft">In one transaction.</span></h1>
-            <p className="l-lede l-rv">Move your whole Blend loan to a better pool. One signature. No cash needed first. Checked on chain.</p>
+            <p className="l-lede l-rv">Your Blend pool stopped lending, costs too much or looks risky? Move the whole loan to an open pool. One signature. No cash needed first. Checked on chain.</p>
             <div className="l-ctas l-rv">
               <Link className="l-btn l-dark l-big" href="/login">Launch app <span className="l-dot"><Arrow /></span></Link>
-              <a className="l-link" href="#l-engrave">How it works</a>
+              <Link className="l-link" href="/exit">Check a Mainnet loan</Link>
             </div>
           </div>
           <div className="l-hint l-mono">Scroll<i /></div>
@@ -579,12 +579,12 @@ export default function Landing() {
 
       <section className="l-sec" id="l-savings" style={{ paddingTop: 40 }}><div className="l-wrap">
         <div className="l-split"><div className="l-hglass"><div className="l-eyebrow l-mono">Why move</div><h2 className="l-h2 l-rv">What could a move<br /><span className="l-soft">save you?</span></h2></div>
-          <p>Pools charge different rates. Slide to see what a lower one saves you in a year.</p></div>
+          <p>A pool can stop lending: on Mainnet on Dec 21, only 1 of 6 Blend V2 pools took new loans. Pools also charge different rates. Slide to see what a lower one saves you in a year.</p></div>
         <div className="l-nums" id="l-nums">
           <div className="l-n"><div className="v" data-to="1"><small>tx</small></div><p>One signature moves debt and collateral together.</p></div>
           <div className="l-n"><div className="v" data-to="0"><small>USDC</small></div><p>No cash needed first. A flash loan covers it.</p></div>
           <div className="l-n"><div className="v" data-to="3"><small>checks</small></div><p>Any failed check undoes the whole move.</p></div>
-          <div className="l-n"><div className="v" data-to="49"><small>tests</small></div><p>Tested on a real Blend V2 pool stack.</p></div>
+          <div className="l-n"><div className="v" data-to="63"><small>tests</small></div><p>Contract tests on a real Blend V2 pool stack.</p></div>
         </div>
         <div className="l-fee">
           <div className="l-fee-in"><h3>Your loan.</h3>
