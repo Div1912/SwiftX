@@ -20,14 +20,7 @@ const BACKSTOPS = {
 
 // Blend V2 pools that the reward zones no longer list (most went On Ice or Frozen after Feb 2026). Gathered from
 // public Stellar app configs; each one is checked on chain below (a contract that is not a Blend pool fails get_config).
-const KNOWN_POOLS: Record<string, string> = {
-  CBAKAZUEJBAFA2DCGBRS2WKJT3FNIMJBHTFL76AY7XMAVEINQNNIQWAO: "Fixed v2.1",
-  CAJJZSGMMM3PD7N33TAPHGBUGTB43OC73HVIK2L2G6BNGGGYOSSYBXBD: "Fixed",
-  CCCCIQSDILITHMM7PBSLVDT5MISSY7R26MNZXCX4H7J5JQ5FPIYOGYFS: "YieldBlox",
-  CAE7QVOMBLZ53CDRGK3UNRRHG5EZ5NQA7HHTFASEMYBWHG6MDFZTYHXC: "",
-  CBYOBT7ZCCLQCBUYYIABZLSEGDPEUWXCUXQTZYOG3YBDR7U357D5ZIRF: "",
-  CDMAVJPFXPADND3YRL4BSM3AKZWCTFMX27GLLXCML3PD62HEQS5FPVAI: "",
-};
+const { MAINNET_POOLS: KNOWN_POOLS } = await import("../sdk/exit");
 
 const usd = (v: bigint) => `$${Number(fmt(v, 7)).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 

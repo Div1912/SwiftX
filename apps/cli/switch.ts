@@ -14,6 +14,7 @@ import { migrationHistory } from "../../sdk/history";
 import { guardPrice, guardReadings } from "../../sdk/price-guard";
 import { moveStats } from "../../sdk/stats";
 import { guardState, keeperMove } from "../../sdk/keeper";
+import { exitReport } from "../../sdk/exit";
 import { Keypair } from "@stellar/stellar-sdk";
 
 const pools: Record<string, string> = deploy.pools;
@@ -158,6 +159,15 @@ try {
     if (!process.env.SWITCH_KEEPER_SECRET) { const fb = await fetch(`https://friendbot.stellar.org/?addr=${payer.publicKey()}`); if (!fb.ok) throw new Error(`Friendbot ${fb.status}`); }
     const r = await keeperMove({ guard: g.contract, router: deploy.router, poolA: deploy.pools.A, poolB: deploy.pools.B, debt: deploy.assets.USDC, collateral: deploy.assets.XLM }, rest[0], payer);
     console.log(`moved: ${r.status} ${r.explorer}`);
+  } else if (cmd === "exit" && rest[0]) {
+    // Read only, on Stellar Mainnet: this account's Blend positions and the move SWITCH would make.
+    const r = await exitReport(rest[0]);
+    const line = (l: { amount: bigint; symbol: string; usd: bigint }[]) => l.map((x) => `${fmt(x.amount, 7)} ${x.symbol} ($${fmt(x.usd, 7)})`).join(", ");
+    console.log(`Mainnet ledger ${r.ledger}: ${r.positions.length} Blend positions`);
+    for (const p of r.positions) {
+      console.log(`\n${p.name} (${p.status})${p.debt.length ? `\n  debt ${line(p.debt)}` : ""}${p.collateral.length ? `\n  collateral ${line(p.collateral)}` : ""}\n  health ${p.health === null ? "no debt" : fmt(p.health, 7)}\n  ${p.advice}`);
+      if (p.move) console.log(`  move to ${p.move.toName}: flash loan ${line(p.move.flashLoan)}, health after ${p.move.healthAfter === null ? "?" : fmt(p.move.healthAfter, 7)}${p.move.blockers.length ? `, blocked: ${p.move.blockers.join("; ")}` : ""}`);
+    }
   } else if (cmd === "moves") {
     const routers = [...new Set([...deploy.history.routers, ...deploy.routes.map((r) => r.router)])];
     const st = await moveStats(routers, [deploy.moveGuard.contract]);
@@ -165,7 +175,7 @@ try {
     console.log(`  ${st.moves} moves, ${st.wallets} wallets (${st.smartWallets} smart wallets), ${st.automatic} automatic through MoveGuard`);
     for (const m of st.latest) console.log(`  ${m.at}  ${m.borrower}  https://stellar.expert/explorer/testnet/tx/${m.hash}`);
     console.log("This includes the team's own test runs and every npm run demo.");
-  } else console.log("usage:\n  switch prices\n  switch moves\n  switch keeper <smart wallet>\n  switch inspect <wallet>\n  switch quote <A> <B> --owner <wallet> [--buffer-bps 10]\n  switch compare <wallet>\n  switch watch <wallet> [--interval 30] [--once]\n  switch history <wallet>");
+  } else console.log("usage:\n  switch exit <mainnet address>\n  switch prices\n  switch moves\n  switch keeper <smart wallet>\n  switch inspect <wallet>\n  switch quote <A> <B> --owner <wallet> [--buffer-bps 10]\n  switch compare <wallet>\n  switch watch <wallet> [--interval 30] [--once]\n  switch history <wallet>");
 } catch (e) {
   console.error(`error: ${(e as Error).message}`);
   process.exitCode = 1;

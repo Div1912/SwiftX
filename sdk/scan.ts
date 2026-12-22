@@ -2,7 +2,7 @@
 // Pure planning math (planMoves) is separate from chain reads (readPoolReserves) so it can be tested offline.
 // Integer math only. Rates are 7 decimals (1_0000000 = 100%); USD values are 7 decimals.
 import { xdr } from "@stellar/stellar-sdk";
-import { SCALAR_12, SCALAR_7, addr, ceilDiv, read } from "./positions";
+import { NET, SCALAR_12, SCALAR_7, addr, ceilDiv, readOn, type Net } from "./positions";
 import { borrowApr, toApy, type RateConfig, type RateData } from "./rates";
 
 export interface PoolReserve {
@@ -118,7 +118,8 @@ export const POOL_STATUS = ["Admin Active", "Active", "Admin On Ice", "On Ice", 
  * Frozen) is still read, because its borrowers can repay and leave, but it is marked closed so nothing moves into it.
  * A pool still in Setup is skipped.
  */
-export async function readPoolReserves(pool: string): Promise<{ status: number; reserves: PoolReserve[] }> {
+export async function readPoolReserves(pool: string, net: Net = NET): Promise<{ status: number; reserves: PoolReserve[] }> {
+  const read = <T,>(c: string, fn: string, ...a: xdr.ScVal[]) => readOn<T>(net, c, fn, ...a);
   const { value: cfg } = await read<PoolConfig>(pool, "get_config");
   const status = Number(cfg.status);
   if (status >= 6) return { status, reserves: [] };
@@ -225,7 +226,7 @@ export async function poolActivity(pool: string, reserves: PoolReserve[], fromLe
   for (let i = 0; i < list.length; i += 8) {
     await Promise.all(list.slice(i, i + 8).map(async (a) => {
       try {
-        const { value } = await read<Positions>(pool, "get_positions", addr(a));
+        const { value } = await readOn<Positions>(NET, pool, "get_positions", addr(a));
         const h = scanHealth(value, reserves);
         if (h.debtUsd > 0n) owing.push({ address: a, pool, ...h });
       } catch { /* not readable: skip */ }

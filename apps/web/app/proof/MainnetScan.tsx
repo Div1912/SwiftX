@@ -53,7 +53,7 @@ export function MainnetScan() {
       <p className="muted" style={{ margin: "10px 0 0", fontSize: 13 }}>
         Read from Stellar Mainnet at ledger {scan.ledger} ({scan.at.slice(0, 10)}) with each pool&apos;s own oracle and Blend&apos;s rate model; repays and withdrawals come from the pools&apos; own events since ledger {scan.activityWindow.fromLedger}. Accounts are counted, not named. Sends nothing.
         It cannot see whether the open pool accepts each borrower&apos;s collateral. SWITCH moves loans on Testnet today; mainnet needs an audit first.
-        Reproduce with <span className="mono">npm run scan</span>.
+        Reproduce with <span className="mono">npm run scan</span>. Hold a Blend loan? Check it on the <a href="/exit">Exit desk</a>.
       </p>
     </section>
   );
