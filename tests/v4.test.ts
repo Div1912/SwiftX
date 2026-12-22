@@ -212,13 +212,15 @@ test("store and records: replay claims hold, a database failure is not treated a
 });
 
 // ---------- MCP ----------
-test("mcp: five tools; the handlers validate input and pass exact amounts to the agent", async () => {
+test("mcp: card and loan tools; the handlers validate input and pass exact amounts to the agent", async () => {
   const calls: unknown[] = [];
   const actions = {
     checkBudget: async () => ({ cardStatus: "active", cardRemaining: 5n, cardLimit: 10n, expiryLedger: 9, ledger: 1, vaultDebt: 0n, vaultHeadroom: 3n, effectiveSpendable: 3n }),
     zkPay: async (_: unknown, r: unknown) => { calls.push(r); return { ok: false, stage: "critic", error: "merchant is not on the allowlist" }; },
     payX402: async (_: unknown, r: unknown) => { calls.push(r); return { ok: true, data: 1, transaction: hex(1), amount: 20_000000n, paid: true }; },
     repay: async () => ({}), scan: async () => ({ vaultPool: "B" }),
+    guard: async () => ({ installed: true, triggered: false, rule: { trigger_hf: 12_000000n, min_hf_after: 11_000000n, cooldown: 86_400n } }),
+    move: async (r: unknown, w: string) => { calls.push({ r, w }); throw new Error("MoveGuard refused: the rule does not hold now"); },
   } as unknown as Actions;
   const config = configFrom({ SWITCH_CARD_FILE: "card.json" }, "zk");
   const server = createServer(createTools(config, actions, () => ({}) as never));
@@ -227,7 +229,7 @@ test("mcp: five tools; the handlers validate input and pass exact amounts to the
   await Promise.all([server.connect(a), client.connect(b)]);
   const call = async (name: string, args: Record<string, unknown> = {}) => (await client.callTool({ name, arguments: args })) as { isError?: boolean; content: { text: string }[] };
 
-  assert.deepEqual((await client.listTools()).tools.map((t) => t.name).sort(), ["switch_check_budget", "switch_pay_x402", "switch_refinance_scan", "switch_repay_debt", "switch_zk_pay"]);
+  assert.deepEqual((await client.listTools()).tools.map((t) => t.name).sort(), ["switch_check_budget", "switch_exit_plan", "switch_guard_state", "switch_keeper_move", "switch_pay_x402", "switch_refinance_scan", "switch_repay_debt", "switch_zk_pay"]);
   assert.match((await call("switch_check_budget")).content[0].text, /"effectiveSpendable": "0.0000003 USDC"/);
   assert.match((await call("switch_zk_pay", { recipient: merchant, amount_usdc: "2.5", expected_revenue_usdc: "3", merchant_name: "m", category: "c", invoice_id: "i" })).content[0].text, /allowlist/);
   assert.equal((calls[0] as { amount: bigint }).amount, 25_000000n);
@@ -237,5 +239,19 @@ test("mcp: five tools; the handlers validate input and pass exact amounts to the
   const repay = await call("switch_repay_debt", { amount_usdc: "1" });
   assert.equal(repay.isError, true);
   assert.match(repay.content[0].text, /SWITCH_REVENUE_SECRET/);
+
+  // Loan tools: no card needed. A keeper move without a keeper key, or for a classic account, never reaches the chain.
+  const wallet = "C" + "A".repeat(55);
+  assert.match((await call("switch_guard_state", { wallet })).content[0].text, /"moveWhenHealthBelow": "1.2000000"[\s\S]*"canMoveNow": false/);
+  assert.match((await call("switch_keeper_move", { wallet })).content[0].text, /SWITCH_KEEPER_SECRET/);
+  const keeper = createServer(createTools(configFrom({ SWITCH_KEEPER_SECRET: Keypair.random().secret() }, "zk"), actions));
+  const kc = new Client({ name: "test", version: "1" });
+  const [c1, c2] = InMemoryTransport.createLinkedPair();
+  await Promise.all([keeper.connect(c1), kc.connect(c2)]);
+  assert.equal((await kc.callTool({ name: "switch_keeper_move", arguments: { wallet: merchant } })).isError, true, "a G account is not a smart wallet");
+  assert.match(((await kc.callTool({ name: "switch_keeper_move", arguments: { wallet } })) as { content: { text: string }[] }).content[0].text, /"refused": "MoveGuard refused: the rule does not hold now"/);
+  assert.equal((calls.at(-1) as { w: string }).w, wallet);
+  assert.match(((await kc.callTool({ name: "switch_check_budget", arguments: {} })) as { content: { text: string }[] }).content[0].text, /SWITCH_CARD_FILE/);
+  await kc.close();
   await client.close();
 });

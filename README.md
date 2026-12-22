@@ -55,6 +55,8 @@ Your pool charges more than another one. SWITCH compares the pools, checks the n
 
 **Or let it move itself.** With a passkey wallet, turn on Automatic moves: you sign twice, once to add MoveGuard as a signer that can only touch the router, the two pools and XLM, and once to set your rule (move when health on Pool A drops below your trigger or Pool A stops taking new loans, keep at least your minimum health after, at most once per cooldown). From then on a keeper can move the loan with no signature from you, and MoveGuard refuses anything else on chain. SWITCH's keeper (`/api/keeper/sweep`) finds every wallet that turned this on and moves the ones whose rule holds; a GitHub Actions schedule calls it every 15 minutes from the main branch. Anyone can run their own keeper with `npm run switch -- keeper <wallet>`.
 
+**AI agents can be the keeper, and the limit is on chain.** SWITCH's MCP server (`packages/mcp-server`) gives an agent such as Claude three loan tools: `switch_exit_plan` reads any Blend position on Mainnet and the exit from closed pools, `switch_guard_state` reads a wallet's rule, and `switch_keeper_move` sends the move. The agent holds only a Testnet key that pays the fee, never a key of the wallet, so MoveGuard decides: a wrong or tricked agent can only be refused. Proven on Testnet with `npx tsx scripts/move-guard-proof.ts --mcp`: an agent moved a loan through the MCP server ([`22843bf2…`](https://stellar.expert/explorer/testnet/tx/22843bf2f8e7e2f6a6991118982548beee625f0d67cee15936484989ba865fa3)) and its second try at once came back "MoveGuard refused: a move already happened within the cooldown".
+
 ### 2. Borrow, pay and repay without selling your XLM
 Supply XLM and borrow USDC within a limit that still holds after a 20% price drop. When you pay, your wallet cash is used first and any shortfall is borrowed **in the same transaction**. Repay shows exactly how much brings you back to the health you want. A risk monitor watches both pools while the app is open.
 
@@ -474,6 +476,7 @@ The app's Proof page shows a live count of loan moves read from router events (`
 | `npm run demo` from a fresh account: loan opened on pool A, then moved to B by the router that checks PriceGuard | [`de34026f…f0b6`](https://stellar.expert/explorer/testnet/tx/de34026fbf758ad1a65d5b6b705ec21b5bb78fe4e1a279f3de41ed87c94bf0b6) · [`8195db41…bec`](https://stellar.expert/explorer/testnet/tx/8195db4185b3a1e3c5361af24a4b12c663991e3cc536716b7998c2e681ed9bec) |
 | PriceGuard deployed with its three feeds (no admin) | [`4d7bdb8b…e460`](https://stellar.expert/explorer/testnet/tx/4d7bdb8bafd66a5032c9f107101c1444981bf14ea3ded457ccadf6f04570e460) |
 | A keeper moved a smart wallet's loan with no owner signature, approved by MoveGuard; a second try at once was refused (cooldown) | [`d2773aba…` rule](https://stellar.expert/explorer/testnet/tx/d2773abac165d4450be7161ec5db1c9e0be707d554783d47ded436ca793c9405) · [`fd14fd8f…` move](https://stellar.expert/explorer/testnet/tx/fd14fd8f37b60886d5e6f906582de25db5e28135f24a7d36bf01db0c7f57bdbc) |
+| An AI agent moved a loan through the SWITCH MCP server with only a fee key, under the deployed MoveGuard; its second try was refused (cooldown) | [`9192e009…` rule](https://stellar.expert/explorer/testnet/tx/9192e009ad2a80e1a3d292a159a89cd134aa9f23b108300184e00972fe2f1ed5) · [`22843bf2…` move](https://stellar.expert/explorer/testnet/tx/22843bf2f8e7e2f6a6991118982548beee625f0d67cee15936484989ba865fa3) |
 | Move reverted: health below the user's minimum | [`e095bd5a…3e4a`](https://stellar.expert/explorer/testnet/tx/e095bd5a54d4e6a255ebae6e2ce6d47178fb3c1c02b7364a0059a89557a43e4a) |
 | Paid 7 USDC: cash plus borrowing in one transaction | [`585d7d58…5859`](https://stellar.expert/explorer/testnet/tx/585d7d583895e6691f942b8de69df095e6b42516edff7593964335e3caf05859) |
 | A spender with no collateral paid on a credit line | [`a2063add…8560`](https://stellar.expert/explorer/testnet/tx/a2063adddc634cad64b3a6dfce499bdd509bf9869aa7be82b0aa9ead74638560) |
@@ -579,7 +582,7 @@ Switch/
 │       │                         # business, cashout, gaian, activity, data, faucet, v4
 │       └── lib/                  # wallet, passkey, server helpers, shared UI
 ├── zk/                           # circuit, proving keys and scripts
-├── packages/mcp-server/          # MCP server for AI agents
+├── packages/mcp-server/          # MCP server for AI agents: cards, x402, exit plans, guarded loan moves
 ├── scripts/                      # scripts that reproduce the Testnet proofs
 ├── supabase/schema.sql           # optional tables (row level security on)
 ├── tests/                        # node:test unit tests
@@ -595,7 +598,7 @@ Switch/
 - **Bridging** was run live from Stellar to Base Sepolia. The other direction needs test ETH in a browser wallet and has not been run live yet.
 - **Price check:** the router checks pool B's price against PriceGuard, which needs two of Reflector, RedStone and Chainlink to be fresh and within 1.5% of each other. RedStone and Chainlink write on price moves plus a daily heartbeat, so PriceGuard accepts their prices for up to 24 hours, and the router still needs the newest reading to be under 30 minutes old. The pools themselves still read Reflector alone through the adapter.
 - **Zero-knowledge setup** was done by one person. Whoever kept its randomness could forge proofs, up to a vault's safety floor. Privacy is only as large as the number of cards in a vault.
-- **Automatic moves:** MoveGuard, the keeper code and the relay rules are proven on Testnet with an Ed25519 signer standing in for the passkey (`scripts/move-guard-proof.ts`). The in-app Turn on flow asks a real passkey to sign and was not run by an automated test. SWITCH's keeper runs when you press Run the keeper now and, from the main branch, every 15 minutes on a GitHub Actions schedule; GitHub may delay scheduled runs.
+- **Automatic moves:** MoveGuard, the keeper code and the relay rules are proven on Testnet with an Ed25519 signer standing in for the passkey (`scripts/move-guard-proof.ts`, and with `--mcp` through the MCP server). The in-app Turn on flow asks a real passkey to sign and was not run by an automated test. SWITCH's keeper runs when you press Run the keeper now and, from the main branch, every 15 minutes on a GitHub Actions schedule; GitHub may delay scheduled runs.
 - **Passkey wallets are experimental.** A lost passkey means a lost wallet. Download your vault's view key: it is kept only in that browser.
 - **Bank payouts are simulated.** A real deployment needs a licensed off-ramp partner.
 - **Credit and card vaults:** the owner carries the liquidation risk. Chain events cover only about 7 days, so older items come from saved records or a pasted address.

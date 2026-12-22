@@ -56,6 +56,14 @@
       "setRule": "d2773abac165d4450be7161ec5db1c9e0be707d554783d47ded436ca793c9405",
       "keeperMove": "fd14fd8f37b60886d5e6f906582de25db5e28135f24a7d36bf01db0c7f57bdbc",
       "note": "keeper sent SwitchRouter.migrate with only a Policy signature; a second try at once was refused with MoveGuard error 7 (Cooldown). Rerun: npx tsx scripts/move-guard-proof.ts"
+    },
+    "mcpProof": {
+      "wallet": "CDIC573YCVXATG3QRY7C4EZNRYZDRKLIZTCLNLG55RMUYYV3TXPPPRFH",
+      "openLoan": "3363129e7357ef1a71d68c191aa819a44da841af1bb792b27a9785113a0ba585",
+      "addPolicySigner": "be72410e0200dbd1669dc1151c7375759601b91f04563602caf73299c58d40c4",
+      "setRule": "9192e009ad2a80e1a3d292a159a89cd134aa9f23b108300184e00972fe2f1ed5",
+      "agentMove": "22843bf2f8e7e2f6a6991118982548beee625f0d67cee15936484989ba865fa3",
+      "note": "an AI agent client called switch_guard_state and switch_keeper_move on the SWITCH MCP server holding only a fee key; a second switch_keeper_move at once was refused with MoveGuard error 7 (Cooldown). Rerun: npx tsx scripts/move-guard-proof.ts --mcp"
     }
   },
   "discovery": {

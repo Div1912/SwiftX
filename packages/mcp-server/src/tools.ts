@@ -1,9 +1,13 @@
-// The five SWITCH tools. The agent holds only a card file (card secret): no XLM, no USDC, no sponsor key. A revenue key
-// is optional and only needed to repay from the agent's own earnings.
+// The SWITCH tools for AI agents. Card tools: the agent holds only a card file (card secret), no XLM, no USDC, no sponsor
+// key; a revenue key is optional and only needed to repay from the agent's own earnings. Loan tools: the agent can read
+// any Blend position and act as a keeper for a smart wallet, but it holds no key of that wallet. MoveGuard on chain
+// approves only the one move the owner's rule allows, so the worst a wrong or tricked agent can do is be refused.
 import { Keypair, Asset, Operation, TransactionBuilder, Networks } from "@stellar/stellar-sdk";
 import { promises as fs } from "node:fs";
 import deploy from "../../../apps/cli/testnet.json";
 import { checkBudget, payX402, zkPay, type AgentEnv } from "../../../sdk/agent";
+import { exitReport, type ExitLine } from "../../../sdk/exit";
+import { guardState, keeperMove, type GuardRoute } from "../../../sdk/keeper";
 import type { CardFile } from "../../../sdk/card";
 import type { CriticPolicy } from "../../../sdk/critic";
 import { USDC_CLASSIC, tokenBalance } from "../../../sdk/credit";
@@ -12,7 +16,7 @@ import { NET, addr, fmt, getPosition, parseUnits, server } from "../../../sdk/po
 import { i128 } from "../../../sdk/private";
 import { executeCall, executeClassic } from "../../../sdk/tx";
 
-export interface ServerConfig { cardFile: string; relayUrl: string; artifacts: { wasm: string; zkey: string }; policy: CriticPolicy; revenueSecret?: string }
+export interface ServerConfig { cardFile?: string; relayUrl: string; artifacts: { wasm: string; zkey: string }; policy: CriticPolicy; revenueSecret?: string; keeperSecret?: string }
 
 const units = (text: string, what: string) => {
   const v = parseUnits(text, 7);
@@ -22,7 +26,6 @@ const units = (text: string, what: string) => {
 export const usdc = (v: bigint) => `${fmt(v, 7)} USDC`;
 
 export function configFrom(env: Record<string, string | undefined>, defaultZkDir: string): ServerConfig {
-  if (!env.SWITCH_CARD_FILE) throw new Error("set SWITCH_CARD_FILE to the card file the sponsor gave this agent");
   const int = (v: string | undefined, d: number) => { const n = v === undefined ? d : Number(v); if (!Number.isInteger(n) || n < 0) throw new Error(`not a whole number: ${v}`); return n; };
   const zk = env.SWITCH_ZK_DIR ?? defaultZkDir;
   return {
@@ -35,6 +38,7 @@ export function configFrom(env: Record<string, string | undefined>, defaultZkDir
       burstMax: int(env.SWITCH_BURST_MAX, 3), burstWindowSec: int(env.SWITCH_BURST_WINDOW_SEC, 600), minMarginBps: int(env.SWITCH_MIN_MARGIN_BPS, 500),
     },
     revenueSecret: env.SWITCH_REVENUE_SECRET,
+    keeperSecret: env.SWITCH_KEEPER_SECRET,
   };
 }
 
@@ -44,16 +48,26 @@ export const cardStore = (file: string) => ({
   saveCard: async (c: CardFile) => { await fs.writeFile(`${file}.tmp`, JSON.stringify(c, null, 2), { mode: 0o600 }); await fs.rename(`${file}.tmp`, file); },
 });
 
-export const agentEnv = (c: ServerConfig, extra: Partial<AgentEnv> = {}): AgentEnv => ({
+export const agentEnv = (c: ServerConfig, extra: Partial<AgentEnv> = {}): AgentEnv => {
+  if (!c.cardFile) throw new Error("this server has no card (SWITCH_CARD_FILE): set it to the card file the sponsor gave this agent");
+  return {
   vaultId: deploy.private.vault, pool: deploy.pools.B, debtAsset: deploy.assets.USDC, networkPassphrase: NET.passphrase,
   relayUrl: c.relayUrl, artifacts: c.artifacts, server: server(), policy: c.policy, ...cardStore(c.cardFile),
   log: (l) => console.error(`[switch] ${l}`), ...extra,
-});
+  };
+};
+
+/** The route MoveGuard guards on Testnet (router v4, pool A to pool B, USDC debt, XLM collateral). */
+export const moveRoute: GuardRoute = { guard: deploy.moveGuard.contract, router: deploy.router, poolA: deploy.pools.A, poolB: deploy.pools.B, debt: deploy.assets.USDC, collateral: deploy.assets.XLM };
+const health = (v: bigint | null) => (v === null ? null : fmt(v, 7));
+const lines = (l: ExitLine[]) => l.map((x) => ({ asset: x.symbol, amount: fmt(x.amount, 7), usd: fmt(x.usd, 7) }));
+const apy = (v: bigint | null) => (v === null ? null : `${fmt(v * 100n, 7)}%`);
 
 export interface Actions {
   checkBudget: typeof checkBudget; zkPay: typeof zkPay; payX402: typeof payX402;
   repay: (secret: string, amount: bigint, sweep: bigint) => Promise<object>;
   scan: () => Promise<object>;
+  exit?: typeof exitReport; guard?: typeof guardState; move?: typeof keeperMove;
 }
 
 /** Repay the vault from the agent's revenue account, then optionally send profit to the sponsor. */
@@ -86,7 +100,7 @@ async function scan(): Promise<object> {
   };
 }
 
-export const realActions: Actions = { checkBudget, zkPay, payX402, repay, scan };
+export const realActions: Actions = { checkBudget, zkPay, payX402, repay, scan, exit: exitReport, guard: guardState, move: keeperMove };
 
 /** Tool handlers, separate from the transport so they can be tested. */
 export function createTools(c: ServerConfig, a: Actions = realActions, env: () => AgentEnv = () => agentEnv(c)) {
@@ -114,6 +128,34 @@ export function createTools(c: ServerConfig, a: Actions = realActions, env: () =
       return a.repay(c.revenueSecret, units(i.amount_usdc, "amount_usdc"), i.profit_usdc ? units(i.profit_usdc, "profit_usdc") : 0n);
     },
     async switch_refinance_scan() { return a.scan(); },
+    async switch_exit_plan(i: { account: string }) {
+      const r = await (a.exit ?? exitReport)(i.account);
+      return {
+        network: "mainnet", account: r.account, ledger: r.ledger, openPools: r.openPools,
+        positions: r.positions.map((p) => ({
+          pool: p.name, poolId: p.pool, status: p.status, open: p.open, health: health(p.health), debt: lines(p.debt), collateral: lines(p.collateral), advice: p.advice,
+          move: p.move && { to: p.move.toName, toId: p.move.to, flashLoan: lines(p.move.flashLoan), healthAfter: health(p.move.healthAfter), borrowApyNow: apy(p.move.apyNow), borrowApyAfter: apy(p.move.apyAfter), oneMove: p.move.oneMove, blockers: p.move.blockers },
+        })),
+        note: "Read only. SWITCH sends nothing on Mainnet; amounts have 7 decimals and usd comes from each pool's own oracle.",
+      };
+    },
+    async switch_guard_state(i: { wallet: string }) {
+      const st = await (a.guard ?? guardState)(moveRoute.guard, i.wallet);
+      return {
+        network: "testnet", moveGuard: moveRoute.guard, wallet: i.wallet, installed: st.installed, triggered: st.triggered,
+        rule: st.rule && { moveWhenHealthBelow: health(st.rule.trigger_hf), minHealthAfter: health(st.rule.min_hf_after), cooldownSeconds: Number(st.rule.cooldown) },
+        canMoveNow: st.installed && !!st.rule && st.triggered,
+      };
+    },
+    async switch_keeper_move(i: { wallet: string }) {
+      if (!c.keeperSecret) throw new Error("this server has no keeper key (SWITCH_KEEPER_SECRET): a Testnet account that pays the fee. It needs no key of the wallet.");
+      try {
+        const r = await (a.move ?? keeperMove)(moveRoute, i.wallet, Keypair.fromSecret(c.keeperSecret));
+        return r.status === "confirmed" ? { moved: true, transaction: r.hash, explorer: r.explorer } : { moved: false, transaction: r.hash, error: r.error };
+      } catch (e) {
+        return { moved: false, refused: (e as Error).message.slice(0, 200) };
+      }
+    },
   };
 }
 export type Tools = ReturnType<typeof createTools>;

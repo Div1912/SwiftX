@@ -6,6 +6,9 @@
 // 4. a separate keeper account submits SwitchRouter.migrate with only a `Signature::Policy` entry: the owner signs nothing
 // 5. the keeper tries again at once and MoveGuard refuses (cooldown)
 // Usage: npx tsx scripts/move-guard-proof.ts   (run `stellar contract build` first). Keys are fresh and not saved.
+// With --mcp: skip step 1 and use the deployed MoveGuard, and run steps 4 and 5 as an AI agent would, through the SWITCH
+// MCP server (packages/mcp-server, run `npm run mcp:build` first) with only a keeper key: switch_guard_state, then
+// switch_keeper_move, then switch_keeper_move again, which MoveGuard refuses.
 import { readFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { authorizeEntry, scValToNative, Address, Keypair, Operation, StrKey, TransactionBuilder, hash, nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
@@ -14,6 +17,10 @@ import { NET, addr, fmt, getPosition, read, server } from "../sdk/positions";
 import { executeCall, executeOp, waitForTx, type Receipt, type Signer } from "../sdk/tx";
 import { openPositionRequests, submitArgs } from "../sdk/credit";
 import { GUARD_ERRORS, keeperMove, moveContracts, policySigner } from "../sdk/keeper";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+
+const MCP = process.argv.includes("--mcp");
 
 const FRIENDBOT = process.env.SWITCH_FRIENDBOT ?? "https://friendbot.stellar.org";
 const WALLET_WASM = "97ce047884106b1c6c3bb40b8973cc48db1c4dad95c9e20462bf2c701daa764e"; // Passkey Kit wallet the app deploys
@@ -98,17 +105,21 @@ async function main() {
   const asOwner = (payload: Buffer) => signatures([[keyEd25519(ownerPk), vec(sym("Ed25519"), xdr.ScVal.scvBytes(Buffer.from(owner.sign(payload))))]]);
   console.log(`owner ${owner.publicKey()}, keeper ${keeper.publicKey()} (fresh, not saved)`);
 
-  console.log("\n1. Deploy MoveGuard");
-  const wasm = readFileSync("target/wasm32v1-none/release/move_guard.wasm");
-  ok("upload", await executeOp(Operation.uploadContractWasm({ wasm }), owner.publicKey(), ownerSign));
-  const route = struct([
-    ["router", addr(deploy.router)], ["receiver", addr(deploy.receiver)], ["pool_a", addr(A)], ["pool_b", addr(B)],
-    ["debt_asset", addr(USDC)], ["coll_asset", addr(XLM)],
-  ]);
-  const gSalt = randomBytes(32);
-  const guard = contractId(owner.publicKey(), gSalt);
-  const guardDeploy = ok("deploy", await executeOp(Operation.createCustomContract({ address: new Address(owner.publicKey()), wasmHash: createHash("sha256").update(wasm).digest(), salt: gSalt, constructorArgs: [route] }), owner.publicKey(), ownerSign));
-  console.log(`  MoveGuard ${guard}`);
+  let guard = deploy.moveGuard.contract, guardDeploy = deploy.moveGuard.deployTx;
+  if (MCP) console.log(`\n1. Use the deployed MoveGuard ${guard}`);
+  else {
+    console.log("\n1. Deploy MoveGuard");
+    const wasm = readFileSync("target/wasm32v1-none/release/move_guard.wasm");
+    ok("upload", await executeOp(Operation.uploadContractWasm({ wasm }), owner.publicKey(), ownerSign));
+    const route = struct([
+      ["router", addr(deploy.router)], ["receiver", addr(deploy.receiver)], ["pool_a", addr(A)], ["pool_b", addr(B)],
+      ["debt_asset", addr(USDC)], ["coll_asset", addr(XLM)],
+    ]);
+    const gSalt = randomBytes(32);
+    guard = contractId(owner.publicKey(), gSalt);
+    guardDeploy = ok("deploy", await executeOp(Operation.createCustomContract({ address: new Address(owner.publicKey()), wasmHash: createHash("sha256").update(wasm).digest(), salt: gSalt, constructorArgs: [route] }), owner.publicKey(), ownerSign));
+    console.log(`  MoveGuard ${guard}`);
+  }
 
   console.log("\n2. Make a smart wallet (Passkey Kit wallet code, Ed25519 admin)");
   const wSalt = randomBytes(32);
@@ -125,9 +136,27 @@ async function main() {
   const { value: trig } = await read<boolean>(guard, "triggered", addr(wallet));
   console.log(`  triggered now: ${trig}`);
 
-  console.log("\n4. Keeper moves the loan. The owner signs nothing.");
   const guardRoute = { guard, router: deploy.router, poolA: A, poolB: B, debt: USDC, collateral: XLM };
-  const move = ok("SwitchRouter.migrate sent by the keeper (sdk/keeper.ts, the same code as the app's keeper)", await keeperMove(guardRoute, wallet, keeper));
+  let agent: Client | null = null;
+  const tool = async (name: string, args: Record<string, unknown>) => {
+    const r = (await agent!.callTool({ name, arguments: args })) as { isError?: boolean; content: { text: string }[] };
+    if (r.isError) throw new Error(`${name}: ${r.content[0].text}`);
+    return JSON.parse(r.content[0].text) as Record<string, unknown>;
+  };
+  let move: string;
+  if (MCP) {
+    console.log("\n4. An AI agent moves the loan through the SWITCH MCP server. It holds only the keeper key; the owner signs nothing.");
+    agent = new Client({ name: "move-guard-proof", version: "1" });
+    await agent.connect(new StdioClientTransport({ command: process.execPath, args: ["packages/mcp-server/dist/index.js"], env: { ...process.env, SWITCH_KEEPER_SECRET: keeper.secret() } as Record<string, string>, stderr: "inherit" }));
+    console.log(`  switch_guard_state: ${JSON.stringify(await tool("switch_guard_state", { wallet }))}`);
+    const r = await tool("switch_keeper_move", { wallet });
+    console.log(`  switch_keeper_move: ${JSON.stringify(r)}`);
+    if (r.moved !== true) throw new Error("the agent's move did not go through");
+    move = String(r.transaction);
+  } else {
+    console.log("\n4. Keeper moves the loan. The owner signs nothing.");
+    move = ok("SwitchRouter.migrate sent by the keeper (sdk/keeper.ts, the same code as the app's keeper)", await keeperMove(guardRoute, wallet, keeper));
+  }
   for (const p of [A, B]) {
     const pos = await getPosition(p, wallet);
     console.log(`  ${p === A ? "pool A" : "pool B"}: ${pos.lines.map((l) => `${l.asset === XLM ? "XLM" : "USDC"} coll ${fmt(l.collateral, 7)} debt ${fmt(l.debt, 7)}`).join(", ") || "empty"}`);
@@ -136,12 +165,17 @@ async function main() {
   console.log("\n5. Owner opens a new loan on pool A; the keeper tries to move it at once");
   ok("open another loan on pool A (50 XLM in, 1 USDC out)", await callAsWallet(owner, A, "submit", submitArgs(wallet, openPositionRequests(XLM, 50n * UNIT, { asset: USDC, amount: 1n * UNIT })), wallet, asOwner));
   let refused = "";
-  try { await keeperMove(guardRoute, wallet, keeper); } catch (e) { refused = (e as Error).message; }
+  if (agent) {
+    const r = await tool("switch_keeper_move", { wallet });
+    console.log(`  switch_keeper_move: ${JSON.stringify(r)}`);
+    refused = String(r.refused ?? "");
+    await agent.close();
+  } else try { await keeperMove(guardRoute, wallet, keeper); } catch (e) { refused = (e as Error).message; }
   const cooldown = refused === `MoveGuard refused: ${GUARD_ERRORS[7]}`;
   console.log(`  refused: ${refused}`);
   if (!cooldown) throw new Error(`expected the cooldown refusal, got: ${refused.slice(0, 300) || "a move"}`);
 
-  console.log(JSON.stringify({ moveGuard: { contract: guard, deployTx: guardDeploy, wallet, owner: owner.publicKey(), keeper: keeper.publicKey(), proofs: { openLoan: open, addPolicy: add, setRule, keeperMove: move } } }, null, 2));
+  console.log(JSON.stringify({ [MCP ? "mcpAgent" : "moveGuard"]: { contract: guard, deployTx: guardDeploy, wallet, owner: owner.publicKey(), keeper: keeper.publicKey(), proofs: { openLoan: open, addPolicy: add, setRule, keeperMove: move } } }, null, 2));
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
