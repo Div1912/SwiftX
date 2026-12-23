@@ -1,6 +1,7 @@
 // Exit desk: for a Stellar Mainnet account, every Blend V2 position it holds, which pools no longer lend, and the
 // move SWITCH would make to the open pool, computed from chain data only. Read only: it sends nothing, and SWITCH's
 // contracts are on Testnet, so this is the plan, not a transaction.
+import { rpc } from "@stellar/stellar-sdk";
 import { MAINNET, SCALAR_7, addr, readOn, type Net } from "./positions";
 import { POOL_STATUS, apyAt, readPoolReserves, roomOf, scanHealth, type PoolReserve } from "./scan";
 
@@ -123,4 +124,29 @@ export async function exitReport(account: string, net: Net = MAINNET, pools: Rec
   }
   positions.sort((a, b) => Number(a.open) - Number(b.open));
   return { account, ledger, positions, openPools: openPools.map((p) => p.pool) };
+}
+
+export interface MainnetSnapshot {
+  ledger: number; at: string;
+  pools: { pool: string; name: string; status: string; open: boolean; borrowedUsd: bigint }[];
+  lending: number; // pools that take new loans
+  stuckUsd: bigint; // debt in pools that are On Ice or Frozen: it can be repaid, nothing new can be borrowed there
+}
+
+/** Every known Blend V2 pool on Mainnet right now: whether it lends and how much debt it holds, priced by its own oracle. */
+export async function mainnetSnapshot(pools: Record<string, string> = MAINNET_POOLS): Promise<MainnetSnapshot> {
+  const rows = await Promise.all(Object.entries(pools).map(async ([pool, known]) => {
+    const { status, reserves } = await readPoolReserves(pool, MAINNET);
+    if (reserves.some((r) => r.priceError && r.borrowed > 0n)) throw new Error(`no price for a reserve of ${known || pool.slice(0, 8)}: the RPC failed`);
+    let name = known;
+    if (!name) try { name = String((await readOn<string>(MAINNET, pool, "name")).value); } catch { name = pool.slice(0, 8); }
+    const borrowedUsd = reserves.reduce((t, r) => t + (r.borrowed * r.price) / 10n ** BigInt(r.decimals), 0n);
+    return { pool, name, status: POOL_STATUS[status] ?? String(status), open: status <= 1, borrowedUsd };
+  }));
+  const { sequence } = await new rpc.Server(MAINNET.rpcUrl).getLatestLedger();
+  return {
+    ledger: sequence, at: new Date().toISOString(), pools: rows,
+    lending: rows.filter((r) => r.open).length,
+    stuckUsd: rows.filter((r) => !r.open).reduce((t, r) => t + r.borrowedUsd, 0n),
+  };
 }

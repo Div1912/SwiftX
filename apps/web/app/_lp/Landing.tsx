@@ -1,6 +1,7 @@
 "use client";
 import { Fragment, useEffect, useRef } from "react";
 import Link from "next/link";
+import { LiveMainnet } from "../../lib/LiveMainnet";
 import { Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -579,7 +580,7 @@ export default function Landing() {
 
       <section className="l-sec" id="l-savings" style={{ paddingTop: 40 }}><div className="l-wrap">
         <div className="l-split"><div className="l-hglass"><div className="l-eyebrow l-mono">Why move</div><h2 className="l-h2 l-rv">What could a move<br /><span className="l-soft">save you?</span></h2></div>
-          <p>A pool can stop lending: on Mainnet on Dec 21, only 1 of 6 Blend V2 pools took new loans. Pools also charge different rates. Slide to see what a lower one saves you in a year.</p></div>
+          <p>A pool can stop lending. <LiveMainnet fallback="On Mainnet on Dec 21, only 1 of 6 Blend V2 pools took new loans." /> Pools also charge different rates. Slide to see what a lower one saves you in a year.</p></div>
         <div className="l-nums" id="l-nums">
           <div className="l-n"><div className="v" data-to="1"><small>tx</small></div><p>One signature moves debt and collateral together.</p></div>
           <div className="l-n"><div className="v" data-to="0"><small>USDC</small></div><p>No cash needed first. A flash loan covers it.</p></div>

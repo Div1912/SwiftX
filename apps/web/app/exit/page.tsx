@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ThemeToggle } from "../../lib/ThemeToggle";
+import { LiveMainnet } from "../../lib/LiveMainnet";
 
 // Exit desk: paste a Stellar Mainnet address, see its Blend positions, which pools no longer lend, and the move
 // SWITCH would make. Read only, from chain data.
@@ -43,6 +44,7 @@ export default function Exit() {
             Most Blend pools on Stellar Mainnet no longer lend. Paste your address to see every Blend loan you hold, which pools are On Ice or Frozen,
             and what moving to the open pool would take: the flash loan, your health after and the rate before and after.
           </p>
+          <p style={{ margin: "8px 0 0" }}><LiveMainnet fallback="On Dec 21, only 1 of 6 Blend V2 pools took new loans, and $93,692 of debt sat in the ones that didn't." /></p>
         </div>
         <section className="card">
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
