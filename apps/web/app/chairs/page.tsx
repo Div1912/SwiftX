@@ -4,13 +4,14 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Keypair } from "@stellar/stellar-sdk";
 import { FRIENDBOT } from "../../../../sdk/chairs";
-import { ThemeToggle } from "../../lib/ThemeToggle";
+import { PAGE_CSS, Stage } from "./stage";
 
-// Musical chairs with real Blend loans: race the music alone and challenge a friend, or start a room and play together.
+// The game's start screen: jump alone and challenge a friend, or open a party room and play together.
 export default function Chairs() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [how, setHow] = useState(false);
 
   async function create() {
     setBusy(true); setErr("");
@@ -24,34 +25,34 @@ export default function Chairs() {
   }
 
   return (
-    <>
-      <header className="wrap topbar">
-        <Link href="/" className="brand"><span className="brand-mark" />SWITCH</Link>
-        <div className="row"><span className="badge">Stellar Testnet · no wallet needed</span><ThemeToggle /></div>
-      </header>
-      <main className="wrap" style={{ display: "grid", gap: 20, padding: "24px 24px 48px", maxWidth: 720 }}>
-        <div>
-          <h1 style={{ margin: "0 0 6px" }}>Musical chairs, with real loans</h1>
-          <p className="muted" style={{ margin: 0 }}>
-            Everyone gets a real Blend loan on Pool A. When the music stops, Pool A closes, and you have one signature to move your whole
-            loan to Pool B. The chain decides who moved first. The last one out loses a chair. Last player standing wins.
-          </p>
+    <main className="g-page">
+      <style>{PAGE_CSS + START_CSS}</style>
+      <div className="g-top"><Link href="/" className="g-back">‹</Link><b>SWITCH</b><span style={{ width: 40 }} /></div>
+      <h1 className="s-title">JUMP!</h1>
+      <p className="s-sub">Pool A is about to break. Get your loan out before it does.</p>
+      <Stage mode="dance" ghost ghostJumped={false} />
+      <div className="g-controls">
+        <Link className="g-go s-link" href="/chairs/race">PLAY</Link>
+        <button className="g-ghostbtn" disabled={busy} onClick={create}>{busy ? "Opening a room…" : "🎉 Party room with friends"}</button>
+        {err && <div className="g-err">{err}</div>}
+      </div>
+      <div className="s-tags"><span>No wallet</span><span>Real loan on Stellar</span><span>30 seconds</span></div>
+      <button className="g-how" onClick={() => setHow((h) => !h)}>{how ? "Close" : "How this works"}</button>
+      {how && (
+        <div className="g-howbox">
+          <p>Your coin is a real Blend loan on Stellar Testnet. Every ledger rolls a number from its hash, and the first one under 100 stops the music, so nobody knows when.</p>
+          <p>The jump is SWITCH: one transaction that moves the whole loan from Pool A to Pool B with a flash loan. Solo, your time goes on chain and a friend races it from your link. In a party room, the chain ranks everyone&apos;s moves and the slowest loses a chair.</p>
+          <p>Testnet pools do not really break. <Link href="/exit">Check a real Mainnet loan</Link></p>
         </div>
-        <section className="card" style={{ display: "grid", gap: 10 }}>
-          <Link className="btn btn-primary" href="/chairs/race" style={{ fontSize: 18, padding: "14px 0", textAlign: "center" }}>Play now, on your own</Link>
-          <p className="muted" style={{ margin: 0, fontSize: 14 }}>Race the music, then send your time to a friend to beat. Nobody else has to be online.</p>
-          <button className="btn" disabled={busy} onClick={create}>{busy ? "Making the room…" : "Start a room with friends"}</button>
-          <p className="muted" style={{ margin: 0, fontSize: 14 }}>Everyone plays at once, and the last to move loses a chair. Bots can fill the seats. It all runs on Stellar Testnet with test money, made for you on the spot.</p>
-          {err && <p style={{ margin: 0 }}>{err}</p>}
-        </section>
-        <section className="card" style={{ display: "grid", gap: 6, fontSize: 14 }}>
-          <b>How the chain runs the game</b>
-          <span className="muted">The room is a Testnet account. Joining is a payment to it with your name in the memo, and so is the start of each round.</span>
-          <span className="muted">The music stops at a ledger nobody can predict: the first one, a few ledgers in, whose hash starts low.</span>
-          <span className="muted">Each move is SwitchRouter.migrate: a flash loan from Pool B repays Pool A, the collateral moves, and the loan reopens on Pool B. The ledger order of those moves is the ranking.</span>
-          <span className="muted">Pools on Testnet do not really close; that part is the game. The moves are real and open on Stellar Expert.</span>
-        </section>
-      </main>
-    </>
+      )}
+    </main>
   );
 }
+
+const START_CSS = `
+.s-title{margin:8px 0 0;text-align:center;font:900 64px/1 system-ui;letter-spacing:2px;color:#ffe066;text-shadow:0 6px 0 #b37400,0 0 40px #ffb70388}
+.s-sub{margin:0;text-align:center;color:#c9c5ff;font-size:17px}
+.s-link{display:grid;place-items:center;text-decoration:none}
+.s-tags{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.s-tags span{padding:6px 12px;border-radius:999px;background:#ffffff10;color:#c9c5ff;font-size:13px}
+`;

@@ -5,7 +5,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import deploy from "../../../../cli/testnet.json";
 import { ensureLoan, ledgerHashes, memoPayment, moveLoan, newAccount, pickRouter, readBestRun, stopLedger, type Run } from "../../../../../sdk/chairs";
 import { music, stopSound } from "../ui";
-import { Stage, type StageMode } from "../stage";
+import { PAGE_CSS, Stage, type StageMode } from "../stage";
 import { shareCard } from "../card";
 
 // Race a friend's recorded move: nobody else has to be online. Your round starts at the ledger your new Testnet loan
@@ -232,35 +232,3 @@ export default function Race() {
   );
 }
 
-const PAGE_CSS = `
-.g-page{min-height:100dvh;max-width:520px;margin:0 auto;padding:10px 14px 28px;display:flex;flex-direction:column;gap:12px;background:#0c0a22;color:#fff;font-family:system-ui,-apple-system,sans-serif}
-body:has(.g-page){background:#0c0a22}
-.g-top{display:flex;align-items:center;justify-content:space-between;font-size:18px}
-.g-back,.g-icon{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:#ffffff14;color:#fff;font-size:22px;text-decoration:none;border:0}
-.g-scores{display:flex;gap:8px;justify-content:center;min-height:30px}
-.g-pill{padding:6px 12px;border-radius:999px;background:#ffffff14;font:700 14px ui-monospace,monospace}
-.g-pill.ghost{background:#8a97d833;color:#d6ddff}
-.g-big{min-height:74px;display:grid;place-items:center;text-align:center}
-.g-timer{font:900 64px/1 ui-monospace,monospace;letter-spacing:-2px;animation:g-in .2s}
-.g-timer.win{color:#7ef0c0;text-shadow:0 0 24px #1fae7a}.g-timer.lose{color:#ff8a8a}
-.g-sub{color:#c9c5ff;font-size:17px}
-.g-controls{display:flex;flex-direction:column;gap:10px;align-items:stretch}
-.g-name{height:48px;border-radius:14px;border:2px solid #ffffff22;background:#ffffff0d;color:#fff;font-size:18px;text-align:center;outline:none}
-.g-go{height:72px;border-radius:20px;border:0;background:linear-gradient(#ffe066,#ffb703);color:#2a1a00;font:900 26px system-ui;letter-spacing:1px;box-shadow:0 8px 0 #b37400;cursor:pointer}
-.g-go:active{transform:translateY(6px);box-shadow:0 2px 0 #b37400}
-.g-go.jump{height:110px;font-size:34px;background:#ffffff14;color:#ffffff66;box-shadow:0 8px 0 #0006}
-.g-go.jump.live{background:linear-gradient(#ff7a90,#ff2d55);color:#fff;box-shadow:0 8px 0 #9e0c2b;animation:g-pulse .35s infinite alternate}
-.g-ghostbtn{height:48px;border-radius:14px;border:2px solid #ffffff2a;background:transparent;color:#fff;font:700 17px system-ui}
-.g-bar{height:14px;border-radius:999px;background:#ffffff14;overflow:hidden}.g-bar i{display:block;height:100%;background:linear-gradient(90deg,#ffe066,#7ef0c0);transition:width 1.5s}
-.g-verdict{text-align:center;font:900 30px system-ui;letter-spacing:1px;animation:g-in .3s}
-.g-verdict.win{color:#ffe066}.g-verdict.lose{color:#ff8a8a}
-.g-vs{display:flex;justify-content:space-between;padding:10px 14px;border-radius:14px;background:#ffffff0f;font:700 16px ui-monospace,monospace}
-.g-card{width:46%;align-self:center;border-radius:16px;box-shadow:0 10px 30px #0008;transform:rotate(-3deg)}
-.g-chain{text-align:center;color:#9be7c4;font-size:14px;text-decoration:none}
-.g-err{padding:10px 12px;border-radius:12px;background:#ff4d6d22;color:#ffc2cc;font-size:14px;display:grid;gap:8px}
-.g-how{margin-top:auto;background:none;border:0;color:#8f8ac0;font-size:13px;text-decoration:underline}
-.g-howbox{font-size:13px;color:#c9c5ff;line-height:1.45;background:#ffffff0a;border-radius:14px;padding:4px 14px}
-.g-howbox a{color:#ffe066}
-@keyframes g-pulse{to{transform:scale(1.03)}}
-@keyframes g-in{from{transform:scale(.6);opacity:0}}
-`;
