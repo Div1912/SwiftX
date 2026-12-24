@@ -1,6 +1,7 @@
 // Musical chairs with Blend loans, on Stellar Testnet. The chain is the lobby and the referee, so there is no server:
 // - a room is a fresh Testnet account; a player joins by sending it 1 stroop with the memo "j:<name>"
-// - the host starts round n with a 1 stroop payment from the room to itself, memo "go:<n>", at ledger S
+// - the host starts round n with a 1 stroop payment from the room to itself, memo "go:<n>", at ledger S, and a new
+//   game in the same room with memo "new:<k>": every player is back in
 // - the music stops at the first ledger after S + 2 whose hash starts with a byte below STOP_BYTE: nobody can know it
 //   ahead of time, and every player reads the same ledger hashes, so every screen agrees
 // - each player then moves their real Blend loan from Pool A to Pool B with SwitchRouter.migrate, one signature
@@ -59,10 +60,10 @@ const get = async <T,>(path: string): Promise<T> => {
   if (!r.ok) throw new Error(`Horizon ${r.status}`);
   return r.json() as Promise<T>;
 };
-export interface Room { room: string; players: { account: string; name: string; at: number }[]; rounds: { n: number; ledger: number }[] }
+export interface Room { room: string; players: { account: string; name: string; at: number }[]; rounds: { n: number; ledger: number }[]; games: number[] /* ledgers where the host started a new game */ }
 /** Players and round starts, oldest first. */
 export async function readRoom(room: string): Promise<Room> {
-  const out: Room = { room, players: [], rounds: [] };
+  const out: Room = { room, players: [], rounds: [], games: [] };
   let cursor = "";
   for (let page = 0; page < 10; page++) {
     const j = await get<{ _embedded: { records: HTx[] } }>(`/accounts/${room}/transactions?order=asc&limit=200${cursor ? `&cursor=${cursor}` : ""}`);
@@ -70,6 +71,7 @@ export async function readRoom(room: string): Promise<Room> {
     for (const t of recs) {
       if (!t.successful || t.memo_type !== "text" || !t.memo) continue;
       if (t.source_account === room && /^go:\d+$/.test(t.memo)) out.rounds.push({ n: Number(t.memo.slice(3)), ledger: t.ledger });
+      else if (t.source_account === room && /^new:\d+$/.test(t.memo)) out.games.push(t.ledger);
       else if (t.source_account !== room && t.memo.startsWith("j:") && !out.players.some((p) => p.account === t.source_account))
         out.players.push({ account: t.source_account, name: t.memo.slice(2, 22), at: t.ledger });
     }

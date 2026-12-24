@@ -140,23 +140,32 @@ export default function RoomPage() {
   }, [room, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The game so far, from the chain data above.
-  const { phase, done } = useMemo((): { phase: Phase | null; done: Done[] } => {
-    if (!state) return { phase: null, done: [] };
-    let alive = state.players.map((p) => p.account);
-    const done: Done[] = [];
-    for (const rd of [...state.rounds].sort((a, b) => a.n - b.n)) {
-      const active = alive.filter((a) => (state.players.find((p) => p.account === a)?.at ?? Infinity) < rd.ledger);
-      if (active.length < 2) continue;
-      const stop = stopLedger(rd.ledger, hashes.current);
-      if (stop === null) return { phase: { kind: "music", n: rd.n, start: rd.ledger, active, alive }, done };
-      const ms = Object.values(moves).flat().filter((m) => m.ledger > rd.ledger && m.ledger <= stop + ROUND_LEDGERS);
-      const result = judge(active, stop, ms, latest);
-      if (!result.closed) return { phase: { kind: "move", n: rd.n, start: rd.ledger, stop, active, alive, result }, done };
-      done.push({ n: rd.n, start: rd.ledger, stop, result });
-      alive = alive.filter((a) => !result.out.includes(a));
+  const { phase, done, wins } = useMemo((): { phase: Phase | null; done: Done[]; wins: Record<string, number> } => {
+    if (!state) return { phase: null, done: [], wins: {} };
+    const wins: Record<string, number> = {};
+    const games = [0, ...[...state.games].sort((a, b) => a - b)];
+    // Each game runs from one "new:" marker to the next; only the last one can still be going.
+    for (let g = 0; g < games.length; g++) {
+      const from = games[g], to = games[g + 1] ?? Infinity, last = g === games.length - 1;
+      let alive = state.players.map((p) => p.account);
+      const done: Done[] = [];
+      let live: Phase | null = null;
+      for (const rd of state.rounds.filter((r) => r.ledger > from && r.ledger < to).sort((a, b) => a.n - b.n)) {
+        const active = alive.filter((a) => (state.players.find((p) => p.account === a)?.at ?? Infinity) < rd.ledger);
+        if (active.length < 2) continue;
+        const stop = stopLedger(rd.ledger, hashes.current);
+        if (stop === null) { live = { kind: "music", n: rd.n, start: rd.ledger, active, alive }; break; }
+        const ms = Object.values(moves).flat().filter((m) => m.ledger > rd.ledger && m.ledger <= stop + ROUND_LEDGERS);
+        const result = judge(active, stop, ms, latest);
+        if (!result.closed) { live = { kind: "move", n: rd.n, start: rd.ledger, stop, active, alive, result }; break; }
+        done.push({ n: rd.n, start: rd.ledger, stop, result });
+        alive = alive.filter((a) => !result.out.includes(a));
+      }
+      const won = !live && done.length > 0 && alive.length === 1;
+      if (won) wins[alive[0]] = (wins[alive[0]] ?? 0) + 1;
+      if (last) return { phase: live ?? (won ? { kind: "won", winner: alive[0], played: done.length } : { kind: "lobby", alive, played: done.length }), done, wins };
     }
-    if (done.length && alive.length === 1) return { phase: { kind: "won", winner: alive[0], played: done.length }, done };
-    return { phase: { kind: "lobby", alive, played: done.length }, done };
+    return { phase: null, done: [], wins };
   }, [state, moves, latest]);
 
   const nameOf = (a: string) => state?.players.find((p) => p.account === a)?.name ?? short(a);
@@ -166,6 +175,7 @@ export default function RoomPage() {
   // Between rounds: make sure every one of this browser's players who is still in has a loan on Pool A.
   useEffect(() => {
     if (phase?.kind !== "lobby") return;
+    setReady({}); // everyone who moved needs a new loan on Pool A: nobody is ready until the chain says so
     for (const k of mine) {
       const a = k.publicKey();
       if (!phase.alive.includes(a) || busy[a]) continue;
@@ -227,6 +237,11 @@ export default function RoomPage() {
     setErr("");
     const r = await memoPayment(Keypair.fromSecret(roomSecret), room, `go:${nextN}`).catch((e) => ({ status: "rejected", error: (e as Error).message }));
     if (r.status !== "confirmed") setErr(r.error ?? "the round did not start");
+  }
+  async function rematch() {
+    if (!roomSecret) return;
+    const r = await memoPayment(Keypair.fromSecret(roomSecret), room, `new:${(state?.games.length ?? 0) + 1}`).catch((e) => ({ status: "rejected", error: (e as Error).message }));
+    if (r.status !== "confirmed") setErr(r.error ?? "a new game did not start");
   }
   async function share() {
     const url = window.location.href;
@@ -297,8 +312,8 @@ export default function RoomPage() {
             <div style={{ fontSize: 44 }}>🏆</div>
             <b style={{ fontSize: 24 }}>{nameOf(phase.winner)} wins after {phase.played} {phase.played === 1 ? "round" : "rounds"}</b>
             <span className="muted">Every move was a real Blend loan moved by SWITCH in one transaction. They are listed below.</span>
-            <Link className="btn btn-primary" href="/try">See one move step by step</Link>
-            <Link className="btn" href="/chairs">Start a new room</Link>
+            {roomSecret ? <button className="btn btn-primary" onClick={rematch}>Play again in this room</button> : <span className="muted">The host can start a new game in this room.</span>}
+            <Link className="btn" href="/try">See one move step by step</Link>
           </section>
         )}
 
@@ -335,7 +350,7 @@ export default function RoomPage() {
               const k = myMove(p.account);
               return (
                 <div key={p.account} style={{ display: "flex", justifyContent: "space-between", gap: 8, opacity: out ? 0.45 : 1 }}>
-                  <span>{p.name}{isMine(p.account) && !p.name.endsWith("(bot)") ? " (you)" : ""}</span>
+                  <span>{p.name}{isMine(p.account) && !p.name.endsWith("(bot)") ? " (you)" : ""}{wins[p.account] ? ` ${"🏆".repeat(Math.min(wins[p.account], 5))}` : ""}</span>
                   <span className="muted" style={{ fontSize: 13 }}>
                     {busy[p.account] ? `${busy[p.account]}…` : out ? "out" : k >= 0 ? <a href={`https://stellar.expert/explorer/testnet/tx/${result!.order[k].hash}`} target="_blank" rel="noreferrer">moved #{k + 1}</a>
                       : phase?.kind === "move" && phase.active.includes(p.account) ? "still on Pool A" : phase?.kind === "lobby" ? (ready[p.account] ? "ready" : "getting a loan") : ""}
