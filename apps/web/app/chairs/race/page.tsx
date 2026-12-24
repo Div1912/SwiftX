@@ -6,6 +6,7 @@ import deploy from "../../../../cli/testnet.json";
 import { ensureLoan, ledgerHashes, memoPayment, moveLoan, newAccount, pickRouter, readBestRun, stopLedger, type Run } from "../../../../../sdk/chairs";
 import { music, stopSound } from "../ui";
 import { Stage, type StageMode } from "../stage";
+import { shareCard } from "../card";
 
 // Race a friend's recorded move: nobody else has to be online. Your round starts at the ledger your new Testnet loan
 // opened in, the music stops at a ledger hash nobody can predict, you jump (move the real loan to Pool B), and your
@@ -33,6 +34,8 @@ export default function Race() {
   const [err, setErr] = useState("");
   const [sound, setSound] = useState(true);
   const [how, setHow] = useState(false);
+  const [card, setCard] = useState<Blob | null>(null);
+  const [cardUrl, setCardUrl] = useState("");
   const [warm, setWarm] = useState<{ on: boolean; at: number; last: number | null }>({ on: false, at: 0, last: null }); // a warm up while the loan opens
   const hashes = useRef(new Map<number, string>());
   const t0 = useRef(0), router = useRef<Promise<string> | null>(null);
@@ -101,7 +104,7 @@ export default function Race() {
 
   async function play() {
     audio.current ??= new AudioContext(); // phones only allow sound that starts from a tap
-    setErr(""); setMine(null); setMiss(""); setStop(null); setElapsed(0); setSetupStep(0); setPhase("setup");
+    setErr(""); setMine(null); setMiss(""); setCard(null); setCardUrl(""); setStop(null); setElapsed(0); setSetupStep(0); setPhase("setup");
     const display = name.trim() || "Player";
     localStorage.setItem("chairs:race:name", display);
     try {
@@ -133,6 +136,7 @@ export default function Race() {
       if (r.status !== "confirmed") throw new Error(r.error ?? r.status);
       setMine({ ms, target, hash: r.hash, ledger: r.ledger });
       setPhase("result");
+      shareCard({ ms, name: name.trim() || "Player", rival: rival ? { name: rival.name, ms: rival.ms } : null }).then((b) => { setCard(b); setCardUrl(URL.createObjectURL(b)); }).catch(() => {});
       // Post the time on chain, right after the move, so a friend's link can race it.
       memoPayment(me, me.publicKey(), `r:${ms}:${name.trim() || "Player"}`).catch(() => {});
     } catch (e) { setErr((e as Error).message.slice(0, 160)); setPhase("idle"); }
@@ -143,8 +147,10 @@ export default function Race() {
     const url = `${window.location.origin}/chairs/race?vs=${me.publicKey()}`;
     const t = sec(best ?? mine?.ms ?? 0);
     const text = rival && mine && mine.ms < rival.ms ? `${rival.name}, I beat your ${sec(rival.ms)}. I jumped my loan in ${t}. Your turn` : `I jumped my loan out of a breaking pool in ${t}. Beat me`;
-    if (navigator.share) await navigator.share({ title: "Beat my jump", text, url }).catch(() => {});
-    else { await navigator.clipboard.writeText(`${text} ${url}`); setErr("Link copied"); }
+    const file = card ? new File([card], "my-jump.png", { type: "image/png" }) : null;
+    if (file && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], text: `${text} ${url}` }).catch(() => {});
+    else if (navigator.share) await navigator.share({ title: "Beat my jump", text, url }).catch(() => {});
+    else { await navigator.clipboard.writeText(`${text} ${url}`); setErr("Link copied. Hold the picture to save it."); }
   }
   function fresh() { localStorage.removeItem("chairs:race:me"); setMe(null); setErr(""); }
 
@@ -199,6 +205,7 @@ export default function Race() {
           {mine.target !== null && <div className="g-vs"><span>You {sec(mine.ms)}</span><span>{rival ? rival.name : "Best"} {sec(mine.target)}</span></div>}
           <button className="g-go" onClick={challenge}>{rival && won ? `SEND IT BACK TO ${rival.name.toUpperCase()}` : "CHALLENGE A FRIEND"}</button>
           <button className="g-ghostbtn" onClick={play}>Play again</button>
+          {cardUrl && <img className="g-card" src={cardUrl} alt={`My jump: ${sec(mine.ms)}`} />}
           {mine.hash && <a className="g-chain" href={tx(mine.hash)} target="_blank" rel="noreferrer">✓ Real loan moved on Stellar · ledger {mine.ledger}</a>}
         </div>
       )}
@@ -248,6 +255,7 @@ body:has(.g-page){background:#0c0a22}
 .g-verdict{text-align:center;font:900 30px system-ui;letter-spacing:1px;animation:g-in .3s}
 .g-verdict.win{color:#ffe066}.g-verdict.lose{color:#ff8a8a}
 .g-vs{display:flex;justify-content:space-between;padding:10px 14px;border-radius:14px;background:#ffffff0f;font:700 16px ui-monospace,monospace}
+.g-card{width:46%;align-self:center;border-radius:16px;box-shadow:0 10px 30px #0008;transform:rotate(-3deg)}
 .g-chain{text-align:center;color:#9be7c4;font-size:14px;text-decoration:none}
 .g-err{padding:10px 12px;border-radius:12px;background:#ff4d6d22;color:#ffc2cc;font-size:14px;display:grid;gap:8px}
 .g-how{margin-top:auto;background:none;border:0;color:#8f8ac0;font-size:13px;text-decoration:underline}
