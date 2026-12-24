@@ -1,8 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { STOP_AFTER, STOP_BYTE } from "../../../../sdk/chairs";
 
-// Pieces both musical chairs screens use: the music, the stop sound, and the strip of ledgers rolling the dice.
+// Pieces both game screens use: the music and the stop sound.
 export function useStored(key: string) {
   const [v, setV] = useState<string | null>(null);
   useEffect(() => { setV(localStorage.getItem(key)); }, [key]);
@@ -40,28 +39,3 @@ export function stopSound(ctx: React.MutableRefObject<AudioContext | null>, soun
   g.gain.setValueAtTime(0.12, c.currentTime); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.5);
   o.connect(g).connect(c.destination); o.start(); o.stop(c.currentTime + 0.55);
 }
-
-/** The ledgers since the round started, each with the hash byte that decides whether the music stops. */
-export function LedgerStrip({ start, latest, hashes, stop }: { start: number; latest: number; hashes: Map<number, string>; stop: number | null }) {
-  const rows: { seq: number; byte: number; verdict: string; tone: string }[] = [];
-  for (let l = start + 1; l <= Math.min(latest, stop ?? latest); l++) {
-    const h = hashes.get(l); if (!h) continue;
-    const byte = parseInt(h.slice(0, 2), 16);
-    if (l <= start + STOP_AFTER) rows.push({ seq: l, byte, verdict: "warm up", tone: "muted" });
-    else if (byte < STOP_BYTE) rows.push({ seq: l, byte, verdict: `under ${STOP_BYTE}: STOP`, tone: "stop" });
-    else rows.push({ seq: l, byte, verdict: "keep playing", tone: "play" });
-  }
-  const shown = rows.slice(-5);
-  return (
-    <div style={{ display: "grid", gap: 4, textAlign: "left", fontSize: 13 }}>
-      <span className="muted">Every Stellar ledger rolls the dice: its hash starts with a number from 0 to 255, and under {STOP_BYTE} stops the music.</span>
-      {shown.map((r) => (
-        <div key={r.seq} className="mono" style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "6px 10px", borderRadius: 10, background: r.tone === "stop" ? "rgba(226,78,88,.15)" : "var(--surface-2, rgba(127,127,127,.08))", fontWeight: r.tone === "stop" ? 700 : 400 }}>
-          <span>…{String(r.seq).slice(-4)}</span><span>{r.byte}</span><span>{r.verdict}</span>
-        </div>
-      ))}
-      {stop === null && <div className="mono muted" style={{ padding: "6px 10px" }}>…{String(latest + 1).slice(-4)} rolling…</div>}
-    </div>
-  );
-}
-

@@ -9,8 +9,8 @@ import {
   ROUND_LEDGERS, ensureLoan, judge, ledgerHashes, memoPayment, moveLoan, movesOf, newAccount, pickRouter, readRoom, stopLedger,
   type Move, type Room, type RoundResult,
 } from "../../../../../sdk/chairs";
-import { ThemeToggle } from "../../../lib/ThemeToggle";
-import { LedgerStrip, music, stopSound, useStored } from "../ui";
+import { music, stopSound, useStored } from "../ui";
+import { PAGE_CSS, Stage, type StageMode } from "../stage";
 
 // One musical chairs room. Everything the screen shows is read from Stellar Testnet (Horizon and the RPC), so every
 // player's screen agrees: see sdk/chairs.ts for the rules. Keys for this browser's player and bots live in
@@ -45,6 +45,7 @@ export default function RoomPage() {
   const [err, setErr] = useState("");
   const [sound, setSound] = useState(true);
   const [tick, setTick] = useState(0);
+  const [how, setHow] = useState(false);
   const [early, setEarly] = useState(0); // taps on the button while the music plays: nothing is sent
   const routerFor = useRef(new Map<number, Promise<string>>());
   const botsMoved = useRef(new Set<string>());
@@ -196,133 +197,116 @@ export default function RoomPage() {
   const imIn = me && phase?.kind === "move" && phase.active.includes(me.publicKey());
   const iMoved = me && result?.order.some((m) => m.player === me.publicKey());
 
+  const myA = me?.publicKey() ?? "";
+  const inRound = !!me && (phase?.kind === "music" || phase?.kind === "move") && phase.active.includes(myA);
+  const iAmOut = !!me && joined && !!phase && "alive" in phase && !phase.alive.includes(myA);
+  const mode: StageMode = !phase || phase.kind === "lobby" ? (steps.length && steps.length < 3 ? "drop" : "idle") : phase.kind === "music" ? "dance"
+    : phase.kind === "move" ? (iMoved ? "jumped" : imIn ? "crack" : "sunk") : phase.winner === myA ? "jumped" : "sunk";
+  const label = phase?.kind === "music" ? `Round ${phase.n}: don't jump yet` : phase?.kind === "move" ? (iMoved ? `You jumped #${myMove(myA) + 1}` : imIn ? "JUMP!" : "Pool A is breaking") : iAmOut ? "You lost your chair" : undefined;
+  const last = done[done.length - 1];
+
   return (
-    <>
-      <header className="wrap topbar">
-        <Link href="/chairs" className="brand"><span className="brand-mark" />SWITCH</Link>
-        <div className="row"><button className="btn btn-ghost btn-sm" onClick={() => setSound((s) => !s)}>{sound ? "Sound on" : "Sound off"}</button><ThemeToggle /></div>
-      </header>
-      <main className="wrap" style={{ display: "grid", gap: 16, padding: "16px 16px 48px", maxWidth: 640 }}>
-        <div>
-          <h1 style={{ margin: "0 0 4px", fontSize: 28 }}>Musical chairs</h1>
-          <p className="muted" style={{ margin: 0, fontSize: 14 }}>When the music stops, Pool A closes. Move your loan to Pool B in one signature. The last one out loses a chair.</p>
+    <main className="g-page">
+      <style>{PAGE_CSS + ROOM_CSS}</style>
+      <div className="g-top">
+        <Link href="/chairs" className="g-back">‹</Link>
+        <b>Party room</b>
+        <button className="g-icon" onClick={() => setSound((s) => !s)} aria-label="sound">{sound ? "🔊" : "🔇"}</button>
+      </div>
+
+      {!state && <div className="g-sub" style={{ textAlign: "center" }}>Opening the room…</div>}
+
+      <div onPointerDown={phase?.kind === "music" && inRound ? () => setEarly((x) => x + 1) : undefined}>
+        <Stage mode={mode} ghost={false} ghostJumped={false}
+          others={(state?.players ?? []).filter((p) => p.account !== myA).slice(0, 6).map((p) => ({ key: p.account, jumped: myMove(p.account) >= 0 || (phase?.kind === "won" && p.account === phase.winner), out: phase?.kind === "won" ? p.account !== phase.winner : !alive.includes(p.account) }))} label={phase?.kind === "music" && early ? "Not yet!" : label}
+          dice={phase?.kind === "music" || phase?.kind === "move" ? { start: phase.start, latest, hashes: hashes.current, stop: phase.kind === "move" ? phase.stop : null } : undefined} />
+      </div>
+
+      {state && (
+        <div className="r-seats">
+          {state.players.length === 0 && <span className="g-sub">Nobody has sat down yet</span>}
+          {state.players.map((p) => {
+            const out = phase?.kind === "won" ? p.account !== phase.winner : !alive.includes(p.account);
+            const k = myMove(p.account);
+            const st = busy[p.account] ? "…" : out ? "out" : k >= 0 ? `#${k + 1}` : phase?.kind === "move" && phase.active.includes(p.account) ? "on A" : phase?.kind === "lobby" ? (ready[p.account] ? "ready" : "…") : phase?.kind === "won" ? "🏆" : "";
+            return (
+              <span key={p.account} className={`r-seat${out ? " out" : ""}${isMine(p.account) && !p.name.endsWith("(bot)") ? " me" : ""}`}>
+                <i>🪙</i>{p.name.replace(" (bot)", "")}{p.name.endsWith("(bot)") ? " 🤖" : ""}{wins[p.account] ? ` ${"🏆".repeat(Math.min(wins[p.account], 3))}` : ""}<small>{st}</small>
+              </span>
+            );
+          })}
         </div>
+      )}
 
-        {!state && <section className="card">Reading the room from Stellar Testnet…</section>}
+      {state && !joined && !mySecret && phase?.kind !== "won" && (
+        <div className="g-controls">
+          <input className="g-name" maxLength={14} placeholder="Your name" value={name} onChange={(e) => setName(e.target.value.replace(/[^\p{L}\p{N} ]/gu, ""))} />
+          <button className="g-go" disabled={!name.trim()} onClick={() => seat(name.trim(), false)}>TAKE A SEAT</button>
+        </div>
+      )}
+      {me && busy[me.publicKey()] && steps.length < 3 && (
+        <div className="g-controls"><div className="g-bar"><i style={{ width: `${[20, 55, 85, 100][steps.length]}%` }} /></div><span className="g-sub" style={{ textAlign: "center" }}>{busy[me.publicKey()]}…</span></div>
+      )}
 
-        {state && !joined && !mySecret && phase?.kind !== "won" && (
-          <section className="card" style={{ display: "grid", gap: 8 }}>
-            <b>Take a seat</b>
-            <input className="num" maxLength={18} placeholder="Your name, like Sunny or Max" value={name} onChange={(e) => setName(e.target.value.replace(/[^\p{L}\p{N} ]/gu, ""))} />
-            <button className="btn btn-primary" disabled={!name.trim()} onClick={() => seat(name.trim(), false)}>Join with a real Testnet loan</button>
-            <span className="muted" style={{ fontSize: 13 }}>About 20 seconds: an account with test XLM, a loan on Pool A, and your seat. The key stays in this browser.</span>
-          </section>
-        )}
-        {me && ((busy[me.publicKey()] && steps.length < 3) || (steps.length > 0 && phase?.kind === "lobby" && !phase.played)) && (
-          <section className="card" style={{ display: "grid", gap: 6, fontSize: 14 }}>
-            <b>Getting your chair ready</b>
-            {steps.map((x) => <span key={x.text}>✓ {x.text}{x.hash && <> · <a href={`https://stellar.expert/explorer/testnet/tx/${x.hash}`} target="_blank" rel="noreferrer">tx</a></>}</span>)}
-            {busy[me.publicKey()] && <span className="muted">{busy[me.publicKey()]}…</span>}
-          </section>
-        )}
+      {phase?.kind === "music" && inRound && <div className="g-controls"><button className="g-go jump" onPointerDown={() => setEarly((x) => x + 1)}>WAIT…</button></div>}
+      {phase?.kind === "move" && imIn && !iMoved && (
+        <div className="g-controls"><button className="g-go jump live" disabled={!!busy[myA]} onPointerDown={() => move(me!, phase.n)}>{busy[myA] ? "JUMPING…" : "JUMP"}</button></div>
+      )}
 
-        {phase?.kind === "music" && (
-          <section className="card" style={{ textAlign: "center", display: "grid", gap: 8, padding: 28 }}>
-            <div style={{ fontSize: 44 }}>♪ ♫ ♪</div>
-            <b style={{ fontSize: 22 }}>Round {phase.n}: the music is playing</b>
-            <span className="muted">It stops at a ledger nobody can predict. Get ready.</span>
-            <LedgerStrip start={phase.start} latest={latest} hashes={hashes.current} stop={null} />
-            <button className="btn" style={{ fontSize: 20, padding: "18px 0" }} onClick={() => setEarly((x) => x + 1)}>{early ? "Not yet! That would be a false start" : "Wait for it"}</button>
-          </section>
-        )}
+      {roomSecret && phase?.kind === "lobby" && (joined || !!mySecret) && (
+        <div className="g-controls">
+          <button className="g-go" disabled={!allReady} onClick={start}>{!allReady ? (alive.length < 2 ? "NEED 2 PLAYERS" : "WAITING FOR LOANS…") : phase.played ? `START ROUND ${nextN}` : "START"}</button>
+          <div className="r-row">
+            <button className="g-ghostbtn" disabled={bots.length >= BOT_NAMES.length || Object.values(busy).some(Boolean)} onClick={() => seat(`${BOT_NAMES[bots.length]} (bot)`, true)}>🤖 Add a bot</button>
+            <button className="g-ghostbtn" onClick={share}>📨 Invite</button>
+          </div>
+        </div>
+      )}
+      {!roomSecret && phase?.kind === "lobby" && joined && <div className="g-sub" style={{ textAlign: "center" }}>The host starts each round</div>}
 
-        {phase?.kind === "move" && (
-          <section className="card" style={{ textAlign: "center", display: "grid", gap: 10, padding: 24 }}>
-            <b style={{ fontSize: 26 }}>The music stopped. Pool A is closing!</b>
-            <span className="muted">Ledger {phase.stop} stopped it. You have until ledger {phase.stop + ROUND_LEDGERS}.</span>
-            <LedgerStrip start={phase.start} latest={latest} hashes={hashes.current} stop={phase.stop} />
-            {imIn && !iMoved && <button className="btn btn-primary" disabled={!!busy[me!.publicKey()]} style={{ fontSize: 24, padding: "22px 0" }} onClick={() => move(me!, phase.n)}>{busy[me!.publicKey()] ? "Moving…" : "MOVE MY LOAN"}</button>}
-            {iMoved && <b>You moved #{myMove(me!.publicKey()) + 1}. Waiting for the others.</b>}
-          </section>
-        )}
+      {phase?.kind === "won" && (
+        <div className="g-controls">
+          <div className="g-verdict win">{phase.winner === myA ? "YOU WIN!" : `${nameOf(phase.winner).toUpperCase()} WINS`}</div>
+          {roomSecret ? <button className="g-go" onClick={rematch}>PLAY AGAIN</button> : <span className="g-sub" style={{ textAlign: "center" }}>The host can start a new game</span>}
+          <button className="g-ghostbtn" onClick={share}>📨 Invite more friends</button>
+        </div>
+      )}
+      {me && joined && last && phase?.kind === "lobby" && (() => {
+        const k = last.result.order.findIndex((m) => m.player === myA);
+        if (k < 0 && !last.result.out.includes(myA)) return null;
+        const out = last.result.out.includes(myA);
+        return <div className={`g-verdict ${out ? "lose" : "win"}`} style={{ fontSize: 24 }}>{last.result.falseStart.includes(myA) ? "FALSE START" : k < 0 ? "TOO SLOW" : out ? `LAST OF ${last.result.order.length}` : `${["1ST", "2ND", "3RD"][k] ?? `${k + 1}TH`} OF ${last.result.order.length}`}</div>;
+      })()}
 
-        {phase?.kind === "won" && (
-          <section className="card" style={{ textAlign: "center", display: "grid", gap: 8, padding: 24 }}>
-            <div style={{ fontSize: 44 }}>🏆</div>
-            <b style={{ fontSize: 24 }}>{nameOf(phase.winner)} wins after {phase.played} {phase.played === 1 ? "round" : "rounds"}</b>
-            <span className="muted">Every move was a real Blend loan moved by SWITCH in one transaction. They are listed below.</span>
-            {roomSecret ? <button className="btn btn-primary" onClick={rematch}>Play again in this room</button> : <span className="muted">The host can start a new game in this room.</span>}
-            <Link className="btn" href="/try">See one move step by step</Link>
-          </section>
-        )}
+      {err && <div className="g-err">{err}</div>}
 
-        {me && joined && done.length > 0 && phase?.kind !== "music" && phase?.kind !== "move" && (() => {
-          const d = done[done.length - 1], a = me.publicKey();
-          const k = d.result.order.findIndex((m) => m.player === a);
-          const wasIn = k >= 0 || d.result.out.includes(a);
-          if (!wasIn) return null;
-          const out = d.result.out.includes(a);
-          const line = d.result.falseStart.includes(a) ? "You moved before the music stopped: a false start." : k < 0 ? "You did not move in time." : out ? `You moved last of ${d.result.order.length}. That chair is gone.` : `You moved ${["1st", "2nd", "3rd"][k] ?? `${k + 1}th`} of ${d.result.order.length}.`;
-          return (
-            <section className="card" style={{ display: "grid", gap: 6, textAlign: "center" }}>
-              <b style={{ fontSize: 20 }}>Round {d.n}: {out ? "you are out" : "you kept your chair"}</b>
-              <span>{line}{k >= 0 && <> <a href={`https://stellar.expert/explorer/testnet/tx/${d.result.order[k].hash}`} target="_blank" rel="noreferrer">Your move on chain</a></>}</span>
-            </section>
-          );
-        })()}
-        {me && joined && (phase?.kind === "won" || (phase && "alive" in phase && !phase.alive.includes(me.publicKey()))) && (
-          <section className="card" style={{ display: "grid", gap: 8 }}>
-            <b>What you just did is SWITCH</b>
-            <span style={{ fontSize: 14 }}>Each move was one real transaction: Pool B lent the repayment as a flash loan, your debt on Pool A was paid, your 200 XLM moved, and the loan reopened on Pool B. On Mainnet, borrowers in pools that stop lending have to do that by hand.</span>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <Link className="btn btn-primary btn-sm" href="/login">Move a loan with your own wallet</Link>
-              <Link className="btn btn-sm" href="/exit">Check a real Mainnet loan</Link>
-            </div>
-          </section>
-        )}
-        {state && (
-          <section className="card" style={{ display: "grid", gap: 6 }}>
-            <div className="card-head"><h2 style={{ margin: 0 }}>Players</h2><button className="btn btn-sm" onClick={share}>Invite friends</button></div>
-            {state.players.length === 0 && <span className="muted">Nobody has sat down yet.</span>}
-            {state.players.map((p) => {
-              const out = !alive.includes(p.account) && phase?.kind !== "won" ? true : phase?.kind === "won" && p.account !== phase.winner;
-              const k = myMove(p.account);
-              return (
-                <div key={p.account} style={{ display: "flex", justifyContent: "space-between", gap: 8, opacity: out ? 0.45 : 1 }}>
-                  <span>{p.name}{isMine(p.account) && !p.name.endsWith("(bot)") ? " (you)" : ""}{wins[p.account] ? ` ${"🏆".repeat(Math.min(wins[p.account], 5))}` : ""}</span>
-                  <span className="muted" style={{ fontSize: 13 }}>
-                    {busy[p.account] ? `${busy[p.account]}…` : out ? "out" : k >= 0 ? <a href={`https://stellar.expert/explorer/testnet/tx/${result!.order[k].hash}`} target="_blank" rel="noreferrer">moved #{k + 1}</a>
-                      : phase?.kind === "move" && phase.active.includes(p.account) ? "still on Pool A" : phase?.kind === "lobby" ? (ready[p.account] ? "ready" : "getting a loan") : ""}
-                  </span>
-                </div>
-              );
-            })}
-            {roomSecret && phase?.kind === "lobby" && (
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
-                <button className="btn btn-sm" disabled={bots.length >= BOT_NAMES.length || Object.values(busy).some(Boolean)} onClick={() => seat(`${BOT_NAMES[bots.length]} (bot)`, true)}>Add a bot</button>
-                <button className="btn btn-primary btn-sm" disabled={!allReady} onClick={start}>{phase.played ? `Start round ${nextN}` : "Start the game"}</button>
-                {!allReady && alive.length >= 2 && <span className="muted" style={{ fontSize: 13 }}>Waiting for every player&apos;s loan.</span>}
-                {alive.length < 2 && <span className="muted" style={{ fontSize: 13 }}>You need at least two players. Add a bot or invite someone.</span>}
-              </div>
-            )}
-            {!roomSecret && phase?.kind === "lobby" && <span className="muted" style={{ fontSize: 13 }}>The host starts each round.</span>}
-          </section>
-        )}
+      {done.length > 0 && (
+        <div className="r-log">
+          {[...done].reverse().map((d) => (
+            <div key={d.n}><b>R{d.n}</b> {d.result.order.map((m, i) => <a key={m.hash} href={`https://stellar.expert/explorer/testnet/tx/${m.hash}`} target="_blank" rel="noreferrer">{i ? " › " : ""}{nameOf(m.player).replace(" (bot)", "")}</a>)}{d.result.out.length ? <span className="r-out"> ✕ {d.result.out.map((a) => nameOf(a).replace(" (bot)", "")).join(", ")}</span> : <span> · no one out</span>}</div>
+          ))}
+        </div>
+      )}
 
-        {done.length > 0 && (
-          <section className="card" style={{ display: "grid", gap: 6, fontSize: 14 }}>
-            <h2 style={{ margin: 0 }}>Rounds</h2>
-            {[...done].reverse().map((d) => (
-              <div key={d.n}>
-                <b>Round {d.n}</b> <span className="muted">(music stopped at ledger {d.stop})</span>: {d.result.order.map((m, i) => <span key={m.hash}>{i ? ", " : " "}<a href={`https://stellar.expert/explorer/testnet/tx/${m.hash}`} target="_blank" rel="noreferrer">{nameOf(m.player)}</a></span>)}
-                {d.result.out.length ? <span>. Out: {d.result.out.map(nameOf).join(", ")}</span> : <span>. Nobody moved in time, so the round did not count.</span>}
-              </div>
-            ))}
-          </section>
-        )}
-        {err && <p style={{ margin: 0 }}>{err}</p>}
-        <p className="muted" style={{ fontSize: 12, margin: 0 }}>Stellar Testnet, test money only. Pools do not really close here; the moves are real SwitchRouter.migrate transactions. Bots are labelled and play from the host&apos;s browser.</p>
-      </main>
-    </>
+      <button className="g-how" onClick={() => setHow((h) => !h)}>{how ? "Close" : "How this works"}</button>
+      {how && (
+        <div className="g-howbox">
+          <p>Every coin is a real Blend loan on Stellar Testnet. The room is a Testnet account: joining and starting a round are payments to it with a memo.</p>
+          <p>Every ledger rolls a number from its hash, and the first one under 100 stops the music. Each jump is SWITCH moving the whole loan from Pool A to Pool B in one transaction. The order the jumps land on chain is the ranking, and the slowest loses a chair.</p>
+          <p>Bots are labelled and play from the host&apos;s browser. Testnet pools do not really break. <Link href="/login">Move your own loan</Link> · <Link href="/exit">Check a Mainnet loan</Link></p>
+        </div>
+      )}
+    </main>
   );
 }
+
+const ROOM_CSS = `
+.r-seats{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.r-seat{display:flex;align-items:center;gap:6px;padding:8px 12px;border-radius:999px;background:#ffffff12;font-weight:700;font-size:15px}
+.r-seat i{font-style:normal}.r-seat small{font:700 12px ui-monospace,monospace;color:#ffe066;margin-left:2px}
+.r-seat.me{outline:2px solid #ffe066}.r-seat.out{opacity:.35;text-decoration:line-through}
+.r-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.r-log{display:grid;gap:4px;font-size:13px;color:#c9c5ff;background:#ffffff08;border-radius:14px;padding:10px 12px}
+.r-log a{color:#fff;text-decoration:none}.r-out{color:#ff8a8a}
+.g-go:disabled{opacity:.5}
+`;

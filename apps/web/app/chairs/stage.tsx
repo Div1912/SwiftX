@@ -43,8 +43,9 @@ function Dice({ start, latest, hashes, stop }: { start: number; latest: number; 
   );
 }
 
-export function Stage({ mode, ghost, ghostJumped, label, dice, flash }: {
+export function Stage({ mode, ghost, ghostJumped, label, dice, flash, others = [] }: {
   mode: StageMode; ghost: boolean; ghostJumped: boolean; label?: string; flash?: string;
+  others?: { key: string; jumped: boolean; out: boolean }[]; // other players' coins, in a party room
   dice?: { start: number; latest: number; hashes: Map<number, string>; stop: number | null };
 }) {
   const face = mode === "crack" ? "scared" : mode === "jumped" ? "cool" : mode === "fell" || mode === "sunk" ? "sad" : "happy";
@@ -56,6 +57,7 @@ export function Stage({ mode, ghost, ghostJumped, label, dice, flash }: {
       <div className="g-pit" />
       <div className="g-pool a"><span>Pool A</span><i className="crack c1" /><i className="crack c2" /></div>
       <div className="g-pool b"><span>Pool B</span></div>
+      {others.map((o, i) => <div key={o.key} className={`g-coin other${o.jumped ? " jump" : ""}${o.out ? " out" : ""}`} style={{ left: `calc(5% + ${4 + i * 20}px)`, bottom: 90 + (i % 2) * 26 }}><Coin face={o.jumped ? "cool" : mode === "crack" ? "scared" : "happy"} /></div>)}
       {ghost && <div className={`g-coin ghost${ghostJumped ? " jump" : ""}`}><Coin ghost face={ghostJumped ? "cool" : "happy"} /></div>}
       <div className="g-coin me"><Coin face={face} /></div>
       {mode === "jumped" && <div className="g-burst">{Array.from({ length: 10 }, (_, i) => <i key={i} style={{ transform: `rotate(${i * 36}deg)` }} />)}</div>}
@@ -87,7 +89,9 @@ const STAGE_CSS = `
 .m-dance .g-coin{animation:g-dance .48s ease-in-out infinite alternate}
 .m-crack .g-coin.me{animation:g-shake .2s infinite}
 .m-jumped .g-coin.me{animation:g-jump .55s cubic-bezier(.3,.7,.4,1) forwards}
-.g-coin.ghost.jump{animation:g-jumpg .55s cubic-bezier(.3,.7,.4,1) forwards}
+.g-coin.other{width:46px;height:46px;opacity:.85}.g-coin.other.out{opacity:0;transition:opacity .6s}
+.m-dance .g-coin.other{animation-delay:.12s}
+.g-coin.other.jump,.g-coin.ghost.jump{animation:g-jumpg .55s cubic-bezier(.3,.7,.4,1) forwards}
 .m-fell .g-coin.me{animation:g-fall 1s ease-in forwards}
 .m-sunk .g-coin.me{animation:g-sinkc 1.2s ease-in forwards}
 .g-burst{position:absolute;right:calc(5% + 26px);bottom:120px;width:20px;height:20px}
