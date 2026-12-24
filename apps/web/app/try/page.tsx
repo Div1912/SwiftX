@@ -82,7 +82,7 @@ export default function Try() {
               {done.usedV3 ? " PriceGuard had no fresh price from two feeds just now, so this run used router v3, which checks Pool B against Reflector only." : ""}
             </p>
             <p className="muted" style={{ margin: "8px 0 0" }}>
-              Same run from a terminal: <span className="mono">npm install &amp;&amp; npm run demo</span>. With your own loan, sign in and use <Link href="/app/switch">Switch</Link>. Holding a Blend loan on Mainnet? Check it on the <Link href="/exit">Exit desk</Link>.
+              Same run from a terminal: <span className="mono">npm install &amp;&amp; npm run demo</span>. With your own loan, sign in and use <Link href="/app/switch">Switch</Link>. Holding a Blend loan on Mainnet? Check it on the <Link href="/exit">Exit desk</Link>. Or race your friends to move first in <Link href="/chairs">musical chairs</Link>.
             </p>
           </section>
         )}

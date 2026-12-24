@@ -17,11 +17,13 @@
 | **Exit desk** (`/exit` in the app) | Paste any Mainnet address: your Blend loans, which pools no longer lend, and the move SWITCH would make. Read only; SWITCH's contracts run on Testnet today. |
 | **Automatic moves** | Set a rule once. A keeper, or an AI agent, can then move the loan with no signature from you, and **MoveGuard refuses anything else on chain**. |
 
+**Musical chairs** (`/chairs` in the app) turns the move into a party game: everyone in a room gets a real Testnet loan on Pool A, and when the music stops Pool A "closes" and each player has one signature to move their loan to Pool B. The chain runs it with no server: the room is a Testnet account that players join by payment memo, the music stops at the first ledger whose hash starts low (nobody can predict it), and the ranking is the ledger order of the real `SwitchRouter.migrate` transactions. The last to move loses a chair. Play alone against labelled bots or send the link to friends.
+
 Once the loan is in a good pool, the same app lets you use that credit: pay people and bank QRs, give someone a spending limit, private cards, payroll, and swap, buy or bridge the asset you need.
 
 The rules that protect your money are enforced by Soroban smart contracts, not by the app.
 
-[![CI](https://github.com/Div1912/Switch/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/Switch/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Contract tests](https://img.shields.io/badge/contract_tests-63-brightgreen) &nbsp;•&nbsp; ![Unit tests](https://img.shields.io/badge/unit_tests-57-brightgreen)
+[![CI](https://github.com/Div1912/Switch/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/Switch/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Contract tests](https://img.shields.io/badge/contract_tests-63-brightgreen) &nbsp;•&nbsp; ![Unit tests](https://img.shields.io/badge/unit_tests-59-brightgreen)
 
 ### 🔗 [Live demo: swift-six-peach.vercel.app](https://swift-six-peach.vercel.app/) &nbsp;•&nbsp; 🎬 [Demo video](https://youtu.be/juvtsiMYCWI)
 
@@ -548,7 +550,7 @@ With no keys you can already connect Varial and borrow, repay, pay, move a loan 
 
 ```bash
 cargo test --workspace     # 63 contract tests on the real Blend V2 pool code, 3 of them property tests over 348 seeded random cases
-npm test                   # 39 SDK and server tests
+npm test                   # 41 SDK and server tests
 npm run scan               # read only Blend Mainnet scan, writes apps/web/public/mainnet-scan.json
 npm run check:proofs       # every Testnet transaction cited here exists and matches its row (worked or reverted)
 npm run verify:deployed    # downloads each deployed contract's WASM and compares it to contracts/wasm-hashes.json

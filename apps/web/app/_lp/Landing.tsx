@@ -416,7 +416,7 @@ export default function Landing() {
 
       <div className="l-nav" id="l-nav"><div className="l-wrap"><div className="l-nav-in">
         <Link className="l-logo" href="/"><Mark />SWITCH</Link>
-        <nav className="l-links"><Link href="/try">Try it</Link><Link href="/exit">Exit desk</Link><a href="#l-how">How it works</a><a href="#l-migrate">The move</a><a href="#l-more">Features</a><a href="#l-savings">Savings</a></nav>
+        <nav className="l-links"><Link href="/chairs">Play</Link><Link href="/try">Try it</Link><Link href="/exit">Exit desk</Link><a href="#l-how">How it works</a><a href="#l-migrate">The move</a><a href="#l-more">Features</a><a href="#l-savings">Savings</a></nav>
         <div className="l-actions"><ThemeToggle variant="lp" /><Link className="l-btn l-dark" href="/login">Launch app</Link></div>
       </div></div></div>
 
