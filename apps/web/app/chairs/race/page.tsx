@@ -126,7 +126,8 @@ export default function Race() {
   async function challenge() {
     if (!me) return;
     const url = `${window.location.origin}/chairs/race?vs=${me.publicKey()}`;
-    const text = `I moved a real loan ${sec(best ?? mine?.ms ?? 0)} after the music stopped. Beat me on SWITCH`;
+    const t = sec(best ?? mine?.ms ?? 0);
+    const text = rival && mine && mine.ms < rival.ms ? `${rival.name}, I beat your ${sec(rival.ms)}: I moved my loan ${t} after the music stopped. Your turn on SWITCH` : `I moved a real loan ${t} after the music stopped. Beat me on SWITCH`;
     if (navigator.share) await navigator.share({ title: "Beat my move", text, url }).catch(() => {});
     else { await navigator.clipboard.writeText(`${text} ${url}`); setErr("Link copied. Send it to a friend."); }
   }
@@ -204,7 +205,7 @@ export default function Race() {
             {mine.target !== null ? <span className="muted">{rival ? `${rival.name}: ${sec(mine.target)}` : `Your best before: ${sec(mine.target)}`}</span> : <span className="muted">Your first time. Now send it to a friend and see who is faster.</span>}
             <span>Your loan landed on Pool B in ledger {mine.ledger}, {mine.ledger - stop} after the one that stopped the music. <a href={tx(mine.hash)} target="_blank" rel="noreferrer">Your move on chain</a></span>
             <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-              <button className="btn btn-primary" onClick={challenge}>Challenge a friend</button>
+              <button className="btn btn-primary" onClick={challenge}>{rival && beat_ ? `Send your time back to ${rival.name}` : "Challenge a friend"}</button>
               <button className="btn" onClick={() => setPhase("idle")}>Go again</button>
             </div>
           </section>
