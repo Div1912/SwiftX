@@ -6,7 +6,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { FRIENDBOT } from "../../../../sdk/chairs";
 import { ThemeToggle } from "../../lib/ThemeToggle";
 
-// Musical chairs with real Blend loans: start a room, then play alone against bots or send the link to friends.
+// Musical chairs with real Blend loans: race the music alone and challenge a friend, or start a room and play together.
 export default function Chairs() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -38,8 +38,10 @@ export default function Chairs() {
           </p>
         </div>
         <section className="card" style={{ display: "grid", gap: 10 }}>
-          <button className="btn btn-primary" disabled={busy} onClick={create}>{busy ? "Making the room…" : "Start a room"}</button>
-          <p className="muted" style={{ margin: 0, fontSize: 14 }}>Play alone against bots, or send the room link to friends. It runs on Stellar Testnet with test money, made for you on the spot.</p>
+          <Link className="btn btn-primary" href="/chairs/race" style={{ fontSize: 18, padding: "14px 0", textAlign: "center" }}>Play now, on your own</Link>
+          <p className="muted" style={{ margin: 0, fontSize: 14 }}>Race the music, then send your time to a friend to beat. Nobody else has to be online.</p>
+          <button className="btn" disabled={busy} onClick={create}>{busy ? "Making the room…" : "Start a room with friends"}</button>
+          <p className="muted" style={{ margin: 0, fontSize: 14 }}>Everyone plays at once, and the last to move loses a chair. Bots can fill the seats. It all runs on Stellar Testnet with test money, made for you on the spot.</p>
           {err && <p style={{ margin: 0 }}>{err}</p>}
         </section>
         <section className="card" style={{ display: "grid", gap: 6, fontSize: 14 }}>

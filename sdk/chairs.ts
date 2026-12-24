@@ -7,6 +7,9 @@
 // - each player then moves their real Blend loan from Pool A to Pool B with SwitchRouter.migrate, one signature
 // - the order the moves landed in is the order Horizon's paging tokens give (ledger, then place in the ledger); a move
 //   in or before the stop ledger is a false start; the last one to move, and anyone who did not move in time, is out
+// Racing a friend needs nobody else online: a solo round starts at the ledger where your new loan opened, stops the
+// same way, and after your move you post your time to yourself as a memo, "r:<ms>:<name>". A friend's link reads your
+// best time from your account and races it.
 import { Asset, Keypair, Memo, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { decodeCall } from "./private";
 import { NET, getPosition, server } from "./positions";
@@ -101,8 +104,41 @@ export async function movesOf(player: string, after: number, routers: string[]):
   return moves.reverse();
 }
 
+// ---------- racing a friend's recorded time ----------
+export interface Run { account: string; name: string; ms: number; ledger: number; hash: string /* the move */ }
+/** The fastest posted time in a player's history (newest first, as Horizon gives it). A time counts only when the
+ *  player's real move landed just before it, so a memo alone is not a run. */
+export function bestRun(account: string, txs: { hash: string; ledger: number; source_account: string; successful: boolean; memo_type: string; memo?: string; isMove: boolean }[]): Run | null {
+  let best: Run | null = null;
+  const mine = txs.filter((t) => t.successful && t.source_account === account);
+  mine.forEach((t, i) => {
+    const m = t.memo_type === "text" ? /^r:(\d{1,5}):(.*)$/.exec(t.memo ?? "") : null;
+    const move = mine[i + 1]; // the transaction just before this one
+    if (!m || !move?.isMove) return;
+    const run = { account, name: m[2] || "Player", ms: Number(m[1]), ledger: move.ledger, hash: move.hash };
+    if (!best || run.ms < best.ms) best = run;
+  });
+  return best;
+}
+/** A player's best run from Horizon, or null if they have not posted one. */
+export async function readBestRun(account: string, routers: string[]): Promise<Run | null> {
+  const j = await get<{ _embedded: { records: HTx[] } }>(`/accounts/${account}/transactions?order=desc&limit=100`);
+  return bestRun(account, j._embedded.records.map((t) => {
+    let isMove = false;
+    try { const c = decodeCall(t.envelope_xdr); isMove = c?.fn === "migrate" && routers.includes(c.contract); } catch { /* classic */ }
+    return { ...t, isMove };
+  }));
+}
+
 // ---------- acting as a player ----------
 export const signerOf = (kp: Keypair): Signer => async (x, { networkPassphrase }) => { const t = TransactionBuilder.fromXDR(x, networkPassphrase); t.sign(kp); return t.toXDR(); };
+
+/** A text memo cut to Stellar's 28 bytes without splitting a character. */
+export function fitMemo(m: string): string {
+  let out = "";
+  for (const ch of m) { if (new TextEncoder().encode(out + ch).length > 28) break; out += ch; }
+  return out;
+}
 
 /** A 1 stroop payment with a text memo (join a room, or start a round). */
 export async function memoPayment(kp: Keypair, to: string, memo: string): Promise<Receipt> {
@@ -110,7 +146,7 @@ export async function memoPayment(kp: Keypair, to: string, memo: string): Promis
   const s = server();
   const tx = new TransactionBuilder(await s.getAccount(kp.publicKey()), { fee: "10000", networkPassphrase: NET.passphrase })
     .addOperation(Operation.payment({ destination: to, asset: Asset.native(), amount: "0.0000001" }))
-    .addMemo(Memo.text(memo.slice(0, 28))).setTimeout(60).build();
+    .addMemo(Memo.text(fitMemo(memo))).setTimeout(60).build();
   const sent = await s.sendTransaction(TransactionBuilder.fromXDR(await sign(tx.toXDR(), { networkPassphrase: NET.passphrase }), NET.passphrase));
   if (sent.status === "ERROR") return { hash: sent.hash, status: "rejected", ledger: 0, explorer: NET.explorer + sent.hash, error: "the network refused it" };
   return waitForTx({ hash: sent.hash, validUntil: Math.floor(Date.now() / 1000) + 60 });
