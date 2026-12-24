@@ -6,7 +6,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import deploy from "../../../../cli/testnet.json";
 import { getPosition } from "../../../../../sdk/positions";
 import {
-  ROUND_LEDGERS, ensureLoan, judge, ledgerHashes, memoPayment, moveLoan, movesOf, newAccount, pickRouter, readRoom, stopLedger,
+  ROUND_LEDGERS, STOP_AFTER, STOP_BYTE, ensureLoan, judge, ledgerHashes, memoPayment, moveLoan, movesOf, newAccount, pickRouter, readRoom, stopLedger,
   type Move, type Room, type RoundResult,
 } from "../../../../../sdk/chairs";
 import { ThemeToggle } from "../../../lib/ThemeToggle";
@@ -35,14 +35,55 @@ function music(on: boolean, ctx: React.MutableRefObject<AudioContext | null>, ti
   if (!on) { if (timer.current) clearInterval(timer.current); timer.current = null; return; }
   if (timer.current) return;
   ctx.current ??= new AudioContext();
-  const notes = [523, 659, 784, 659, 587, 698, 880, 698];
+  const lead = [523, 659, 784, 659, 587, 698, 880, 698], bass = [131, 131, 147, 147, 175, 175, 196, 196];
   let i = 0;
+  const note = (c: AudioContext, f: number, type: OscillatorType, vol: number, len: number) => {
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(vol, c.currentTime); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + len);
+    o.connect(g).connect(c.destination); o.start(); o.stop(c.currentTime + len + 0.02);
+  };
   timer.current = window.setInterval(() => {
-    const c = ctx.current!; const o = c.createOscillator(), g = c.createGain();
-    o.type = "triangle"; o.frequency.value = notes[i++ % notes.length];
-    g.gain.setValueAtTime(0.08, c.currentTime); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.22);
-    o.connect(g).connect(c.destination); o.start(); o.stop(c.currentTime + 0.25);
-  }, 260);
+    const c = ctx.current!;
+    note(c, lead[i % lead.length], "triangle", 0.07, 0.2);
+    if (i % 2 === 0) note(c, bass[(i / 2) % bass.length], "square", 0.03, 0.3);
+    i++;
+  }, 240);
+}
+
+/** A falling "record scratch" when the music stops, and a buzz on phones. */
+function stopSound(ctx: React.MutableRefObject<AudioContext | null>, sound: boolean) {
+  try { navigator.vibrate?.([120, 60, 120]); } catch { /* not a phone */ }
+  if (!sound) return;
+  ctx.current ??= new AudioContext();
+  const c = ctx.current, o = c.createOscillator(), g = c.createGain();
+  o.type = "sawtooth"; o.frequency.setValueAtTime(900, c.currentTime); o.frequency.exponentialRampToValueAtTime(60, c.currentTime + 0.45);
+  g.gain.setValueAtTime(0.12, c.currentTime); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.5);
+  o.connect(g).connect(c.destination); o.start(); o.stop(c.currentTime + 0.55);
+}
+
+/** The ledgers since the round started, each with the hash byte that decides whether the music stops. */
+function LedgerStrip({ start, latest, hashes, stop }: { start: number; latest: number; hashes: Map<number, string>; stop: number | null }) {
+  const rows: { seq: number; byte: number; verdict: string; tone: string }[] = [];
+  for (let l = start + 1; l <= Math.min(latest, stop ?? latest); l++) {
+    const h = hashes.get(l); if (!h) continue;
+    const byte = parseInt(h.slice(0, 2), 16);
+    if (l <= start + STOP_AFTER) rows.push({ seq: l, byte, verdict: "warm up", tone: "muted" });
+    else if (byte < STOP_BYTE) rows.push({ seq: l, byte, verdict: `under ${STOP_BYTE}: STOP`, tone: "stop" });
+    else rows.push({ seq: l, byte, verdict: "keep playing", tone: "play" });
+  }
+  const shown = rows.slice(-5);
+  return (
+    <div style={{ display: "grid", gap: 4, textAlign: "left", fontSize: 13 }}>
+      <span className="muted">Every Stellar ledger rolls the dice: its hash starts with a number from 0 to 255, and under {STOP_BYTE} stops the music.</span>
+      {shown.map((r) => (
+        <div key={r.seq} className="mono" style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "6px 10px", borderRadius: 10, background: r.tone === "stop" ? "rgba(226,78,88,.15)" : "var(--surface-2, rgba(127,127,127,.08))", fontWeight: r.tone === "stop" ? 700 : 400 }}>
+          <span>…{String(r.seq).slice(-4)}</span><span>{r.byte}</span><span>{r.verdict}</span>
+        </div>
+      ))}
+      {stop === null && <div className="mono muted" style={{ padding: "6px 10px" }}>…{String(latest + 1).slice(-4)} rolling…</div>}
+    </div>
+  );
 }
 
 export default function RoomPage() {
@@ -67,7 +108,7 @@ export default function RoomPage() {
   const [early, setEarly] = useState(0); // taps on the button while the music plays: nothing is sent
   const routerFor = useRef(new Map<number, Promise<string>>());
   const botsMoved = useRef(new Set<string>());
-  const audio = useRef<AudioContext | null>(null), beat = useRef<number | null>(null);
+  const audio = useRef<AudioContext | null>(null), beat = useRef<number | null>(null), lastKind = useRef("");
 
   const say = (acct: string, s: string) => setBusy((b) => ({ ...b, [acct]: s }));
 
@@ -140,6 +181,8 @@ export default function RoomPage() {
   useEffect(() => {
     music(sound && phase?.kind === "music", audio, beat);
     if (phase?.kind !== "music") setEarly(0);
+    if (phase?.kind === "move" && lastKind.current === "music") stopSound(audio, sound);
+    lastKind.current = phase?.kind ?? "";
     if ((phase?.kind === "music" || phase?.kind === "move") && !routerFor.current.has(phase.n)) routerFor.current.set(phase.n, pickRouter(deploy));
   }, [phase?.kind, sound]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -225,6 +268,7 @@ export default function RoomPage() {
             <div style={{ fontSize: 44 }}>♪ ♫ ♪</div>
             <b style={{ fontSize: 22 }}>Round {phase.n}: the music is playing</b>
             <span className="muted">It stops at a ledger nobody can predict. Get ready.</span>
+            <LedgerStrip start={phase.start} latest={latest} hashes={hashes.current} stop={null} />
             <button className="btn" style={{ fontSize: 20, padding: "18px 0" }} onClick={() => setEarly((x) => x + 1)}>{early ? "Not yet! That would be a false start" : "Wait for it"}</button>
           </section>
         )}
@@ -233,6 +277,7 @@ export default function RoomPage() {
           <section className="card" style={{ textAlign: "center", display: "grid", gap: 10, padding: 24 }}>
             <b style={{ fontSize: 26 }}>The music stopped. Pool A is closing!</b>
             <span className="muted">Ledger {phase.stop} stopped it. You have until ledger {phase.stop + ROUND_LEDGERS}.</span>
+            <LedgerStrip start={phase.start} latest={latest} hashes={hashes.current} stop={phase.stop} />
             {imIn && !iMoved && <button className="btn btn-primary" disabled={!!busy[me!.publicKey()]} style={{ fontSize: 24, padding: "22px 0" }} onClick={() => move(me!, phase.n)}>{busy[me!.publicKey()] ? "Moving…" : "MOVE MY LOAN"}</button>}
             {iMoved && <b>You moved #{myMove(me!.publicKey()) + 1}. Waiting for the others.</b>}
           </section>
@@ -241,7 +286,7 @@ export default function RoomPage() {
         {phase?.kind === "won" && (
           <section className="card" style={{ textAlign: "center", display: "grid", gap: 8, padding: 24 }}>
             <div style={{ fontSize: 44 }}>🏆</div>
-            <b style={{ fontSize: 24 }}>{nameOf(phase.winner)} wins after {phase.played} rounds</b>
+            <b style={{ fontSize: 24 }}>{nameOf(phase.winner)} wins after {phase.played} {phase.played === 1 ? "round" : "rounds"}</b>
             <span className="muted">Every move was a real Blend loan moved by SWITCH in one transaction. They are listed below.</span>
             <Link className="btn btn-primary" href="/try">See one move step by step</Link>
             <Link className="btn" href="/chairs">Start a new room</Link>
