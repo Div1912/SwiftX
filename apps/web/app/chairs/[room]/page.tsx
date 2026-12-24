@@ -101,6 +101,7 @@ export default function RoomPage() {
   const [moves, setMoves] = useState<Record<string, Move[]>>({});
   const [ready, setReady] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<Record<string, string>>({});
+  const [steps, setSteps] = useState<{ text: string; hash?: string }[]>([]); // this browser's player joining
   const [name, setName] = useState("");
   const [err, setErr] = useState("");
   const [sound, setSound] = useState(true);
@@ -210,11 +211,13 @@ export default function RoomPage() {
   async function seat(display: string, bot: boolean) {
     const k = Keypair.random(), a = k.publicKey();
     if (bot) setBotsRaw(JSON.stringify([...bots.map((b) => b.secret()), k.secret()])); else setMySecret(k.secret());
+    const step = (text: string, hash?: string) => { if (!bot) setSteps((x) => [...x, { text, hash }]); };
     try {
-      say(a, "Making a Testnet account"); await newAccount(k);
-      say(a, "Opening a loan on Pool A: 200 XLM in, 5 USDC out"); await ensureLoan(deploy, k);
+      say(a, "Making a Testnet account"); const t = await newAccount(k); step("Testnet account made, with test XLM from Friendbot", t.hash);
+      say(a, "Opening a loan on Pool A"); const l = await ensureLoan(deploy, k); step("Your loan: 200 XLM in, 5 USDC borrowed on Pool A", l?.hash);
       say(a, "Taking a seat"); const r = await memoPayment(k, room, `j:${display}`);
       if (r.status !== "confirmed") throw new Error(r.error ?? "joining did not confirm");
+      step("Seat taken: your name is in the room's memo", r.hash);
       setReady((x) => ({ ...x, [a]: true }));
     } catch (e) { setErr((e as Error).message); }
     say(a, "");
@@ -256,12 +259,18 @@ export default function RoomPage() {
         {state && !joined && !mySecret && phase?.kind !== "won" && (
           <section className="card" style={{ display: "grid", gap: 8 }}>
             <b>Take a seat</b>
-            <input className="num" maxLength={18} placeholder="Your name" value={name} onChange={(e) => setName(e.target.value.replace(/[^\p{L}\p{N} ]/gu, ""))} />
+            <input className="num" maxLength={18} placeholder="Your name, like Sunny or Max" value={name} onChange={(e) => setName(e.target.value.replace(/[^\p{L}\p{N} ]/gu, ""))} />
             <button className="btn btn-primary" disabled={!name.trim()} onClick={() => seat(name.trim(), false)}>Join with a real Testnet loan</button>
             <span className="muted" style={{ fontSize: 13 }}>About 20 seconds: an account with test XLM, a loan on Pool A, and your seat. The key stays in this browser.</span>
           </section>
         )}
-        {me && busy[me.publicKey()] && <section className="card">{busy[me.publicKey()]}…</section>}
+        {me && ((busy[me.publicKey()] && steps.length < 3) || (steps.length > 0 && phase?.kind === "lobby" && !phase.played)) && (
+          <section className="card" style={{ display: "grid", gap: 6, fontSize: 14 }}>
+            <b>Getting your chair ready</b>
+            {steps.map((x) => <span key={x.text}>✓ {x.text}{x.hash && <> · <a href={`https://stellar.expert/explorer/testnet/tx/${x.hash}`} target="_blank" rel="noreferrer">tx</a></>}</span>)}
+            {busy[me.publicKey()] && <span className="muted">{busy[me.publicKey()]}…</span>}
+          </section>
+        )}
 
         {phase?.kind === "music" && (
           <section className="card" style={{ textAlign: "center", display: "grid", gap: 8, padding: 28 }}>
@@ -293,6 +302,30 @@ export default function RoomPage() {
           </section>
         )}
 
+        {me && joined && done.length > 0 && phase?.kind !== "music" && phase?.kind !== "move" && (() => {
+          const d = done[done.length - 1], a = me.publicKey();
+          const k = d.result.order.findIndex((m) => m.player === a);
+          const wasIn = k >= 0 || d.result.out.includes(a);
+          if (!wasIn) return null;
+          const out = d.result.out.includes(a);
+          const line = d.result.falseStart.includes(a) ? "You moved before the music stopped: a false start." : k < 0 ? "You did not move in time." : out ? `You moved last of ${d.result.order.length}. That chair is gone.` : `You moved ${["1st", "2nd", "3rd"][k] ?? `${k + 1}th`} of ${d.result.order.length}.`;
+          return (
+            <section className="card" style={{ display: "grid", gap: 6, textAlign: "center" }}>
+              <b style={{ fontSize: 20 }}>Round {d.n}: {out ? "you are out" : "you kept your chair"}</b>
+              <span>{line}{k >= 0 && <> <a href={`https://stellar.expert/explorer/testnet/tx/${d.result.order[k].hash}`} target="_blank" rel="noreferrer">Your move on chain</a></>}</span>
+            </section>
+          );
+        })()}
+        {me && joined && (phase?.kind === "won" || (phase && "alive" in phase && !phase.alive.includes(me.publicKey()))) && (
+          <section className="card" style={{ display: "grid", gap: 8 }}>
+            <b>What you just did is SWITCH</b>
+            <span style={{ fontSize: 14 }}>Each move was one real transaction: Pool B lent the repayment as a flash loan, your debt on Pool A was paid, your 200 XLM moved, and the loan reopened on Pool B. On Mainnet, borrowers in pools that stop lending have to do that by hand.</span>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <Link className="btn btn-primary btn-sm" href="/login">Move a loan with your own wallet</Link>
+              <Link className="btn btn-sm" href="/exit">Check a real Mainnet loan</Link>
+            </div>
+          </section>
+        )}
         {state && (
           <section className="card" style={{ display: "grid", gap: 6 }}>
             <div className="card-head"><h2 style={{ margin: 0 }}>Players</h2><button className="btn btn-sm" onClick={share}>Invite friends</button></div>

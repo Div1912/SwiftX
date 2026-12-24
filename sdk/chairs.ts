@@ -115,11 +115,12 @@ export async function memoPayment(kp: Keypair, to: string, memo: string): Promis
 }
 
 /** Fund a fresh account from Friendbot and add the test USDC trustline. */
-export async function newAccount(kp: Keypair): Promise<void> {
+export async function newAccount(kp: Keypair): Promise<Receipt> {
   const fb = await fetch(`${FRIENDBOT}/?addr=${kp.publicKey()}`);
   if (!fb.ok) throw new Error(`Friendbot answered ${fb.status}. Try again in a minute.`);
   const r = await executeClassic(trustlineOp(new Asset(USDC_CLASSIC.code, USDC_CLASSIC.issuer)), kp.publicKey(), signerOf(kp));
   if (r.status !== "confirmed") throw new Error(r.error ?? "the trustline did not confirm");
+  return r;
 }
 
 /** Opens a loan on Pool A (200 XLM in, 5 USDC out) unless one is already there. */
