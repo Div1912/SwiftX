@@ -26,3 +26,4 @@ export * from "./scan";
 export * from "./stats";
 export * from "./keeper";
 export * from "./exit";
+export * from "./seat";

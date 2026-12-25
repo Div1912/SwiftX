@@ -14,7 +14,7 @@
   "include": [
     "sdk/**/*.ts",
     "apps/cli/**/*.ts",
-    "tests/**/*.ts", "packages/mcp-server/src/**/*.ts", "scripts/oracle-anomaly.ts", "scripts/demo.ts", "scripts/deploy-guard.ts", "scripts/mainnet-scan.ts", "scripts/move-guard-proof.ts", "scripts/check-proofs.ts", "scripts/verify-deployed.ts"
+    "tests/**/*.ts", "packages/mcp-server/src/**/*.ts", "scripts/oracle-anomaly.ts", "scripts/demo.ts", "scripts/demo-seat.ts", "scripts/deploy-seat.ts", "scripts/deploy-guard.ts", "scripts/mainnet-scan.ts", "scripts/move-guard-proof.ts", "scripts/check-proofs.ts", "scripts/verify-deployed.ts"
   ],
   "exclude": [
     "sdk/dist"
