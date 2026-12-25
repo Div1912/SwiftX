@@ -5,6 +5,7 @@
   "scripts": {
     "demo": "tsx scripts/demo.ts",
     "demo:seat": "tsx scripts/demo-seat.ts",
+    "cash": "tsx scripts/cash.ts",
     "scan": "tsx scripts/mainnet-scan.ts",
     "check:proofs": "tsx scripts/check-proofs.ts",
     "verify:deployed": "tsx scripts/verify-deployed.ts",
