@@ -2,9 +2,9 @@
 // The seller signs one offer that names no buyer. The signature covers the offer and the exact calls on the seller's
 // savings, so it can be shared as a link: whoever opens it can take the offer as it is, and can change nothing in it.
 import { Address, Operation, authorizeEntry, nativeToScVal, xdr, type Keypair, type SigningCallback } from "@stellar/stellar-sdk";
-import { NET, addr, read } from "./positions";
+import { NET, addr, getReserve, read } from "./positions";
 import { REQUEST, blendRequests } from "./credit";
-import { executeOp, explainError, prepareOp, type Pending, type Receipt, type Signer, type Status } from "./tx";
+import { executeCall, executeOp, explainError, prepareOp, type Pending, type Receipt, type Signer, type Status } from "./tx";
 
 /** Where the savings are. Amounts are in the asset for a pool or a fee vault, and in shares for the other two. */
 export type Door =
@@ -32,19 +32,19 @@ export const SEAT_ERRORS: Record<number, string> = {
   5: "the price is below what the seller agreed to accept", 6: "the seller no longer holds the savings in this offer",
 };
 
-const i128 = (v: bigint) => nativeToScVal(v, { type: "i128" });
+export const scValI128 = (v: bigint) => nativeToScVal(v, { type: "i128" });
 const sym = (s: string) => xdr.ScVal.scvSymbol(s);
 
 export function offerToScVal(o: Offer): xdr.ScVal {
   const door = [sym(o.door.kind), addr(o.door.place), ...(o.door.kind === "Blend" ? [xdr.ScVal.scvBool(o.door.collateral)] : [])];
   const fields: [string, xdr.ScVal][] = [
-    ["amount", i128(o.amount)],
+    ["amount", scValI128(o.amount)],
     ["asset", addr(o.asset)],
     ["door", xdr.ScVal.scvVec(door)],
     ["end", xdr.ScVal.scvU32(o.end)],
     ["id", nativeToScVal(o.id, { type: "u64" })],
     ["max_discount_bps", xdr.ScVal.scvU32(o.maxDiscountBps)],
-    ["min_receive", i128(o.minReceive)],
+    ["min_receive", scValI128(o.minReceive)],
     ["seller", addr(o.seller)],
     ["start", xdr.ScVal.scvU32(o.start)],
   ];
@@ -79,21 +79,40 @@ export function sellerInvocation(seat: string, o: Offer): xdr.SorobanAuthorizedI
   const calls = o.door.kind === "Blend"
     ? [call(place, "submit", [seller, seller, me, blendRequests([{ type: o.door.collateral ? REQUEST.WithdrawCollateral : REQUEST.Withdraw, asset: o.asset, amount: o.amount }])])]
     : o.door.kind === "FeeVault"
-    ? [call(place, "withdraw", [seller, i128(o.amount)]), call(o.asset, "transfer", [seller, me, i128(o.amount)])]
-    : [call(place, "transfer", [seller, me, i128(o.amount)])];
+    ? [call(place, "withdraw", [seller, scValI128(o.amount)]), call(o.asset, "transfer", [seller, me, scValI128(o.amount)])]
+    : [call(place, "transfer", [seller, me, scValI128(o.amount)])];
   return call(seat, "take", [offerToScVal(o)], calls);
 }
 
-/** The seller signs. Nothing is sent and nothing is paid; the signature stops working after the offer's last ledger. */
-export async function signOffer(seat: string, offer: Offer, signer: Keypair | SigningCallback): Promise<SignedOffer> {
+/** What the seller has to sign, before the signature. */
+export function unsignedOffer(seat: string, offer: Offer): xdr.SorobanAuthorizationEntry {
   const nonce = new DataView(crypto.getRandomValues(new Uint8Array(8)).buffer).getBigInt64(0);
-  const entry = new xdr.SorobanAuthorizationEntry({
+  return new xdr.SorobanAuthorizationEntry({
     credentials: xdr.SorobanCredentials.sorobanCredentialsAddress(new xdr.SorobanAddressCredentials({
       address: new Address(offer.seller).toScAddress(), nonce, signatureExpirationLedger: 0, signature: xdr.ScVal.scvVoid(),
     })),
     rootInvocation: sellerInvocation(seat, offer),
   });
-  return { offer, auth: await authorizeEntry(entry, signer, offer.end + 1, NET.passphrase) };
+}
+
+/** The seller signs. Nothing is sent and nothing is paid; the signature stops working after the offer's last ledger. */
+export async function signOffer(seat: string, offer: Offer, signer: Keypair | SigningCallback): Promise<SignedOffer> {
+  return { offer, auth: await authorizeEntry(unsignedOffer(seat, offer), signer, offer.end + 1, NET.passphrase) };
+}
+
+export interface Deposit { pool: string; asset: string; collateral: boolean; amount: bigint; decimals: number }
+/** What an account has deposited in a Blend pool, as collateral or not, in the asset and rounded down. */
+export async function depositsIn(pool: string, owner: string): Promise<Deposit[]> {
+  const [{ value: list }, { value: held }] = await Promise.all([
+    read<string[]>(pool, "get_reserve_list"),
+    read<{ collateral: Record<string, bigint>; supply: Record<string, bigint> }>(pool, "get_positions", addr(owner)),
+  ]);
+  const rows = [...Object.entries(held.collateral).map(([i, b]) => ({ i, b, collateral: true })), ...Object.entries(held.supply).map(([i, b]) => ({ i, b, collateral: false }))];
+  const out = await Promise.all(rows.map(async ({ i, b, collateral }) => {
+    const r = await getReserve(pool, list[Number(i)]);
+    return { pool, asset: list[Number(i)], collateral, decimals: r.config.decimals, amount: (BigInt(b) * BigInt(r.data.b_rate)) / 10n ** 12n };
+  }));
+  return out.filter((d) => d.amount > 0n);
 }
 
 const b64url = (s: string) => btoa(s).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
@@ -122,10 +141,14 @@ export async function takeOffer(
   onStatus: (s: Status) => void = () => {}, onSubmitted: (p: Pending) => void = () => {},
 ): Promise<Receipt> {
   const func = xdr.HostFunction.hostFunctionTypeInvokeContract(new xdr.InvokeContractArgs({
-    contractAddress: new Address(seat).toScAddress(), functionName: "take", args: [offerToScVal(s.offer), addr(buyer), i128(maxPrice)],
+    contractAddress: new Address(seat).toScAddress(), functionName: "take", args: [offerToScVal(s.offer), addr(buyer), scValI128(maxPrice)],
   }));
   // First ask the network which calls the buyer has to approve, then put the seller's signature next to them.
   const { entries } = await prepareOp(Operation.invokeHostFunction({ func, auth: [] }), buyer, seat, SEAT_ERRORS);
   const mine = entries.filter((e) => e.credentials.type === "sorobanCredentialsSourceAccount");
   return executeOp(Operation.invokeHostFunction({ func, auth: [s.auth, ...mine] }), buyer, sign, onStatus, onSubmitted, undefined, SEAT_ERRORS, seat);
 }
+
+/** The seller takes back an offer they shared. It can then never be taken. */
+export const cancelOffer = (seat: string, o: Offer, sign: Signer): Promise<Receipt> =>
+  executeCall(seat, "cancel", [offerToScVal(o)], o.seller, sign, undefined, undefined, undefined, SEAT_ERRORS);

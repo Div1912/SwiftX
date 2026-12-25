@@ -1,7 +1,7 @@
 "use client";
 // Testnet Experimental (Unaudited Passkey Kit). Drives the passkey smart wallet from the app: the bundle in
 // /passkey/kit.js asks the device to sign, /api/passkey pays the fee. Nothing secret is stored in the browser.
-import { Address, Networks, TransactionBuilder, type xdr } from "@stellar/stellar-sdk";
+import { Address, Networks, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 import type { ContractWallet } from "../../../sdk/tx";
 
 export interface PasskeySession { contractId: string; keyId: string }
@@ -85,6 +85,12 @@ export const passkeyWallet = (session: PasskeySession): ContractWallet => ({
     return submit(func, [signed]);
   },
 });
+
+/** The passkey signs one authorization, such as an offer on SeatSwap, valid until that ledger. It sends nothing. */
+export async function signAuthWithPasskey(session: PasskeySession, entry: xdr.SorobanAuthorizationEntry, until: number): Promise<xdr.SorobanAuthorizationEntry> {
+  const signed: string = await (await kit()).signEntry(session, entry.toXDR("base64"), until);
+  return xdr.SorobanAuthorizationEntry.fromXDR(signed, "base64");
+}
 
 /** A short message for a passkey or network failure. */
 export function friendly(e: unknown, table?: Record<number, string>): string {

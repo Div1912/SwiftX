@@ -9,7 +9,7 @@ import { Asset, Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
 import { addr, fmt, getReserve, read } from "./positions";
 import { REQUEST, USDC_CLASSIC, submitArgs, tokenBalance, type BlendRequest } from "./credit";
 import { executeCall, executeClassic, prepareCall, trustlineOp, type Receipt, type Signer } from "./tx";
-import { decodeOffer, encodeOffer, signOffer, takeOffer, type Offer } from "./seat";
+import { decodeOffer, depositsIn, encodeOffer, signOffer, takeOffer, type Offer } from "./seat";
 import type { DemoEvent } from "./demo";
 
 const UNIT = 10_000_000n;
@@ -55,8 +55,7 @@ export async function runSeatDemo(deploy: SeatDemoDeploy, emit: (e: DemoEvent) =
     // The saver and the buyer still owe Pool B, and the big borrower still owes Pool A. Each returns what they hold.
     if (borrowed > 0n) await submit("big borrower pays back", whale, A, [{ type: REQUEST.Repay, asset: USDC, amount: borrowed }]);
     for (const [who, kp] of [["saver", seller], ["buyer", buyer]] as const) {
-      const { supply } = (await read<{ supply: Map<number, bigint> | Record<number, bigint> }>(A, "get_positions", addr(kp.publicKey()))).value;
-      if (supply instanceof Map ? supply.size : Object.keys(supply).length) await submit(`${who} withdraws, now that there is cash`, kp, A, [{ type: REQUEST.Withdraw, asset: USDC, amount: SAVED * 2n }]);
+      if ((await depositsIn(A, kp.publicKey())).some((d) => !d.collateral)) await submit(`${who} withdraws, now that there is cash`, kp, A, [{ type: REQUEST.Withdraw, asset: USDC, amount: SAVED * 2n }]);
       const held = await tokenBalance(USDC, kp.publicKey());
       if (held > UNIT) await submit(`${who} returns the test USDC`, kp, B, [{ type: REQUEST.Repay, asset: USDC, amount: held < 205n * UNIT ? held : 205n * UNIT }]);
     }
