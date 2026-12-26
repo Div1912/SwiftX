@@ -264,5 +264,10 @@
         }
       ]
     }
+  },
+  "seatSwap": {
+    "contract": "CBQTUWB7FAWA6ET3CI5TBEOHODZBZJBXBYF4OFPDYZNXSHONA3QO6RRM",
+    "wasmHash": "3e9d564715231084833f1c203e3ebd6aba1dbb13175db04ace70eaf3d8c9f23f",
+    "deployTx": "9db5a343e9c138e36aec72b150324445f743cbf5f88ae807315d066d480a3c12"
   }
 }
