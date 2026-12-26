@@ -35,7 +35,7 @@ html.lp-on body { color: #14121c; }
 .l-logo { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 19px; letter-spacing: -0.03em; }
 .l-logo .l-mk { flex: none; }
 .l-links { display: flex; gap: 4px; }
-.l-links a { padding: 9px 16px; border-radius: 999px; color: var(--ink-2); font-size: 15px; transition: background 0.2s; }
+.l-links a { white-space: nowrap; padding: 9px 16px; border-radius: 999px; color: var(--ink-2); font-size: 15px; transition: background 0.2s; }
 .l-links a:hover { background: rgba(20, 18, 28, 0.05); }
 .l-actions { display: flex; align-items: center; gap: 8px; }
 .l-btn { display: inline-flex; align-items: center; gap: 12px; border-radius: 999px; font-weight: 500; font-size: 15px; padding: 12px 20px; transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s; cursor: pointer; border: 0; line-height: 1.2; }
@@ -288,6 +288,9 @@ html.lp-on body { color: #14121c; }
 .l-giant { font-weight: 500; font-size: clamp(120px, 21vw, 330px); letter-spacing: -0.07em; line-height: 0.8; margin-top: 80px; background: linear-gradient(180deg, rgba(20, 18, 28, 0.14), rgba(20, 18, 28, 0) 85%); -webkit-background-clip: text; background-clip: text; color: transparent; white-space: nowrap; text-align: center; }
 .l-fine { display: flex; justify-content: space-between; padding: 24px 0 32px; color: var(--faint); font-size: 13px; border-top: 1px solid var(--line); gap: 16px; flex-wrap: wrap; }
 
+.l-actions .l-btn { white-space: nowrap; }
+@media (max-width: 1160px) { .l-links { gap: 0; } .l-links a { padding: 9px 10px; font-size: 14px; } }
+@media (max-width: 1020px) { .l-links a[href^="#"] { display: none; } }
 @media (max-width: 900px) {
   .l-links { display: none; }
   .l-gcards, .l-fee, .l-hub, .l-bento, .l-how-grid, .l-split, .l-nums, .l-foot { grid-template-columns: minmax(0, 1fr); }
@@ -311,7 +314,8 @@ html.lp-on body { color: #14121c; }
   .l-nav .l-line { display: none; }
   .l-nav-in { padding: 8px 8px 8px 16px; }
   .l-btn { white-space: nowrap; }
-  .l-hero .l-badge, .l-ctas .l-link, .l-hint, #l-progLabel { display: none; }
+  .l-hero .l-ctas { flex-wrap: wrap; gap: 14px 24px; }
+  .l-hero .l-badge, .l-cta .l-ctas .l-link, .l-hint, #l-progLabel { display: none; }
   .l-sec { padding: 80px 0; } .l-split { margin-bottom: 36px; gap: 20px; } .l-split > p { font-size: 19px; }
   .l-statement { padding: 96px 0 64px; } .l-fee { margin-top: 40px; }
   .lp h2.l-h2 { font-size: clamp(32px, 9.6vw, 42px); line-height: 1.04; }
