@@ -13,6 +13,18 @@ Every row is a real Stellar Testnet transaction; open any hash on Stellar Expert
 
 ## Moving a loan
 
+### Automatic moves (MoveGuard)
+
+MoveGuard [`CBJ4FKBG…BWOW`](https://stellar.expert/explorer/testnet/contract/CBJ4FKBGAMUMJXTG5PIGAPO2ZPU7FLM5LYS6M3ERNOPPK727QZ7EBWOW). A second keeper try right after the move was refused in simulation with MoveGuard error 7 (Cooldown), so it never reached the chain. Rerun everything with `npx tsx scripts/move-guard-proof.ts`.
+
+| What | Transaction |
+|---|---|
+| MoveGuard deployed (route pinned to router v4, pools A and B) | [`8523bab5…391a`](https://stellar.expert/explorer/testnet/tx/8523bab5b60282cec52d289ff6178435f3b10510d5ec6252300ddae6e2e5391a) |
+| Owner's smart wallet (Passkey Kit wallet code) opened a loan on pool A | [`a6598905…8f75`](https://stellar.expert/explorer/testnet/tx/a6598905e57ca4b75dfb88a27f539ab4562ea3ebfe9c324d49976c327d598f75) |
+| Owner added MoveGuard as a policy signer, limited to the router, both pools and XLM | [`1ad83168…adbf`](https://stellar.expert/explorer/testnet/tx/1ad831680f3f47006e22238cffee9aac0b4b5f8109804cb3d57e7423ce55adbf) |
+| Owner set the rule: move when health on A is below 5.0, at least 1.1 after, once a day | [`d2773aba…9405`](https://stellar.expert/explorer/testnet/tx/d2773abac165d4450be7161ec5db1c9e0be707d554783d47ded436ca793c9405) |
+| A keeper sent SwitchRouter.migrate with only a Policy signature; the whole loan moved to pool B | [`fd14fd8f…bdbc`](https://stellar.expert/explorer/testnet/tx/fd14fd8f37b60886d5e6f906582de25db5e28135f24a7d36bf01db0c7f57bdbc) |
+
 ### Universal IDs and passkey wallets
 
 | Item | Value |

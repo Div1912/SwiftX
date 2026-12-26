@@ -3,6 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "demo": "tsx scripts/demo.ts",
+    "demo:seat": "tsx scripts/demo-seat.ts",
+    "cash": "tsx scripts/cash.ts",
+    "scan": "tsx scripts/mainnet-scan.ts",
+    "check:proofs": "tsx scripts/check-proofs.ts",
+    "verify:deployed": "tsx scripts/verify-deployed.ts",
     "switch": "tsx apps/cli/switch.ts",
     "typecheck": "tsc --noEmit",
     "web": "node scripts/copy-zk.mjs && node scripts/build-passkey.mjs && next dev apps/web",
@@ -14,7 +20,7 @@
     "zk:fixtures": "tsx zk/scripts/fixtures.ts",
     "test:zk": "node --import tsx --test tests/zk.test.ts",
     "test:v4": "node --import tsx --test tests/v4.test.ts",
-    "test": "node --import tsx --test tests/sdk.test.ts tests/sponsor.test.ts tests/credit.test.ts tests/delegate.test.ts tests/profile.test.ts"
+    "test": "node --import tsx --test tests/sdk.test.ts tests/sponsor.test.ts tests/credit.test.ts tests/delegate.test.ts tests/profile.test.ts tests/scan.test.ts tests/relay.test.ts tests/keeper.test.ts tests/chairs.test.ts tests/seat.test.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0",

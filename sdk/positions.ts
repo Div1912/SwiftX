@@ -8,18 +8,30 @@ export const NET = {
   explorer: "https://stellar.expert/explorer/testnet/tx/",
 };
 export const server = () => new rpc.Server(NET.rpcUrl);
+export type Net = { rpcUrl: string; passphrase: string; explorer: string };
+/** Stellar Mainnet, for read only views. Nothing in SWITCH sends a Mainnet transaction. */
+export const MAINNET: Net = {
+  rpcUrl: env.SWITCH_MAINNET_RPC ?? "https://mainnet.sorobanrpc.com",
+  passphrase: Networks.PUBLIC,
+  explorer: "https://stellar.expert/explorer/public/tx/",
+};
 
 const NULL_ACCOUNT = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 export const SCALAR_7 = 10_000_000n;
 export const SCALAR_12 = 1_000_000_000_000n;
 
 /** Read-only contract call via simulation. Returns the native value and the ledger it was read at. */
-export async function read<T>(contractId: string, fn: string, ...args: xdr.ScVal[]): Promise<{ value: T; ledger: number }> {
-  const tx = new TransactionBuilder(new Account(NULL_ACCOUNT, "0"), { fee: BASE_FEE, networkPassphrase: NET.passphrase })
+export function read<T>(contractId: string, fn: string, ...args: xdr.ScVal[]): Promise<{ value: T; ledger: number }> {
+  return readOn<T>(NET, contractId, fn, ...args);
+}
+
+/** The same read on a given network (used for the Mainnet views). */
+export async function readOn<T>(net: Net, contractId: string, fn: string, ...args: xdr.ScVal[]): Promise<{ value: T; ledger: number }> {
+  const tx = new TransactionBuilder(new Account(NULL_ACCOUNT, "0"), { fee: BASE_FEE, networkPassphrase: net.passphrase })
     .addOperation(new Contract(contractId).call(fn, ...args))
     .setTimeout(30)
     .build();
-  const sim = await server().simulateTransaction(tx);
+  const sim = await new rpc.Server(net.rpcUrl).simulateTransaction(tx);
   if (rpc.Api.isSimulationError(sim)) throw new Error(`${contractId.slice(0, 6)}.${fn}: ${sim.error}`);
   return { value: scValToNative(sim.result!.retval) as T, ledger: sim.latestLedger };
 }

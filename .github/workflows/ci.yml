@@ -13,8 +13,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: "1.97.0" # same as rust-toolchain.toml, so the WASM hashes are reproducible
           targets: wasm32v1-none
       - uses: Swatinem/rust-cache@v2
       - name: Install stellar-cli
@@ -26,6 +27,9 @@ jobs:
       - name: Build contracts (wasm)
         if: hashFiles('Cargo.toml') != ''
         run: stellar contract build
+      - name: WASM matches the recorded hashes
+        if: hashFiles('contracts/wasm-hashes.json') != ''
+        run: node scripts/check-wasm-hashes.mjs
       - name: Tests
         if: hashFiles('contracts/**/tests/*.rs') != ''
         run: cargo test --workspace

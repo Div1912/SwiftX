@@ -2,6 +2,7 @@
 // switch quote <A> <B> --owner <wallet> [--buffer-bps 10]
 // switch compare <wallet>   (discover pools, rank destinations for the position on Pool A)
 // switch watch <wallet> [--interval 30] [--once]   (PoolGuard radar, foreground only)
+// switch prices   (PriceGuard median and each feed behind it: Reflector, RedStone, Chainlink)
 import deploy from "./testnet.json" with { type: "json" };
 import { fmt, getPosition, type Position } from "../../sdk/positions";
 import { checkRoute, quoteFromPosition } from "../../sdk/risk";
@@ -10,6 +11,11 @@ import { assess, scanPool, worst, type PoolScan } from "../../sdk/guard";
 import { comparePools, discoverPools } from "../../sdk/discover";
 import { pctText } from "../../sdk/rates";
 import { migrationHistory } from "../../sdk/history";
+import { guardPrice, guardReadings } from "../../sdk/price-guard";
+import { moveStats } from "../../sdk/stats";
+import { guardState, keeperMove } from "../../sdk/keeper";
+import { exitReport } from "../../sdk/exit";
+import { Keypair } from "@stellar/stellar-sdk";
 
 const pools: Record<string, string> = deploy.pools;
 const assetName = (id: string) => Object.entries(deploy.assets).find(([, v]) => v === id)?.[0] ?? id;
@@ -110,6 +116,19 @@ async function history(wallet: string) {
   }
 }
 
+async function prices() {
+  const guard = deploy.priceGuard.contract;
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  console.log(`PriceGuard ${guard}: median of the fresh feeds, refused when fewer than ${deploy.priceGuard.params.min_sources} are fresh or they differ by more than ${deploy.priceGuard.params.max_spread_bps} bps`);
+  for (const [name, token] of Object.entries(deploy.assets)) {
+    const g = await guardPrice(guard, token);
+    console.log(`${name.padEnd(5)} ${g ? fmt(g.price, 7) : "REFUSED (no price)"}`);
+    for (const r of await guardReadings(guard, token)) {
+      console.log(`  ${r.source.padEnd(10)} ${fmt(r.price, 7)}  ${now - r.timestamp}s old  ${r.fresh ? "fresh" : "stale"}`);
+    }
+  }
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
 const flag = (name: string) => {
   const i = rest.indexOf(`--${name}`);
@@ -129,7 +148,34 @@ try {
     await watch(rest[0], Number(flag("interval") ?? "30"), once);
   } else if (cmd === "history" && rest[0]) {
     await history(rest[0]);
-  } else console.log("usage:\n  switch inspect <wallet>\n  switch quote <A> <B> --owner <wallet> [--buffer-bps 10]\n  switch compare <wallet>\n  switch watch <wallet> [--interval 30] [--once]\n  switch history <wallet>");
+  } else if (cmd === "prices") {
+    await prices();
+  } else if (cmd === "keeper" && rest[0]) {
+    // Anyone can be the keeper: the fee payer is a fresh Friendbot account unless SWITCH_KEEPER_SECRET is set.
+    const g = deploy.moveGuard;
+    const st = await guardState(g.contract, rest[0]);
+    console.log(`MoveGuard ${g.contract}: signer on wallet ${st.installed}, rule ${st.rule ? `move when health on A < ${fmt(st.rule.trigger_hf, 7)}, at least ${fmt(st.rule.min_hf_after, 7)} after, once per ${st.rule.cooldown}s` : "none"}, rule holds now ${st.triggered}`);
+    const payer = process.env.SWITCH_KEEPER_SECRET ? Keypair.fromSecret(process.env.SWITCH_KEEPER_SECRET) : Keypair.random();
+    if (!process.env.SWITCH_KEEPER_SECRET) { const fb = await fetch(`https://friendbot.stellar.org/?addr=${payer.publicKey()}`); if (!fb.ok) throw new Error(`Friendbot ${fb.status}`); }
+    const r = await keeperMove({ guard: g.contract, router: deploy.router, poolA: deploy.pools.A, poolB: deploy.pools.B, debt: deploy.assets.USDC, collateral: deploy.assets.XLM }, rest[0], payer);
+    console.log(`moved: ${r.status} ${r.explorer}`);
+  } else if (cmd === "exit" && rest[0]) {
+    // Read only, on Stellar Mainnet: this account's Blend positions and the move SWITCH would make.
+    const r = await exitReport(rest[0]);
+    const line = (l: { amount: bigint; symbol: string; usd: bigint }[]) => l.map((x) => `${fmt(x.amount, 7)} ${x.symbol} ($${fmt(x.usd, 7)})`).join(", ");
+    console.log(`Mainnet ledger ${r.ledger}: ${r.positions.length} Blend positions`);
+    for (const p of r.positions) {
+      console.log(`\n${p.name} (${p.status})${p.debt.length ? `\n  debt ${line(p.debt)}` : ""}${p.collateral.length ? `\n  collateral ${line(p.collateral)}` : ""}\n  health ${p.health === null ? "no debt" : fmt(p.health, 7)}\n  ${p.advice}`);
+      if (p.move) console.log(`  move to ${p.move.toName}: flash loan ${line(p.move.flashLoan)}, health after ${p.move.healthAfter === null ? "?" : fmt(p.move.healthAfter, 7)}${p.move.blockers.length ? `, blocked: ${p.move.blockers.join("; ")}` : ""}`);
+    }
+  } else if (cmd === "moves") {
+    const routers = [...new Set([...deploy.history.routers, ...deploy.routes.map((r) => r.router)])];
+    const st = await moveStats(routers, [deploy.moveGuard.contract]);
+    console.log(`Loan moves since ${st.fromAt?.slice(0, 10) ?? `ledger ${st.fromLedger}`} (RPC event window), read from chain events:`);
+    console.log(`  ${st.moves} moves, ${st.wallets} wallets (${st.smartWallets} smart wallets), ${st.automatic} automatic through MoveGuard`);
+    for (const m of st.latest) console.log(`  ${m.at}  ${m.borrower}  https://stellar.expert/explorer/testnet/tx/${m.hash}`);
+    console.log("This includes the team's own test runs and every npm run demo.");
+  } else console.log("usage:\n  switch exit <mainnet address>\n  switch prices\n  switch moves\n  switch keeper <smart wallet>\n  switch inspect <wallet>\n  switch quote <A> <B> --owner <wallet> [--buffer-bps 10]\n  switch compare <wallet>\n  switch watch <wallet> [--interval 30] [--once]\n  switch history <wallet>");
 } catch (e) {
   console.error(`error: ${(e as Error).message}`);
   process.exitCode = 1;

@@ -1,6 +1,6 @@
 {
-  "router": "CBRUXKXWKQR445IZ3VIB5CUYLXCB5RJPGNLCZAP7I5AT5D7EJVKFAPEK",
-  "receiver": "CA2T2455RO3MUZYTSU24YIPCZFMSYGIAWGNJZEN3G7QIHDOYHZOUZTMH",
+  "router": "CCJ7ZDPEM2W2TYSSDJVMOWDFEKPJJFIMVOZFJTHZ5YQLQ4RTT47OC3JK",
+  "receiver": "CA3D7HY2TCREEJOW4S3ICUC2BAG5FXVVRHHDT74J4OFWO6J6R65FFX2P",
   "pools": {
     "A": "CABLICNPMG2NVW5THEIZX7UJA7XGOV77BEBQC3PHDUKI3O2CA2W2HRES",
     "B": "CBZVZOFB5UQ6V4SOAQYSKR27WYKA25JDBLJVY43CVYY47MDGALLDRAPU"
@@ -12,6 +12,59 @@
   "oracle": {
     "adapter": "CAX2QB43UZDQVNDLDGK4J2JR6X4FVNS4DZQOI5A2E5RK53DP3OLXQE4C",
     "reflector": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63"
+  },
+  "priceGuard": {
+    "contract": "CDK6B46UPN2VEHKXI4WMT3S4I3DA2UPRVPAEGRY5IGPJVTGZE4KZQUPI",
+    "wasmHash": "a1a47e385df57fce200fb58d7a31ba56ac11accb2088450949fbc3d414e52403",
+    "deployTx": "4d7bdb8bafd66a5032c9f107101c1444981bf14ea3ded457ccadf6f04570e460",
+    "sources": {
+      "reflector": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
+      "redstone": "CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3",
+      "chainlink": "CBUF6IADAWPWIDWRTHJNINKXHG2UTIQ6TU2F2HRAXWAI7OT3KJPKK6O4"
+    },
+    "feeds": {
+      "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC": {
+        "reflector": "XLM",
+        "redstone": "XLM",
+        "chainlink": "017be2f55a000332000000000000000000000000000000000000000000000000"
+      },
+      "CACBQB2YRZSIHRKN4HIZ2H7R7MBKNNCQI4CKXFINV3A74EOWPEHQU4II": {
+        "reflector": "USDC",
+        "redstone": "USDC",
+        "chainlink": "01a80ff216000332000000000000000000000000000000000000000000000000"
+      }
+    },
+    "params": {
+      "reflector_max_age": 900,
+      "push_max_age": 86400,
+      "max_spread_bps": 150,
+      "min_sources": 2
+    },
+    "routerDeployTx": "f49550511cefff990acf8b2dd8725913592f001f67e47a97e7cdf68fe465d58f",
+    "receiverDeployTx": "73d9428dc701995877ca70f982d7a782f753bae21ba2422ce3d60dcf1de2f33a"
+  },
+  "moveGuard": {
+    "contract": "CBJ4FKBGAMUMJXTG5PIGAPO2ZPU7FLM5LYS6M3ERNOPPK727QZ7EBWOW",
+    "wasmHash": "0fa58473311e6a209d5f5f0823a732d33ebf8af004cf6dd538d41974776bceec",
+    "deployTx": "8523bab5b60282cec52d289ff6178435f3b10510d5ec6252300ddae6e2e5391a",
+    "route": "router v4, pools A and B, USDC debt, XLM collateral",
+    "proof": {
+      "wallet": "CBDBIYMBIO6SDREQVFY5LWN4KYWU4NKKQ5QYMNYLTXW2FES2JOXXXXCR",
+      "walletWasm": "97ce047884106b1c6c3bb40b8973cc48db1c4dad95c9e20462bf2c701daa764e",
+      "openLoan": "a6598905e57ca4b75dfb88a27f539ab4562ea3ebfe9c324d49976c327d598f75",
+      "addPolicySigner": "1ad831680f3f47006e22238cffee9aac0b4b5f8109804cb3d57e7423ce55adbf",
+      "setRule": "d2773abac165d4450be7161ec5db1c9e0be707d554783d47ded436ca793c9405",
+      "keeperMove": "fd14fd8f37b60886d5e6f906582de25db5e28135f24a7d36bf01db0c7f57bdbc",
+      "note": "keeper sent SwitchRouter.migrate with only a Policy signature; a second try at once was refused with MoveGuard error 7 (Cooldown). Rerun: npx tsx scripts/move-guard-proof.ts"
+    },
+    "mcpProof": {
+      "wallet": "CDIC573YCVXATG3QRY7C4EZNRYZDRKLIZTCLNLG55RMUYYV3TXPPPRFH",
+      "openLoan": "3363129e7357ef1a71d68c191aa819a44da841af1bb792b27a9785113a0ba585",
+      "addPolicySigner": "be72410e0200dbd1669dc1151c7375759601b91f04563602caf73299c58d40c4",
+      "setRule": "9192e009ad2a80e1a3d292a159a89cd134aa9f23b108300184e00972fe2f1ed5",
+      "agentMove": "22843bf2f8e7e2f6a6991118982548beee625f0d67cee15936484989ba865fa3",
+      "note": "an AI agent client called switch_guard_state and switch_keeper_move on the SWITCH MCP server holding only a fee key; a second switch_keeper_move at once was refused with MoveGuard error 7 (Cooldown). Rerun: npx tsx scripts/move-guard-proof.ts --mcp"
+    }
   },
   "discovery": {
     "factories": [
@@ -25,12 +78,13 @@
     {
       "source": "CABLICNPMG2NVW5THEIZX7UJA7XGOV77BEBQC3PHDUKI3O2CA2W2HRES",
       "dest": "CBZVZOFB5UQ6V4SOAQYSKR27WYKA25JDBLJVY43CVYY47MDGALLDRAPU",
-      "router": "CBRUXKXWKQR445IZ3VIB5CUYLXCB5RJPGNLCZAP7I5AT5D7EJVKFAPEK"
+      "router": "CCJ7ZDPEM2W2TYSSDJVMOWDFEKPJJFIMVOZFJTHZ5YQLQ4RTT47OC3JK"
     }
   ],
   "feeStroops": "3600000",
   "history": {
     "routers": [
+      "CCJ7ZDPEM2W2TYSSDJVMOWDFEKPJJFIMVOZFJTHZ5YQLQ4RTT47OC3JK",
       "CBRUXKXWKQR445IZ3VIB5CUYLXCB5RJPGNLCZAP7I5AT5D7EJVKFAPEK",
       "CCAAPKSOQRXCZB72XIQJWTGEJ3GT3DIZCPEBSHRDEBYJRCRPHEUI5CX6"
     ]
@@ -210,5 +264,10 @@
         }
       ]
     }
+  },
+  "seatSwap": {
+    "contract": "CBQTUWB7FAWA6ET3CI5TBEOHODZBZJBXBYF4OFPDYZNXSHONA3QO6RRM",
+    "wasmHash": "3e9d564715231084833f1c203e3ebd6aba1dbb13175db04ace70eaf3d8c9f23f",
+    "deployTx": "9db5a343e9c138e36aec72b150324445f743cbf5f88ae807315d066d480a3c12"
   }
 }

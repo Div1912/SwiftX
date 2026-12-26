@@ -6,9 +6,11 @@ import {
   isBrowser,
   isConnected,
   requestAccess,
+  signAuthEntry,
   signTransaction,
 } from "@stellar/varial-sdk";
 import { NET } from "../../../sdk/positions";
+import type { SigningCallback } from "@stellar/stellar-sdk";
 import type { Signer } from "../../../sdk/tx";
 
 export type ConnectResult =
@@ -156,3 +158,10 @@ export const freighterSigner: Signer = varialSigner;
 /** What the user confirms with. */
 export const walletName = (address: string) => (address.startsWith("C") ? "passkey" : "Varial");
 export const short = (a: string) => `${a.slice(0, 5)}…${a.slice(-4)}`;
+
+/** Varial signs one authorization, such as an offer on SeatSwap. It sends nothing. */
+export const varialAuthSigner = (address: string): SigningCallback => async (preimage) => {
+  const r = await signAuthEntry(preimage.toXdr("base64"), { networkPassphrase: NET.passphrase, address });
+  if (r.error || !r.signedAuthEntry) throw new Error(errMessage(r.error, "Signing was rejected in Varial (formerly Freighter)."));
+  return { signature: Uint8Array.from(atob(r.signedAuthEntry), (c) => c.charCodeAt(0)), publicKey: r.signerAddress || address };
+};
