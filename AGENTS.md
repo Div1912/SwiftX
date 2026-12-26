@@ -4,7 +4,7 @@ How to build, run and check SWITCH. Written for hackathon judges and for AI codi
 
 ## What SWITCH is
 
-A credit layer on Blend V2 on Stellar. The main feature moves a Blend loan (debt and collateral together) from one pool to a cheaper or safer pool in one signed transaction, using a flash loan from the new pool. Contracts are in `contracts/`, the shared TypeScript SDK in `sdk/`, the web app in `apps/web/`, the CLI in `apps/cli/`.
+A way out of lending pools on Stellar. The main feature, SeatSwap, lets a saver leave a Blend pool or a vault that has no cash: the saver signs one offer, a buyer takes it, and the savings and the money change hands in one transaction. The second moves a Blend loan (debt and collateral together) from one pool to a cheaper or safer pool in one signed transaction, using a flash loan from the new pool. Contracts are in `contracts/`, the shared TypeScript SDK in `sdk/`, the web app in `apps/web/`, the CLI in `apps/cli/`.
 
 Network: Stellar Testnet only. Unaudited. Every contract ID is in `apps/cli/testnet.json` and in the README.
 
@@ -12,14 +12,17 @@ Network: Stellar Testnet only. Unaudited. Every contract ID is in `apps/cli/test
 
 Node 22.12 or newer. For the contracts: Rust stable with the `wasm32v1-none` target and Stellar CLI 30.
 
-## The one command demo
+## The demo commands
 
 ```bash
 npm install
-npm run demo
+npm run demo:seat    # a saver leaves an empty Blend pool
+npm run demo         # a loan moves between two pools
 ```
 
-No keys, no env file and no wallet. It makes a fresh Testnet account, funds it from Friendbot, adds a USDC trustline, opens a loan on Pool A, checks the route, and moves the loan to Pool B with `SwitchRouter.migrate`. Each step prints its transaction hash with a Stellar Expert link. Exit code 0 means every step confirmed on chain.
+No keys, no env file and no wallet for either. `demo:seat` (`sdk/seat-demo.ts`) makes three fresh Testnet accounts, has one of them borrow almost all of Pool A's cash, shows Blend refusing a 200 USDC withdrawal, then settles the saver's signed offer with `SeatSwap.take`. Exit code 0 means Blend refused and the swap confirmed.
+
+`demo` makes a fresh Testnet account, funds it from Friendbot, adds a USDC trustline, opens a loan on Pool A, checks the route, and moves the loan to Pool B with `SwitchRouter.migrate`. Each step prints its transaction hash with a Stellar Expert link. Exit code 0 means every step confirmed on chain.
 
 If PriceGuard has fewer than two fresh feeds (RedStone and Chainlink update Testnet slowly), router v4 refuses on purpose, so the demo says so and uses router v3, which checks Pool B against Reflector only.
 
@@ -40,6 +43,7 @@ CI (`.github/workflows/ci.yml`) runs all of these plus the web build on every pu
 
 ## Other ways in
 
+- Live Mainnet savings and cash, read only: `npm run cash`, or `npm run cash -- <address>`.
 - Live app: https://swift-six-peach.vercel.app/ (create a passkey wallet, then press Get test XLM and Get test USDC).
 - CLI: `npm run switch -- inspect <wallet>`, also `quote`, `compare`, `watch`, `history`.
 - Web app locally: `cp apps/web/.env.example apps/web/.env.local` then `npm run web`. Without server keys, a Varial wallet can borrow, repay, pay and move a loan. The README lists which keys turn on which features.

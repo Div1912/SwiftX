@@ -4,28 +4,28 @@
 
 # SWITCH
 
-### Your Blend pool stopped lending. Move your whole loan out in one signature.
+### Your savings are in a pool that has no cash. Leave anyway.
 
-**SWITCH is for anyone with a Blend V2 loan on Stellar.** When a pool goes On Ice or Frozen, or starts to look risky, leaving it today means finding cash for the whole debt, repaying, withdrawing and borrowing again somewhere else. SWITCH does it in **one transaction**: the open pool lends the repayment as a flash loan, the router repays, moves your collateral and borrows on the new pool. You need **no cash up front**, and if any check fails, nothing moves.
+**SWITCH is for anyone who saves or borrows on Stellar.** A lending pool or vault lends your savings out and keeps only some cash. When the cash runs out, a withdrawal is refused and you wait. With SWITCH you sign **one offer**: hand me my money now, for a small discount. The discount starts at zero and rises until somebody takes it. In one transaction the buyer's money reaches you, your savings become theirs, and **the pool pays nothing**, so it works when the pool is empty.
 
-**This is happening on Mainnet now.** On Dec 21 only 1 of 6 Blend V2 pools took new loans, **$93,692 of debt** was still in the other five, and in one week borrowers repaid **$13.6M** in the On Ice Fixed pool by hand ([the scan](#the-problem)).
+**This is happening on Mainnet now.** On Dec 26 the earnUSDC vault held **$37.2M of savings and $1.49M of cash**, 4% of it. The main Blend pool held $27.3M with $3.5M of cash. Read today's numbers yourself with `npm run cash`.
 
 | Try it | What you see |
 |---|---|
-| **One click in the browser** (`/try` in the app) | The same run as below, from the app with no wallet: a fresh Testnet account, a Blend loan opened on Pool A and moved to Pool B, each step linked on Stellar Expert. |
-| `npm install && npm run demo` | A fresh Testnet account opens a Blend loan and SWITCH moves it, printing every hash. No keys, no setup. |
-| **Exit desk** (`/exit` in the app) | Paste any Mainnet address: your Blend loans, which pools no longer lend, and the move SWITCH would make. Read only; SWITCH's contracts run on Testnet today. |
-| **Automatic moves** | Set a rule once. A keeper, or an AI agent, can then move the loan with no signature from you, and **MoveGuard refuses anything else on chain**. |
+| `npm install && npm run demo:seat` | On Testnet, with no keys: a saver puts 200 USDC in a Blend pool, a big borrower takes almost all its cash, **Blend refuses the withdrawal**, and the saver leaves anyway. Every hash is printed. |
+| **One click in the browser** (`/try` in the app) | The same run, with no wallet. |
+| **Can you leave today?** (`/leave`) | Live from Mainnet: savings and cash in four big places, and a check for any address. Read only. |
+| **Make or take an offer** (`/offer`) | Sign an offer on your own Testnet deposit and share it as a link. |
 
-**Musical chairs** (`/chairs` in the app) turns the move into a party game: everyone in a room gets a real Testnet loan on Pool A, and when the music stops Pool A "closes" and each player has one signature to move their loan to Pool B. The chain runs it with no server: the room is a Testnet account that players join by payment memo, the music stops at the first ledger whose hash starts low (nobody can predict it), and the ranking is the ledger order of the real `SwitchRouter.migrate` transactions. The last to move loses a chair. Play alone against labelled bots or send the link to friends.
+**What is new here.** Selling a stuck deposit is known on Ethereum, where a deposit is a token you can send. A Blend deposit on Stellar cannot be sent to anyone. SWITCH moves it by having the buyer deposit and the seller withdraw the same amount inside one transaction, signed by the seller before any buyer exists. The same offer also works for Blend fee vaults and for vaults whose shares are tokens. No pool or vault has to change anything or give permission.
 
-**Race a friend** (`/chairs/race`) needs nobody else online: your round starts at the ledger your new Testnet loan opened in, the music stops the same way, and you move the real loan as fast as you can. Your time (measured on your screen, from the stop to your tap) is posted on chain as a memo right after your move, and only counts when a real move sits just before it. Send the link and your friend races that time, then sends theirs back.
+**Borrowers can leave too.** When a pool stops lending or looks risky, SWITCH moves a whole Blend loan to another pool in **one signature** and with no cash up front: `npm run demo`, or paste a Mainnet address into the **Exit desk** (`/exit`). Set a rule once and a keeper, or an AI agent, can make that move for you, while **MoveGuard refuses anything else on chain**.
 
-Once the loan is in a good pool, the same app lets you use that credit: pay people and bank QRs, give someone a spending limit, private cards, payroll, and swap, buy or bridge the asset you need.
+The same app also lets you use your credit: pay people, spending limits, private cards, payroll, swaps and a bridge ([more](#the-rest-of-the-app)). `/chairs` turns the loan move into a game to play with friends.
 
 The rules that protect your money are enforced by Soroban smart contracts, not by the app.
 
-[![CI](https://github.com/Div1912/Switch/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/Switch/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Contract tests](https://img.shields.io/badge/contract_tests-63-brightgreen) &nbsp;•&nbsp; ![Unit tests](https://img.shields.io/badge/unit_tests-60-brightgreen)
+[![CI](https://github.com/Div1912/Switch/actions/workflows/ci.yml/badge.svg)](https://github.com/Div1912/Switch/actions) &nbsp;•&nbsp; ![Network](https://img.shields.io/badge/Stellar-Testnet-orange) &nbsp;•&nbsp; ![Status](https://img.shields.io/badge/status-unaudited-red) &nbsp;•&nbsp; ![Contract tests](https://img.shields.io/badge/contract_tests-71-brightgreen) &nbsp;•&nbsp; ![Unit tests](https://img.shields.io/badge/unit_tests-63-brightgreen)
 
 ### 🔗 [Live demo: swift-six-peach.vercel.app](https://swift-six-peach.vercel.app/) &nbsp;•&nbsp; 🎬 [Demo video](https://youtu.be/juvtsiMYCWI)
 
@@ -41,7 +41,16 @@ The rules that protect your money are enforced by Soroban smart contracts, not b
 
 ## The problem
 
-A Blend loan lives in one pool. When that pool stops lending, gets more expensive or looks risky, the only way out today is to find cash for the whole debt, repay, withdraw, deposit and borrow again, in several transactions.
+**Savers.** A pool can only pay you with cash it still has. Read from Mainnet on Dec 26, 2026 (ledger 66195224, `npm run cash`):
+
+| Where | Saved | Cash ready |
+|---|---|---|
+| [earnUSDC vault](https://stellar.expert/explorer/public/contract/CCL3WITWFFXIHV2I52ECV5DPIEOFSTU3PBPR53ILPLF2IP5KHECXRUTY) | $37,208,279 | $1,489,736 |
+| [Blend Fixed v2.1 pool](https://stellar.expert/explorer/public/contract/CBAKAZUEJBAFA2DCGBRS2WKJT3FNIMJBHTFL76AY7XMAVEINQNNIQWAO) | $27,276,138 | $3,484,374 |
+
+In the vault, holders larger than its cash cannot take everything out today: its own `max_withdraw` answers $1.49M to each of them. Its [docs](https://docs.upshift.finance/vault-architecture/stellar) say they wait until the operator brings money back. In the Blend pool, one account owes almost all of the borrowed USDC, and on Dec 24 it took $11.4M within two minutes, which cut the pool's cash from $14.5M to $3.1M. We have not seen a failed withdrawal on chain, because apps check first and never send it.
+
+**Borrowers.** A Blend loan lives in one pool. When that pool stops lending, gets more expensive or looks risky, the only way out today is to find cash for the whole debt, repay, withdraw, deposit and borrow again, in several transactions.
 
 **Mainnet today, read with `npm run scan` (ledger 66109781, Dec 21, 2026):** of 6 Blend V2 pools, only Fixed v2.1 takes new borrowing. Fixed and YieldBlox are On Ice and three more are Frozen, with **$93,692 of debt** still in them. People are leaving those pools by hand: in the 7 days before the scan, borrowers repaid **$13.6M** of debt in the On Ice Fixed pool and 332 accounts took **$44.4M** of collateral out. The biggest single repay was $13.6M on Dec 15, and in Blend that debt has to be repaid before the collateral can leave. SWITCH does that move in one signature with a flash loan, so the borrower needs no cash up front. Anyone holding a Blend loan can paste their Mainnet address into the app's **Exit desk** (`/exit`, or `npm run switch -- exit <address>`) and see every position, which pools no longer lend, and the move to the open pool: the flash loan, health after (counting what they already hold there) and the borrow rate before and after. It reads chain data and sends nothing. Rate savings between pools are near zero right now, because almost all borrowing ($11.9M) already sits in the one open pool. The scan reads the pools and their events, sends nothing, needs no keys, and counts accounts without naming them; the result is on the app's Proof page. The landing page and the Exit desk also show the pool status live (`/api/mainnet`: which known pools take new loans and the debt in the ones that don't, read from Mainnet and cached for five minutes), so the number a judge sees is today's, not the scan's.
 
@@ -60,7 +69,20 @@ Borrowers hit other walls too, and SWITCH handles these in the same app:
 
 ## What you can do
 
-### 1. Move your loan out of a pool in one signature
+### 1. Leave a pool or vault that has no cash
+You sign one offer: what you hold, the most you would give up, and until when. It names no buyer and sends nothing. Share the link. Whoever opens it sees exactly what they pay and get, and can change nothing. The discount rises in a line from zero, so the first buyer who finds it worth it sets the price. You can cancel at any time.
+
+| Your savings are in | How they change hands |
+|---|---|
+| A Blend V2 pool, directly | The buyer supplies, you withdraw the same amount to them, in one transaction |
+| A Blend fee vault | The same, through the vault's own deposit and withdraw |
+| A vault with share tokens (earnUSDC, DeFindex vaults) | The shares move, priced by the vault itself, and never below your minimum |
+
+**For someone who wants to save,** an open offer is the same deposit for less. A new saver's money pays the one who is leaving, and both get what they wanted.
+
+The offer page works with Blend deposits on Testnet today. The other two are in the contract and its tests.
+
+### 2. Move your loan out of a pool in one signature
 Your pool stopped lending, costs more than another, or looks risky. SWITCH compares the pools, checks the new one, and moves your debt and collateral together. The new pool lends the repayment as a flash loan, so you need **no cash up front**. If any check fails, nothing moves.
 
 <img width="820" alt="Compare pools and move a loan" src="./assets/screenshots/06-switch-compare.jpg" />
@@ -69,20 +91,23 @@ Your pool stopped lending, costs more than another, or looks risky. SWITCH compa
 
 **AI agents can be the keeper, and the limit is on chain.** SWITCH's MCP server (`packages/mcp-server`) gives an agent such as Claude three loan tools: `switch_exit_plan` reads any Blend position on Mainnet and the exit from closed pools, `switch_guard_state` reads a wallet's rule, and `switch_keeper_move` sends the move. The agent holds only a Testnet key that pays the fee, never a key of the wallet, so MoveGuard decides: a wrong or tricked agent can only be refused. Proven on Testnet with `npx tsx scripts/move-guard-proof.ts --mcp`: an agent moved a loan through the MCP server ([`22843bf2…`](https://stellar.expert/explorer/testnet/tx/22843bf2f8e7e2f6a6991118982548beee625f0d67cee15936484989ba865fa3)) and its second try at once came back "MoveGuard refused: a move already happened within the cooldown".
 
-### Then put the credit to work
+### The rest of the app
 
-### 2. Borrow, pay and repay without selling your XLM
+<details>
+<summary><b>Borrow and pay, spending limits, private cards, payroll, swaps, a bridge and passkey wallets</b></summary>
+
+### Borrow, pay and repay without selling your XLM
 Supply XLM and borrow USDC within a limit that still holds after a 20% price drop. When you pay, your wallet cash is used first and any shortfall is borrowed **in the same transaction**. Repay shows exactly how much brings you back to the health you want. A risk monitor watches both pools while the app is open.
 
 | <img alt="Overview with wallet and loan" src="./assets/screenshots/02-overview.jpg" /> | <img alt="Repay" src="./assets/screenshots/04-repay.jpg" /> |
 |---|---|
 
-### 3. Pay anyone: an ID, an address or a bank QR
+### Pay anyone: an ID, an address or a bank QR
 Type `name@switch` or part of a name, scan a QR, or cash out to INR. Fund it from your wallet and credit, a shared card, a private card or your salary. The blockchain part is real; **the bank leg is simulated** on Testnet.
 
 <img width="820" alt="Pay hub" src="./assets/screenshots/05-pay.jpg" />
 
-### 4. Give someone a spending limit
+### Give someone a spending limit
 Issue a capped, expiring USDC line to a family member, teammate or bot. They pay with one signature and own no collateral and no USDC. You see every spend and can cancel at any time.
 
 Working abroad? Instead of sending cash home every month, give your family a monthly limit. They spend from it directly, and you stay in control of how much.
@@ -90,7 +115,7 @@ Working abroad? Instead of sending cash home every month, give your family a mon
 | <img alt="Issuer view of a credit line" src="./assets/screenshots/07-credit-lines-issuer.jpg" /> | <img alt="Spender view of a credit line" src="./assets/screenshots/09-credit-line-spender.jpg" /> |
 |---|---|
 
-### 5. Private cards for your team or your AI agent
+### Private cards for your team or your AI agent
 **Any user can create their own card vault** from the app, deposit XLM and issue cards. A payment is a zero-knowledge proof: the merchant and amount are public, but **the card, its limit and its balance stay hidden**. The holder needs no XLM.
 
 - **AI agents:** an MCP server gives an agent one card file. It buys data over **x402** (HTTP 402) after a policy check.
@@ -98,7 +123,7 @@ Working abroad? Instead of sending cash home every month, give your family a mon
 
 <img width="820" alt="Private cards" src="./assets/screenshots/13-private-cards.jpg" />
 
-### 6. Run your company's money
+### Run your company's money
 - **Payroll from a file:** upload CSV or Excel, the rows fill themselves, and `G…` wallets are paid together **in one signature** (up to 100 at a time) from your USDC.
 - **Salary streams:** pay that vests ledger by ledger against the company's credit. Nothing is borrowed until the employee draws. You can freeze or revoke a stream.
 - **Vendors and invoices:** pay only approved vendors, after a rule check.
@@ -107,7 +132,7 @@ Working abroad? Instead of sending cash home every month, give your family a mon
 | <img alt="Business treasury overview" src="./assets/screenshots/14-business.jpg" /> | <img alt="Payroll from a file" src="./assets/screenshots/15-payroll.jpg" /> |
 |---|---|
 
-### 7. Get the asset you need: swap, buy or bridge
+### Get the asset you need: swap, buy or bridge
 Everything is on one screen, **Fund & Swap**, linked from Overview, Borrow and Business. It runs on real Testnet services, and each step ends in a transaction you can open.
 
 **Swap, and repay with what you hold**
@@ -130,12 +155,25 @@ Everything is on one screen, **Fund & Swap**, linked from Overview, Borrow and B
 
 This screen needs a Varial wallet; passkey wallets cannot use it yet.
 
-### 8. Start without a wallet
+### Start without a wallet
 Create a **passkey** wallet with Face ID, fingerprint or Windows Hello. There is no seed phrase, the app pays the network fee, and you get a `name@switch` ID. [Varial](https://www.freighter.app/) (formerly Freighter) works too.
+
+</details>
 
 ---
 
 ## How it works
+
+Leaving a pool that has no cash is one transaction. The seller signed their part earlier, and the buyer sends it:
+
+```
+SeatSwap.take(offer, buyer, max_price)
+  ├─ Blend pool: the buyer supplies 200 USDC, the deposit is now the buyer's
+  ├─ Blend pool: the seller withdraws 200 USDC to SeatSwap (signed in the offer, exact amount)
+  └─ SeatSwap: pays the seller the price, and the discount back to the buyer
+```
+
+The pool's cash is the same before and after. SeatSwap has no admin, keeps nothing between calls and cannot be changed. An offer works once, until its last ledger, or until the seller cancels it.
 
 Moving a loan is one transaction that you sign once:
 
@@ -300,7 +338,7 @@ Also: **Gaian v2** sandbox for reading local bank QRs, and **Supabase** for save
 
 ## Smart contracts
 
-Ten Soroban contracts on **Stellar Testnet**. Click an address to open it on Stellar Expert.
+Twelve Soroban contracts on **Stellar Testnet**. Click an address to open it on Stellar Expert.
 
 | # | Contract | What it does | Testnet address | Code |
 |---|---|---|---|---|
@@ -315,6 +353,7 @@ Ten Soroban contracts on **Stellar Testnet**. Click an address to open it on Ste
 | 9 | **StreamingCreditVault** | Salary that vests ledger by ledger against the company's credit | [`Demo vault: CAKXTF3P…GZ6X`](https://stellar.expert/explorer/testnet/contract/CAKXTF3PEVCCHAGBKRYBH2BPGL7GYTMWN5IS2CAIC3BUAMBLWALXGZ6X) | [289 lines, 4 tests](./contracts/streaming-credit-vault) |
 | 10 | **PriceGuard** | Median of Reflector, RedStone and Chainlink; gives no price when fewer than two are fresh or they differ by more than 1.5%. The router checks every move against it. No admin | [`CDK6B46UPN2VEHKXI4WMT3S4I3DA2UPRVPAEGRY5IGPJVTGZE4KZQUPI`](https://stellar.expert/explorer/testnet/contract/CDK6B46UPN2VEHKXI4WMT3S4I3DA2UPRVPAEGRY5IGPJVTGZE4KZQUPI) | [8 tests + 1 property test](./contracts/price-guard) |
 | 11 | **MoveGuard** | Lets a keeper move a smart wallet's loan with no signature from the owner, only when the owner's rule holds (health on pool A below their trigger, or pool A no longer Active). Approves exactly one `SwitchRouter.migrate` of the whole loan, with the owner's minimum health after, once per cooldown. A Passkey Kit policy signer | [`CBJ4FKBGAMUMJXTG5PIGAPO2ZPU7FLM5LYS6M3ERNOPPK727QZ7EBWOW`](https://stellar.expert/explorer/testnet/contract/CBJ4FKBGAMUMJXTG5PIGAPO2ZPU7FLM5LYS6M3ERNOPPK727QZ7EBWOW) | [11 tests](./contracts/move-guard) |
+| 12 | **SeatSwap** | Lets a saver leave a pool or vault with no cash by handing the savings to a buyer, at a discount that rises over time. No admin, holds nothing | [`CBQTUWB7FAWA6ET3CI5TBEOHODZBZJBXBYF4OFPDYZNXSHONA3QO6RRM`](https://stellar.expert/explorer/testnet/contract/CBQTUWB7FAWA6ET3CI5TBEOHODZBZJBXBYF4OFPDYZNXSHONA3QO6RRM) | [269 lines, 8 tests](./contracts/seat-swap) |
 
 ### Pools and tokens they use
 
@@ -480,12 +519,14 @@ Errors: 1 StreamNotFound, 2 LineRevoked, 3 BadParams, 4 ExceedsVested, 5 Expired
 
 ## Proof on Testnet
 
-**Verified bytecode:** every contract on the loan move path (SwitchRouter v4, FlashReceiver, PriceGuard, MoveGuard) runs byte for byte the WASM this commit builds. CI rebuilds all 11 contracts with the pinned toolchain (`rust-toolchain.toml`, stellar-cli 30.1.0) and fails if any hash differs from [`contracts/wasm-hashes.json`](./contracts/wasm-hashes.json), and `npm run verify:deployed` compares those hashes to the WASM on Testnet. The Reflector adapter and the credit, card, names and streaming demo contracts were deployed from earlier builds of the same contracts, so their on chain bytes differ from today's build; the script lists them as DIFFERENT.
+**Verified bytecode:** SeatSwap and every contract on the loan move path (SwitchRouter v4, FlashReceiver, PriceGuard, MoveGuard) run byte for byte the WASM this commit builds. CI rebuilds all 12 contracts with the pinned toolchain (`rust-toolchain.toml`, stellar-cli 30.1.0) and fails if any hash differs from [`contracts/wasm-hashes.json`](./contracts/wasm-hashes.json), and `npm run verify:deployed` compares those hashes to the WASM on Testnet. The Reflector adapter and the credit, card, names and streaming demo contracts were deployed from earlier builds of the same contracts, so their on chain bytes differ from today's build; the script lists them as DIFFERENT.
 
 The app's Proof page shows a live count of loan moves read from router events (`/api/moves`). It counts every move since the RPC's event window starts, about 7 days back, and that includes our own test runs, every `npm run demo` and every run of the app's Try it page.
 
 | What happened | Transaction |
 |---|---|
+| A saver left a pool that had 71 USDC of cash with 199.98 USDC, paid by the buyer (`npm run demo:seat`): the cash is borrowed out, then the swap | [`01a9080f…132b`](https://stellar.expert/explorer/testnet/tx/01a9080f58293c39686859881b4f01f8029d200c865aa6cccf8d5fcae815132b) · [`a46e764a…fb37`](https://stellar.expert/explorer/testnet/tx/a46e764ae44b79f0c9fc471ea8f63ad68a3548e7535b6c6721d42bcccec0fb37) |
+| SeatSwap deployed (no admin) | [`9db5a343…3c12`](https://stellar.expert/explorer/testnet/tx/9db5a343e9c138e36aec72b150324445f743cbf5f88ae807315d066d480a3c12) |
 | Loan moved from pool A to B, signed in the browser | [`bded7be0…35a9`](https://stellar.expert/explorer/testnet/tx/bded7be07ff5140a27ff6420bf5afca1e509e5108b8dfbada867f0946d9135a9) |
 | `npm run demo` from a fresh account: loan opened on pool A, then moved to B by the router that checks PriceGuard | [`de34026f…f0b6`](https://stellar.expert/explorer/testnet/tx/de34026fbf758ad1a65d5b6b705ec21b5bb78fe4e1a279f3de41ed87c94bf0b6) · [`8195db41…bec`](https://stellar.expert/explorer/testnet/tx/8195db4185b3a1e3c5361af24a4b12c663991e3cc536716b7998c2e681ed9bec) |
 | PriceGuard deployed with its three feeds (no admin) | [`4d7bdb8b…e460`](https://stellar.expert/explorer/testnet/tx/4d7bdb8bafd66a5032c9f107101c1444981bf14ea3ded457ccadf6f04570e460) |
@@ -519,8 +560,11 @@ All successes and on-purpose failures: [**PROOFS.md**](./PROOFS.md) and the [pro
 git clone https://github.com/Div1912/Switch.git
 cd Switch
 npm install
-npm run demo
+npm run demo:seat    # a saver leaves an empty pool
+npm run demo         # a loan moves between pools
 ```
+
+`npm run demo:seat` makes three fresh accounts. A saver puts 200 USDC in Pool A, a big borrower takes almost all of its cash, Blend refuses the saver's withdrawal, and then a buyer takes the saver's signed offer. At the end everyone pays back, so the next run starts the same way.
 
 `npm run demo` makes a fresh Testnet account, funds it from Friendbot, opens a Blend loan on Pool A (200 XLM in, 5 USDC out), checks the route, then moves the loan to Pool B in one transaction. Each step prints its transaction hash and a Stellar Expert link, so you can check every claim on chain. The secret key stays in memory and is never saved. If PriceGuard has fewer than two fresh feeds at that moment (RedStone and Chainlink update Testnet slowly), router v4 would refuse on purpose, so the demo says so and moves the loan with router v3, which checks Pool B against Reflector only. Judges and AI agents: see [AGENTS.md](./AGENTS.md).
 
@@ -551,8 +595,9 @@ With no keys you can already connect Varial and borrow, repay, pay, move a loan 
 **Test and build**
 
 ```bash
-cargo test --workspace     # 63 contract tests on the real Blend V2 pool code, 3 of them property tests over 348 seeded random cases
-npm test                   # 42 SDK and server tests
+cargo test --workspace     # 71 contract tests on the real Blend V2 pool code, 3 of them property tests over 348 seeded random cases
+npm test                   # 45 SDK and server tests
+npm run cash               # read only: savings and cash on Mainnet now; add an address to check it
 npm run scan               # read only Blend Mainnet scan, writes apps/web/public/mainnet-scan.json
 npm run check:proofs       # every Testnet transaction cited here exists and matches its row (worked or reverted)
 npm run verify:deployed    # downloads each deployed contract's WASM and compares it to contracts/wasm-hashes.json
@@ -568,6 +613,7 @@ npm run web:build
 ```
 Switch/
 ├── contracts/
+│   ├── seat-swap/                # SeatSwap.take: leave a pool or vault that has no cash (269 lines, 8 tests)
 │   ├── switch-router/            # SwitchRouter.migrate (272 lines, 15 tests)
 │   ├── flash-receiver/           # FlashReceiver.{prepare, exec_op} (99 lines)
 │   ├── credit-pay-router/        # borrow and pay in one transaction (166 lines, 6 tests)
@@ -582,6 +628,7 @@ Switch/
 │   └── blend-wasm/               # pinned Blend V2 pool WASM (contractimport!)
 ├── sdk/                          # @switch/sdk, shared by the web app and CLI
 │   ├── positions  risk  rates  discover  guard  policy  history  tx
+│   ├── seat  seat-demo  cash    # leaving an empty pool: offers, the demo, Mainnet cash
 │   ├── credit  delegate  private  private-vault  streaming  names  statements
 │   ├── swap  sep24  cctp         # Fund & Swap: exchange, anchor, bridge
 │   └── zk  poseidon  memo  card  agent  critic  x402
@@ -607,6 +654,9 @@ Switch/
 ## Honest limitations
 
 - **Testnet only and unaudited.** A contract holding real money needs an independent audit first.
+- **Leaving needs a buyer.** SWITCH makes the offer safe to share; it cannot promise that somebody takes it, and in a panic buyers may want more than your limit. A pool that is Frozen, or at its deposit limit, refuses the buyer's deposit, so the swap stops too.
+- **The buyer takes over the risk** of the pool or vault, and may have to wait before withdrawing. A vault's share price is what its operator reports.
+- **Offers in an app's own wallet** need that app to ask its user for one more signature. The offer page takes Blend deposits only, and taking an offer needs a Varial wallet for now. Fee vaults and share vaults are tested against small stand ins, not on Testnet.
 - **Loan moves** cover one debt and one collateral asset between one pair of pools. No partial moves or swaps.
 - **Swaps** use the offers on Stellar's Testnet exchange, which are thin and partly posted by us, so the rate is far from the oracle price. The app shows the real rate and says so.
 - **Bridging** was run live from Stellar to Base Sepolia. The other direction needs test ETH in a browser wallet and has not been run live yet.
