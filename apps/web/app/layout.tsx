@@ -26,8 +26,8 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "SWITCH: move your Blend loan in one transaction",
-  description: "Atomic Blend V2 loan migration on Stellar Testnet. Unaudited.",
+  title: "SWITCH: leave a pool that has no cash",
+  description: "Hand your savings to a buyer in one transaction, or move a whole Blend loan. Stellar Testnet. Unaudited.",
 };
 
 const THEME_INIT = `(function(){try{localStorage.removeItem("switch-theme");var t=sessionStorage.getItem("switch-theme");var d=t==="dark";if(d){document.documentElement.classList.add("dark");document.documentElement.dataset.theme="dark";}else{document.documentElement.classList.remove("dark");document.documentElement.dataset.theme="light";}}catch(e){document.documentElement.classList.remove("dark");document.documentElement.dataset.theme="light";}})();`;

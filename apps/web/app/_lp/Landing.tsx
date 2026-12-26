@@ -1,7 +1,7 @@
 "use client";
 import { Fragment, useEffect, useRef } from "react";
 import Link from "next/link";
-import { LiveMainnet } from "../../lib/LiveMainnet";
+import { LiveCash } from "../../lib/LiveCash";
 import { Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -109,21 +109,6 @@ export default function Landing() {
       });
       const roll = () => q<HTMLElement>(".l-odo .col").forEach((c, i) => { c.style.transitionDelay = `${i * 0.09}s`; c.style.transform = `translateY(-${10 + +c.dataset.d!}em)`; });
       if (reduced) roll(); else ScrollTrigger.create({ trigger: "#l-nums", start: "top 80%", once: true, onEnter: roll });
-
-      // ----- savings calculator: plain arithmetic, nothing fetched -----
-      const dep = one<HTMLInputElement>("#l-dep"), ra = one<HTMLInputElement>("#l-ra"), rb = one<HTMLInputElement>("#l-rb");
-      const usd = (n: number) => "$" + Math.round(n).toLocaleString("en-US");
-      const depAt = (v: number) => { const n = 100 * Math.pow(1000, v / 100), step = n < 1000 ? 50 : n < 10000 ? 500 : 5000; return Math.round(n / step) * step; };
-      const calc = () => {
-        const D = depAt(+dep.value), a = +ra.value / 1000, b = +rb.value / 1000, costA = D * a, costB = D * b, saved = Math.max(0, costA - costB);
-        one("#l-depV").textContent = usd(D); one("#l-raV").textContent = (a * 100).toFixed(1) + "%"; one("#l-rbV").textContent = (b * 100).toFixed(1) + "%";
-        one("#l-saved").textContent = usd(saved); one("#l-costA").textContent = usd(costA); one("#l-costB").textContent = usd(costB);
-        one("#l-permonth").textContent = saved === 0 ? "No saving at these rates" : `${usd(saved / 12)} a month`;
-        const tot = costA || 1;
-        one<HTMLElement>("#l-barKeep").style.width = (costA ? Math.min(costB, costA) / tot * 100 : 0) + "%"; one<HTMLElement>("#l-barSave").style.width = (costA ? saved / tot * 100 : 0) + "%";
-        dep.style.setProperty("--f", dep.value + "%"); ra.style.setProperty("--f", ((+ra.value - 10) / 190) * 100 + "%"); rb.style.setProperty("--f", ((+rb.value - 10) / 190) * 100 + "%");
-      };
-      [dep, ra, rb].forEach((i) => i.addEventListener("input", calc)); calc();
 
       // ----- statement: every word sharpens out of a blur as you scroll -----
       {
@@ -380,7 +365,7 @@ export default function Landing() {
         [
           ["#l-checks", "#l-checks > .l-wrap"],
           [".l-statement", ".l-statement > .l-wrap"],
-          ["#l-savings", "#l-savings > .l-wrap"],
+          ["#l-cash", "#l-cash > .l-wrap"],
           ["#l-more", "#l-more > .l-wrap"],
         ].forEach(([sec, inner]) => {
           gsap.fromTo(inner,
@@ -416,7 +401,7 @@ export default function Landing() {
 
       <div className="l-nav" id="l-nav"><div className="l-wrap"><div className="l-nav-in">
         <Link className="l-logo" href="/"><Mark />SWITCH</Link>
-        <nav className="l-links"><Link href="/chairs">Play</Link><Link href="/try">Try it</Link><Link href="/exit">Exit desk</Link><a href="#l-how">How it works</a><a href="#l-migrate">The move</a><a href="#l-more">Features</a><a href="#l-savings">Savings</a></nav>
+        <nav className="l-links"><Link href="/leave">Can you leave?</Link><Link href="/offer">Offers</Link><Link href="/try">Try it</Link><a href="#l-how">How it works</a><a href="#l-migrate">Loan moves</a><a href="#l-more">Features</a><Link href="/chairs">Play</Link></nav>
         <div className="l-actions"><ThemeToggle variant="lp" /><Link className="l-btn l-dark" href="/login">Launch app</Link></div>
       </div></div></div>
 
@@ -425,16 +410,36 @@ export default function Landing() {
           {[0, 1, 2, 3].map((i) => <div key={i} className={`l-lyr s${i}`} />)}
           <div className="l-hero-copy">
             <div className="l-badge l-mono"><b />Blend V2 on Stellar · live on Testnet</div>
-            <h1 className="l-h1 l-rv">Switch pools.<br /><span className="l-soft">In one transaction.</span></h1>
-            <p className="l-lede l-rv">Your Blend pool stopped lending, costs too much or looks risky? Move the whole loan to an open pool. One signature. No cash needed first. Checked on chain.</p>
+            <h1 className="l-h1 l-rv">The pool is empty.<br /><span className="l-soft">Leave anyway.</span></h1>
+            <p className="l-lede l-rv">Your savings are stuck because the pool has no cash. Sign one offer and hand them to someone who wants to save. They pay you. The pool pays nothing.</p>
             <div className="l-ctas l-rv">
               <Link className="l-btn l-dark l-big" href="/login">Launch app <span className="l-dot"><Arrow /></span></Link>
-              <Link className="l-link" href="/try">Move a loan now, no wallet</Link>
+              <Link className="l-link" href="/try">Watch it happen, no wallet</Link>
             </div>
           </div>
           <div className="l-hint l-mono">Scroll<i /></div>
         </div>
       </section>
+
+      <section className="l-sec" id="l-cash"><div className="l-wrap">
+        <div className="l-split"><div className="l-hglass"><div className="l-eyebrow l-mono">Why it matters</div><h2 className="l-h2 l-rv">Your savings<br /><span className="l-soft">are lent out.</span></h2></div>
+          <p>A pool or vault can only pay you with the cash it still has. When that runs out, you wait. <Link href="/leave">Check whether you could leave today</Link>.</p></div>
+        <div className="l-fee">
+          <div className="l-fee-in" style={{ display: "grid", gap: 18, alignContent: "start" }}><h3>One offer. Any buyer.</h3>
+            <p><b>You sign.</b> What you hold, and the most you would give up. It names no buyer and costs nothing.</p>
+            <p><b>The discount rises from zero.</b> The first buyer who finds it worth it takes it.</p>
+            <p><b>You trade places.</b> Their money goes to you and your savings go to them, in one transaction.</p>
+            <p><Link href="/offer">Make an offer on Testnet</Link></p>
+          </div>
+          <LiveCash />
+        </div>
+        <div className="l-nums" id="l-nums" style={{ marginTop: 72 }}>
+          <div className="l-n"><div className="v" data-to="1"><small>tx</small></div><p>The money and the savings change hands together.</p></div>
+          <div className="l-n"><div className="v" data-to="0"><small>USDC</small></div><p>That is what the pool has to pay.</p></div>
+          <div className="l-n"><div className="v" data-to="0"><small>admins</small></div><p>Nobody else can change your offer or hold your money.</p></div>
+          <div className="l-n"><div className="v" data-to="71"><small>tests</small></div><p>Contract tests, on the real Blend V2 pool code.</p></div>
+        </div>
+      </div></section>
 
       <section className="l-engrave" id="l-engrave">
         <div className="l-engrave-card l-grain">
@@ -576,32 +581,7 @@ export default function Landing() {
         </div>
       </div></section>
 
-      <section className="l-statement"><div className="l-wrap"><p id="l-statement">Your loan should move as easily as <em>your money</em> does: in one step, with the checks built in, and nothing left to trust but the contract.</p><span className="sig l-mono">SWITCH · Stellar Testnet · unaudited</span></div></section>
-
-      <section className="l-sec" id="l-savings" style={{ paddingTop: 40 }}><div className="l-wrap">
-        <div className="l-split"><div className="l-hglass"><div className="l-eyebrow l-mono">Why move</div><h2 className="l-h2 l-rv">What could a move<br /><span className="l-soft">save you?</span></h2></div>
-          <p>A pool can stop lending. <LiveMainnet fallback="On Mainnet on Dec 21, only 1 of 6 Blend V2 pools took new loans." /> Pools also charge different rates. Slide to see what a lower one saves you in a year.</p></div>
-        <div className="l-nums" id="l-nums">
-          <div className="l-n"><div className="v" data-to="1"><small>tx</small></div><p>One signature moves debt and collateral together.</p></div>
-          <div className="l-n"><div className="v" data-to="0"><small>USDC</small></div><p>No cash needed first. A flash loan covers it.</p></div>
-          <div className="l-n"><div className="v" data-to="3"><small>checks</small></div><p>Any failed check undoes the whole move.</p></div>
-          <div className="l-n"><div className="v" data-to="63"><small>tests</small></div><p>Contract tests on a real Blend V2 pool stack.</p></div>
-        </div>
-        <div className="l-fee">
-          <div className="l-fee-in"><h3>Your loan.</h3>
-            <div className="l-ctl"><div className="lab"><span className="l-mono" style={{ color: "var(--faint)" }}>Debt moved</span><b id="l-depV">$1,000</b></div><input id="l-dep" type="range" min="0" max="100" defaultValue="33" aria-label="Debt moved" /></div>
-            <div className="l-ctl"><div className="lab"><span className="l-mono" style={{ color: "var(--faint)" }}>Pool A borrow rate</span><b id="l-raV">9.0%</b></div><input id="l-ra" type="range" min="10" max="200" defaultValue="90" aria-label="Pool A rate" /></div>
-            <div className="l-ctl"><div className="lab"><span className="l-mono" style={{ color: "var(--faint)" }}>Pool B borrow rate</span><b id="l-rbV">5.5%</b></div><input id="l-rb" type="range" min="10" max="200" defaultValue="55" aria-label="Pool B rate" /></div>
-          </div>
-          <div className="l-fee-out">
-            <div><div className="l-mono" style={{ color: "var(--ink-2)" }}>You would save a year</div><div className="big" id="l-saved" style={{ marginTop: 14 }}>$35</div><div id="l-permonth" style={{ color: "var(--ink-2)", marginTop: 8 }} /></div>
-            <div><div className="l-feebar"><i id="l-barKeep" className="m-debt" /><i id="l-barSave" className="m-coll" /></div>
-              <div className="l-rows"><div className="r"><span>Interest a year on Pool A</span><span id="l-costA" /></div><div className="r"><span>Interest a year on Pool B</span><span id="l-costB" /></div></div>
-              <p className="l-note">An example only. Rates change all the time. Not financial advice.</p></div>
-          </div>
-        </div>
-      </div></section>
-
+      <section className="l-statement"><div className="l-wrap"><p id="l-statement">You should be able to leave when <em>you want to</em>, and not when the pool can afford it: in one step, with nothing left to trust but the contract.</p><span className="sig l-mono">SWITCH · Stellar Testnet · unaudited</span></div></section>
 
       <section className="l-pre" id="l-vault">
         <div className="l-pre-card l-grain">
@@ -680,7 +660,7 @@ export default function Landing() {
 
       <section className="l-cta l-grain">
         <div className="l-cta-glass">
-          <h2 className="l-h2 l-rv">Ready to switch?</h2>
+          <h2 className="l-h2 l-rv">Ready to leave?</h2>
           <p className="l-rv">Make a wallet with your face or connect Varial. It takes a minute on Stellar Testnet.</p>
           <div className="l-ctas l-rv"><Link className="l-btn l-dark l-big" href="/login">Launch app <span className="l-dot"><Arrow /></span></Link><a className="l-link" href="#l-how">How it works</a></div>
         </div>
@@ -688,7 +668,7 @@ export default function Landing() {
 
       <footer className="l-foot-wrap"><div className="l-wrap">
         <div className="l-foot">
-          <div><Link className="l-logo" href="/"><Mark />SWITCH</Link><p className="tagl">Atomic Blend V2 loan migration on Stellar Testnet. Unaudited.</p></div>
+          <div><Link className="l-logo" href="/"><Mark />SWITCH</Link><p className="tagl">A way out of lending pools on Stellar Testnet. Unaudited.</p></div>
           <div><h6>Product</h6><Link href="/login">Launch app</Link><a href="#l-how">How it works</a><a href="#l-checks">On-chain checks</a></div>
           <div><h6>Trust</h6><Link href="/proof">Proof</Link><a href="https://github.com/Div1912/Switch" target="_blank" rel="noreferrer">Source code</a></div>
           <div><h6>Network</h6><a href="https://stellar.expert/explorer/testnet" target="_blank" rel="noreferrer">Stellar Testnet</a><a href="https://varialwallet.com" target="_blank" rel="noreferrer">Varial (Freighter)</a></div>
