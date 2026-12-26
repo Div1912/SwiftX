@@ -14,6 +14,7 @@ const DEPLOYED: [string, string, string][] = [
   ["FlashReceiver", deploy.receiver, "flash_receiver"],
   ["PriceGuard", deploy.priceGuard.contract, "price_guard"],
   ["MoveGuard", deploy.moveGuard.contract, "move_guard"],
+  ["SeatSwap", deploy.seatSwap.contract, "seat_swap"],
   ["Reflector adapter", deploy.oracle.adapter, "reflector_adapter"],
   ["CreditPayRouter (pool A2)", deploy.credit.routers.A, "credit_pay_router"],
   ["CreditPayRouter (pool B2)", deploy.credit.routers.B, "credit_pay_router"],
